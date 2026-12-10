@@ -1,6 +1,5 @@
-# 进度记录说明
+# 进度记录
 
-- 当前状态：[CURRENT.md](CURRENT.md)
-- 当前验收结论：[../evidence/evidence.md](../evidence/evidence.md)
-- 本目录其余 `B01-*.md`、`*-REVIEW.md` 是 2026-11-06 当时的事实快照，不是并行“最新结论”。冲突时以 `CURRENT.md`、`evidence.md` 和实际 Git/PR/CI 为准。
-- 历史执行日志、旧 SHA-256 和旧审查细节由 Git 保存；不再作为当前门禁。不要新增 `evidence-latest.md`、`evidence-final.md` 等平行文件。
+从[当前进度](CURRENT.md)领取任务并核对基线。产品验收结论只在 [evidence.md](../evidence/evidence.md) 更新。B01 候选 `b58e07d` 的同包复测方法在[任务交接](../tasks/001-causal-prototype/B01-HANDOFF.md)。
+
+本目录的 B01-BOOTSTRAP、B01-STARTS 和两个 REVIEW 文档保留当时执行与审查的事实。旧分支名、路径和结果按当时版本解读。历史来源摘要不作为当前交接条件。

@@ -1,24 +1,12 @@
 # UEgame 模块任务与写入范围
 
-日期：2026-11-09（B 任务原始分配 2026-11-06）。范围：根据已确认的 A01–A13 规范，安排仓库初始化后的实施任务；本文不构成正式架构冻结。当前目标版本 `0.1.0`，线上未发布；固定管线见[七管线总表](../../pipelines/README.md)，日常交互见[协议](../../pipelines/PROTOCOL.md)。
+本表按 A01–A13 已确认设计列出 B00–B15 的依赖、负责人职责、写入路径和验收条件。架构尚未正式冻结。当前目标版本为 `0.1.0`，线上版本见[发布状态](../../releases/state.json)。
 
-**分配的是职责角色，不是承诺真实人数、工期或预算。** B00 为 Integrated；B01 为 InProgress，远程仅集成部分功能，本地 `task/B01-completion` 仍有未推送提交，未合并前不得写成已集成；B02–B15 为 Assigned。B00 依赖安装依据另有明确授权，不自动启动全部游戏实现。
+任务总表中每个 B 编号对应一项完整开发任务，按该编号领取、交接和结项。B02-TXN 等标识用于追踪包内接口，功能点、用例与修复也都归入所属 B 编号。
+
+领取任务前，按[工作流程](../../governance/WORKFLOW.md)核对[当前进度](../../progress/CURRENT.md)，登记本次任务的基线、现有分支和工作区、负责人及具体写入范围。表内角色只说明职责；只有已登记启动的任务才进入实施。
 
 依据：[架构汇总及详细类图入口](../../architecture/001-causal-prototype/ARCHITECTURE-SUMMARY.md)、[目录规范](../../governance/DIRECTORY.md)、[工作流程](../../governance/WORKFLOW.md)及[性能契约](../../performance/001-input-to-render.md)。A01/A02 的状态归属以后续 A03 为准；A08 事务以后续 A09 为准；A10 媒体以后续 A13 为准；A11 现行完整恢复替代历史“仅终态保存”。
-
-## 0. B00–B15 与七管线
-
-| 管线 | 承接的 B 任务/职责 | 说明 |
-| --- | --- | --- |
-| growth | 需求范围、验收条件、版本工作项 | 维护 `spec/requirements/**`；不改写既有来源 |
-| narrative | B10 文本真源、对白/旁白/字幕、B13 对白需求 | 唯一正式文本 [TEXT.csv](../../contracts/narrative/TEXT.csv) |
-| tech | B00–B12 共享入口、B10/B11 运行逻辑、代码/资产集成、B14 工具实现 | `Content/**` 二进制资产唯一写入者 |
-| art | B13 素材制作、声音/演出源资产 | 交付 `Assets/**`；不直接写 `Content/**` |
-| test | B14 验收执行、B15 验收结论、证据状态 | 唯一当前证据 [evidence.md](../../evidence/evidence.md) |
-| ops | 发布、上线、反馈、`ops → main` 集成、任务表/治理记录 | 一次接收一个候选；线上版本唯一记录者 |
-| maintenance | 线上故障、热修候选、当前线上基线 | 热修走 `maintenance → ops → main` |
-
-原表中“集成角色”在七管线模式下由 tech 承担共享入口/代码集成；发布结论由 ops 记录，验收结论由 test 记录。B 任务编号保留为产品工作分解，不另建第八条管线。
 
 ## 1. 路径和并行规则
 
@@ -37,9 +25,9 @@
 1. 领域纯规则同时拥有对应 CoreH/<功能>/ 与 CoreS/<功能>/，不复制核心源码。CMake 和 UBT 编译同一组文件；共享清单由集成更新。
 2. 跨任务新增文件先登记精确路径和唯一 owner。未列出的路径默认无写权；目录授权不得吞并另一个任务的子目录。一个文件同一时间只能由一个任务写入。
 3. 每个领域任务同步提供自己的纯规则检查、真实世界场景支持、只读采样，以及 A11 的捕获/校验/装入接入。它们不直接改 Session、Director、Subsystem 或其他领域的类。
-4. 所有 Content 二进制资源按文件独占；不把同一个地图、DataAsset、Blueprint 或声音绑定交给多个 agent 并行保存。
+4. 以下 Content 路径列出任务涉及的资产。写入每个 UE 二进制文件前，由集成负责人登记唯一写入者，串行导入或保存。B13 仅交付源素材及导入清单。
 5. 领域数据配置放在各自 Content 子目录；全部 Config/*.ini、工程/构建清单、主地图、总装配资产等共享文件由集成角色统一修改。
-6. 每个实际实施任务使用独立工作区/分支和显式写范围。提交范围外需求交 owner；集成角色串行合并、维护共享文件并重跑受影响验证，不通过静默越界实现“协作”。
+6. 在登记的现有分支和工作区实施。提交范围外的依赖由相应负责人接手；集成负责人协调共享文件并复核受影响的验证。
 7. 根 AGENTS、spec、进度和任务台账等治理文件归主任务/集成维护；领域代理只提交必要变更建议，不擅自修改已确认规范。
 
 ### 共享文件的唯一写入角色
@@ -52,7 +40,7 @@
 | UE/Contracts/**：跨域 UE 值契约及三组接口接入声明；其纯核心部分归 CoreH/Session/** | 集成 | B02 契约提交后各 owner 只实现各自一侧；不创建新世界管理器或状态真源 |
 | Config/**；Content/UEgame/Maps/**；Content/UEgame/Bootstrap/** | 集成 | 各领域的配置片段、资源引用、场景布局需求 |
 | Tests/Shared/CoreCaseCatalog.h；Tests/ExperimentCore/**；WorldTests/Framework/**；共享测试注册/发现清单 | B01先建立最小可执行检查；B01集成后显式移交B14，禁止重叠写入 | 各领域独立用例及 CaseId；集中登记，不能并行编辑总表 |
-| Scripts/Validation/**；Validation/Cases/**、Validation/Schemas/**、Validation/Templates/** | 验证集成角色（B14） | 各领域的阶段/证据要求；不擅自复写已产生的执行结果 |
+| Scripts/Validation/**；Validation/Cases/**、Validation/Schemas/**、Validation/Templates/** | 验证集成角色（B14）；仓库基线检查可由登记的治理任务维护 | 各领域的阶段/证据要求；不擅自复写已产生的执行结果 |
 
 表中目录是初始化规划，不表示对应类、资源或工程文件已存在。B00、B01、B02、B15 对集成共享文件的写入是同一角色按阶段串行推进，不是四个并行 writer。
 
@@ -61,7 +49,7 @@
 | ID | 工作包 | owner 角色 | 实施依赖 | 当前状态 |
 | --- | --- | --- | --- | --- |
 | B00 | 工具链和构建契约 | 工具链/集成 | 初始化规范可读；实际工具准备按后续实施安排 | Integrated：安装与隔离工具链smoke证据经PR #3集成，canonical复核通过 |
-| B01 | 最小纵向骨架与核心流程 | tech（核心/集成） | B00 | InProgress：WorldReady经PR #5、独立起点/统计经PR #7集成；本地 `task/B01-completion` 有未推送提交 `55c5bdd` 等，未合并；稳定批次/真实适配/独立包未完成，详见[B01独立起点记录](../../progress/B01-STARTS.md)（历史快照） |
+| B01 | 最小纵向骨架与核心流程 | 核心/集成 | B00 | InProgress。产品候选 `b58e07d` 已取得三条 Win64 灰盒回访的阶段证据。各分支先核对代码基线，见 [B01 交接](B01-HANDOFF.md)。 |
 | B02 | 跨域接口基线 | 接口/集成 | B01；先固定契约再开放领域并行 | 已分配角色；未启动 |
 | B03 | 球面世界与小地图 | 世界/地图 | B02 | 已分配角色；未启动 |
 | B04 | 球面导航与共用移动 | 导航/移动 | B02、B03 | 已分配角色；未启动 |
@@ -83,7 +71,7 @@
 
 ### B00 — 工具链和构建契约
 
-2026-11-06实际执行：`task/B00-toolchain` / `.worktrees/B00`，基线`c834714`；`b00_discovery`仅负责Validation/Toolchain报告及自身忽略输出，协调者维护进度和治理。结果与证据见[当前进度](../../progress/CURRENT.md)和[核对报告](../../../Validation/Toolchain/B00-2026-11-06.md)。后续用户授权安装后，缺项已补齐；新增执行分支`task/B00-dependencies`/工作树`.worktrees/B00-dependencies`，基线`ea06a66`。Windows协调者、Linux专属agent分别交付Validation/Toolchain安装报告，本机输出仅写各自忽略目录。结果经独立审查、PR #3/CI集成至`29a2e4c`并完成canonical复核，B00为Integrated，B01已解锁但尚未启动。集成状态由协调者在`task/B00-completion` / `.worktrees/B00-completion`独立记录。
+2026-11-06实际执行：`task/B00-toolchain` / `.worktrees/B00`，基线`c834714`；`b00_discovery`仅负责Validation/Toolchain报告及自身忽略输出，协调者维护进度和治理。结果与证据见[当前进度](../../progress/CURRENT.md)和[核对报告](../../../Validation/Toolchain/B00-2026-11-06.md)。后续用户授权安装后，缺项已补齐；新增执行分支`task/B00-dependencies`/工作树`.worktrees/B00-dependencies`，基线`ea06a66`。Windows协调者、Linux专属agent分别交付Validation/Toolchain安装报告，本机输出仅写各自忽略目录。结果经独立审查、PR #3/CI集成至`29a2e4c`并完成canonical复核，当时 B00 达到 Integrated 并解锁 B01。集成状态由协调者在`task/B00-completion` / `.worktrees/B00-completion`独立记录。
 
 - owner：工具链/集成。A03 与 A12 基线。
 - 代码/脚本范围：Scripts/Toolchain/**；集成拥有的根构建文件、Target、Build.cs 和忽略规则；本阶段只在允许实际工程准备时创建可执行构建入口。
@@ -174,7 +162,7 @@
 - owner：回访内容。A10，合并 A13 对既有类的全部扩展。
 - 代码范围：UE/Revisit/**、UE/UI/Revisit/**；CoreH/Revisit/**、CoreS/Revisit/**（RevisitRules）；Narrative、Presentation、Mapper 均由本 owner 唯一编辑。
 - Tests：SharedTests/Revisit/**、WorldTests/Revisit/**。Content：Content/UEgame/Revisit/**、Content/UEgame/UI/Revisit/**。Config：无直接写权。
-- 交付：Layout、Participant、单通道 Narrative、Presentation、遮罩/字幕视图和 FText 内容真源；准确 SegmentId/ContentRevision/TextDigest 清单交 B13；聚合 B11 声音状态与有效可读证据。
+- 交付：Layout、Participant、单通道 Narrative、Presentation、遮罩/字幕视图及从 [TEXT.csv](../../contracts/narrative/TEXT.csv) 导入的 FText；按[显示与字幕验收条件](B10-DISPLAY.md)核验稳定 ID，定稿条目的 SegmentId 和 revision 清单交 B13；聚合 B11 声音状态与有效可读证据。
 - 验收：三方向群众与教师内容、Optional 区别正确；实际遮罩后才改世界，环境/布局/导航联合验证后淡入，第三 Ready 后实际恢复控制；Narrative 先封存完成再交 Session，两项关键事实齐备先结束后停调度。语音结束回调、开始对话或字幕创建均不能单独算送达。
 - 模块内可用受控回执检查分支；最终有声送达、静音/故障降级和全场恢复必须由 B15 取真实证据。
 
@@ -182,7 +170,7 @@
 
 - owner：音频运行时。A13。
 - 代码范围：UE/Audio/**、UE/UI/Audio/**；不直接修改 B10 的 Narrative/Presentation/RevisitRules；如需核心字段交集成或 B10 owner。
-- Tests：WorldTests/Audio/**；纯值检查如需新增置 SharedTests/Audio/**，不造第二套送达规则。Content：Content/UEgame/Audio/Runtime/**、Content/UEgame/UI/Audio/**；不写 B13 的 Voices/SFX 资产。Config：无直接写权。
+- Tests：WorldTests/Audio/**；纯值检查如需新增置 SharedTests/Audio/**，不造第二套送达规则。Content：Content/UEgame/Audio/Runtime/**、Content/UEgame/UI/Audio/**；不直接导入 B13 的源素材。Config：无直接写权。
 - 交付：AudioConfig、WorldAudio、VoiceComponent、SettingsWidget；版本化声音绑定、语音实例代次、混音租约和冻结/清理回执。Subsystem 权威音量字段由集成按本任务接口实现。
 - 验收：完整实例身份隔离旧通知；语音软件状态只输出候选；暂停/故障/重播不复用旧可读证据；结束、新轮、卸载取消顺序正确，无残留世界声音或 duck；Cook 后绑定和正常有声路径与 B13/B15 联合检查。
 
@@ -198,8 +186,8 @@
 ### B13 — 独立声音素材准备
 
 - owner：独立素材 agent；不得同时并行修改 B10 文本真源或 B11 运行配置。
-- 代码：无玩法代码写权；必要素材处理脚本仅 Scripts/Materials/**。Tests：Validation/Materials/** 的来源/加工/音文核对/导入记录；实际执行证据进独立输出目录。Content：Content/UEgame/Audio/Voices/**、Content/UEgame/Audio/SFX/**。原始/成品制作文件：Assets/Audio/**。Config：无。
-- 交付：根据 CueId/SegmentId 请求准备声音，维护 AudioMaterialRequest/Provenance/ImportRecord，原始和成品摘要、版本、使用条件及必要署名。
+- 代码：无玩法代码写权；必要素材处理脚本仅 Scripts/Materials/**。Tests：Validation/Materials/** 的来源/加工/音文核对/导入记录；实际执行证据进独立输出目录。Content：无直接写权。向集成负责人交付 Voices/SFX 导入清单，由指定的唯一写入者导入 UE 资产。原始/成品制作文件：Assets/Audio/**。Config：无。
+- 交付：按[B13 素材要求](B13-MATERIALS.md)和 CueId/SegmentId 请求准备声音，维护 AudioMaterialRequest/Provenance/ImportRecord，原始和成品摘要、版本、使用条件及必要署名。
 - 来源与导入记录由本任务独占写入Assets/Provenance/Audio/**；检索/生成临时文件放忽略的Assets/Incoming/、Assets/Generated/，Assets/Audio/**仅纳入明确需要版本化的制作源文件。
 - **对白由该素材任务 agent 合成；音效先检索适配开放资源，没有合适匹配才合成。** 记录已看候选和匹配/不匹配理由；工具不可用/检索失败不冒充“无匹配”。不自行购买或替换为预录来源。
 - 验收：准确文本、发音、说话者、噪声/削波/循环实际听辨；SoundWave 导入、资源引用和 Cook 清单完整；独立包试听交 B15。无声占位和 TextFallback 不算素材完成，运行时不联网补素材。
@@ -231,6 +219,6 @@
 2. B02 接口基线先合入。B03 空间基准 → B04 共用移动接口 → B05 玩家接口 → B06 战斗后，B07/B08/B09 可按依赖展开；B04 完整导航验证继续独立完成。
 3. B10、B11、B12、B14 可在自身接口已具备时并行，不直接争抢共享类。B13 按已确定的文本和声音请求独立执行，具体素材工具先实际核对。
 4. B15 按里程碑串行装配和验证；模块通过只覆盖本模块用例，跨域、独立包和体验证据必须另取。
-5. 状态按工作流程统一为Assigned → Ready → InProgress → Validated → Reviewed → Integrated；Blocked注明实际原因。当前B00为Integrated，B01为InProgress（远程部分功能已集成，本地仍有未推送提交），B02–B15为Assigned；工具链smoke不等于游戏构建或验收通过。每次实际启动记录agent/工作区/精确写范围/基线版本，不填写虚构实施者、完成日期或通过证据。
+5. 状态按工作流程统一为Assigned → Ready → InProgress → Validated → Reviewed → Integrated；Blocked注明实际原因。当前 B00 为 Integrated，B01 为 InProgress，B02–B15 为 Assigned；B13 制作须先取得相应定稿文本与可执行批次；工具链smoke不等于游戏构建或验收通过。每次实际启动记录agent/工作区/精确写范围/基线版本，不填写虚构实施者、完成日期或通过证据。
 6. 构建、缓存、运行存档和本轮证据按既定规则分别进入 .build/、Saved/ 或 Deliverables/<BuildId>/ 等输出目录，不能污染 Source、复用普通用户存档或跨任务覆盖证据。
 7. 正式冻结、GitHub 远端/CI/分支保护、工程实现和本机工具安装都单独按实际授权与可用条件推进；“本地仓库已初始化”“已分配 owner”“设计已确认”均不等于这些事项已完成。
