@@ -1,8 +1,8 @@
 # UEgame — 001 因果体验原型
 
-单玩家救援与三十年后回访的因果体验原型。A01–A13 总体与类图已确认；B01 仍在实施，尚无完整可运行游戏。仓库自 2026-11-09 起使用七条固定管线协作。
+单玩家救援与三十年后回访的因果体验原型。A01–A13 总体与类图已确认；B01 仍在实施，尚无完整可运行游戏。任务表中的每个工作包（如 B01、B02）各是一项开发任务，使用现有分支和工作区。
 
-- **协作入口**：[七管线总表](spec/pipelines/README.md)、[交互协议](spec/pipelines/PROTOCOL.md)、[写入范围](spec/governance/WRITE_SCOPE.md)
+- **协作入口**：[任务开发约定](AGENTS.md)、[任务工作流](spec/governance/WORKFLOW.md)、[写入范围](spec/governance/WRITE_SCOPE.md)
 - **当前状态**：[进度](spec/progress/CURRENT.md)、[验收证据](spec/evidence/evidence.md)、[目标/线上版本](spec/releases/state.json)
 - **产品依据**：[需求](spec/requirements/001-causal-prototype/REQUIREMENTS.md)、[架构汇总](spec/architecture/001-causal-prototype/ARCHITECTURE-SUMMARY.md)、[模块任务](spec/tasks/001-causal-prototype/TASKS.md)
 - **文本真源**：[TEXT.csv](spec/contracts/narrative/TEXT.csv)
@@ -15,8 +15,8 @@
 当前可运行的仓库检查（PowerShell 7 为 CI 默认；脚本兼容 Windows PowerShell 5.1）：
 
 ```powershell
-powershell -NoProfile -File Scripts/Validation/Invoke-RepositoryChecks.ps1
-powershell -NoProfile -File Scripts/Validation/Test-NarrativeText.ps1
+pwsh -NoProfile -File Scripts/Validation/Invoke-RepositoryChecks.ps1
+pwsh -NoProfile -File Scripts/Validation/Test-NarrativeText.ps1
 ```
 
 该检查验证治理/文档/版本/文本结构，**不编译游戏，也不证明 50ms 或本人体验**。CI 按改动执行 `repository-baseline`、`narrative-text` 和受影响 `core-linux`；完整状态见[验证契约](spec/governance/VALIDATION.md)。

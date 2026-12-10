@@ -1,49 +1,17 @@
-# 写入范围与唯一所有者
+# 任务写入范围
 
-权威目录：仓库根。固定管线及分支见[管线总表](../pipelines/README.md)；角色名是责任分工，不是已雇用人数。除本表列出的路径外默认只读。跨范围修改必须先由上游 MR 说明影响，由受影响管线评审，不能以“方便”直接写入。
+[任务表](../tasks/001-causal-prototype/TASKS.md)逐项列出 B00–B15 的交付路径、依赖与验收条件。领取 B 任务时确认整个工作包的写入范围，实施各功能点时在该范围内登记实际会修改的文件或子目录。未分配的路径只读，同一文件同时只交一个任务写入。分支名称与文件归属无关。
 
-## 1. 管线所有权
+| 对象 | 写入责任 |
+| --- | --- |
+| 领域源码、用例、领域配置和独立资产 | 任务表指定的模块 owner。领域接口的另一端由对应任务维护。 |
+| 工程入口、构建清单、Config、Session、Director、Subsystem、主地图及联合装配 | 集成负责人按 B00/B01/B02/B15 的交付顺序串行修改；领域任务提供接口、配置片段或导入清单。 |
+| `Content/**` UE 二进制文件 | 由集成负责人登记每个文件的唯一写入者并串行导入或保存。B13 只交付源素材及清单。 |
+| 共享测试清单和验证脚本 | B01 建立最小测试入口，明确移交后由 B14 接管。治理任务可按登记范围维护仓库基线检查。 |
+| 叙事、声音、素材 | B10 的文本负责人维护 [TEXT.csv](../contracts/narrative/TEXT.csv)。运行时接入只读导入；B13 按定稿 ID 在 `Assets/**`、`Scripts/Materials/**` 准备素材、来源记录及导入清单。 |
+| 验收与发布 | 指定的独立验收负责人维护唯一 [evidence.md](../evidence/evidence.md)。发布负责人仅据实际结果更新 [state.json](../releases/state.json)。 |
+| 根规则、治理、任务、进度与 CI | 由集成负责人协调对应治理任务，按已登记范围修改。架构或需求变更须有明确依据，既有来源只读。 |
+| `spec/architecture/WORKING.json` | 仅 canonical 协调者经既有运行器和 expectedRevision 更新。任务工作树副本只读。 |
+| 本地构建产物和工具 | 仅使用自己任务的输出目录；不得清理其他任务、玩家数据、本机工具或凭据。 |
 
-| 管线 | 独占写入范围 | 明确不写 |
-| --- | --- | --- |
-| growth | `spec/requirements/**`（`sources/**` 只可新增来源，不改写既有来源）；`spec/pipelines/growth/**` | 架构、代码、资产、证据结论、发布状态 |
-| narrative | `spec/contracts/narrative/**`；`spec/pipelines/narrative/**`；`Scripts/Narrative/**` | 运行时逻辑、UE 资产、美术源文件、test 证据 |
-| tech | `Source/**`；`Tests/**`；`CMakeLists.txt`；`UEgame.uproject`；`Config/**`；`Content/**`；`.github/**`；`spec/pipelines/tech/**`；`spec/contracts/art/REQUEST-*.md` | 剧情真源、美术源素材、验收结论、发布状态、协作脚本 |
-| art | `Assets/**`；`Scripts/Materials/**`；`spec/pipelines/art/**`；`spec/contracts/art/RESPONSE-*.md` | `Content/**` 的 UE 二进制资产、运行时逻辑、剧情真源、发布状态 |
-| test | `Validation/**`；`Scripts/Validation/**`；`Tests/Acceptance/**`；`spec/evidence/**`；`spec/pipelines/test/**` | 业务代码、美术源素材、剧情真源、发布状态 |
-| ops | `AGENTS.md`；`README.md`；`spec/governance/**`；`spec/pipelines/README.md`；`spec/pipelines/PROTOCOL.md`；`spec/pipelines/ops/**`；`spec/releases/**`；`spec/evidence/**`（只与 test 串行，见下）；`spec/progress/**`；`spec/tasks/**`；`spec/performance/**`；`spec/architecture/**`；`Scripts/Collaboration/**`；`Scripts/Release/**` | 代码、资产、剧情真源、测试执行结果 |
-| maintenance | `spec/pipelines/maintenance/**`；已登记事故的临时热修文件（见第 3 节） | 正常版本功能、共享入口、UE 二进制资产 |
-
-`spec/pipelines/<name>/CURRENT.md` 由对应管线唯一维护。`spec/architecture/**` 由 `ops` 作为记录编辑者，涉及技术、剧情或美术的变更须由对应管线在 MR 中评审；不得把讨论状态或未确认设计写成已冻结。
-
-## 2. 共享入口与二进制资产的唯一写入者
-
-| 共享对象 | 唯一写入者 | 其他管线交付方式 |
-| --- | --- | --- |
-| `UEgame.uproject`、根 `CMakeLists.txt`、`Source/*.Target.cs`、`Source/UEgame/UEgame.Build.cs`、模块入口 | tech | 构建/源清单变更请求，附受影响验证 |
-| `Config/**`、主地图/联合场景/总装配资产 | tech | 配置片段、场景布局和接入需求 |
-| `Content/**` 下的 `.uasset`、`.umap` 等 UE 二进制资产 | tech | art 交付源素材、来源/加工记录和导入清单；narrative 交付稳定文本 ID |
-| `.github/**` | tech | 其他管线的 CI 变更建议 |
-| `Scripts/Collaboration/**`、`Scripts/Release/**` | ops | 管线工具/发布入口变更经 ops 审查后交付 |
-| `spec/contracts/narrative/TEXT.csv` 与叙事文本真源 | narrative | tech 只读导入；art 只按定稿条目制作 |
-| `spec/evidence/evidence.md` | test | 各管线提供执行结果和未满足项；test 形成当前结论 |
-| `spec/releases/state.json` 与发布记录 | ops | test 交付验收结论；tech 交付构建身份 |
-
-同一文件同一时间只能有一个管线写入。`ops` 与 `test` 对 `spec/evidence/**` 的交叉仅限：test 维护结论，ops 在发布/回滚记录中引用，不另写第二份结论。
-
-## 3. 维护管线的临时热修例外
-
-`maintenance` 平时只写自己的 `spec/pipelines/maintenance/**`。线上故障需要改代码时：
-
-1. 在 `spec/pipelines/maintenance/` 登记事故、候选基线、受影响文件清单和回退方式；
-2. 仅对清单内文件取得临时唯一写权，`tech` 不得并行编辑同一文件；
-3. `tech` 作为独立审查者检查修复和回归；修复经 `maintenance → ops` 交付，不直接进 `tech` 或 `main`；
-4. 修复合并后临时写权结束，后续功能开发回到 `tech`。共享入口和 `Content/**` 二进制资产仍只由 `tech` 写入。
-
-## 4. 分支与历史
-
-- `main` 只记录实际线上运营版本，只接收 `ops → main` 的 merge commit。
-- 固定分支建立后不再新增分支；旧 `task/*` 已在 B01 迁移完成后全部删除，不再保留只读 task ref。
-- 每个工作项使用 `x.y.z` 目标版本；同版本内按功能点提交，一次提交只包含一个可独立验收的功能或修复。
-- 历史的执行事实由 Git 保存；当前结论只写 `spec/evidence/evidence.md`，不新增 `evidence-latest.md`、`evidence-final.md` 等平行文件。
-- 文档身份使用 Git 提交和稳定业务 ID，不再以 SHA-256、精确引文或文本交接特征串作为写入/合并门禁。
+跨范围需要调整时，先说明依赖、受影响文件和验证方式，由集成负责人协调唯一写入者，并在原任务中更新。热修也以任务登记基线、文件清单和回退方式。
