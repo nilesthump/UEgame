@@ -1,6 +1,6 @@
 # UEgame — 001 因果体验原型
 
-单玩家救援与三十年后回访的因果体验原型。A01–A13 总体与类图已确认；B01 仍在实施，尚无完整可运行游戏。开发按任务 ID 组织，使用现有分支和工作区。
+单玩家救援与三十年后回访的因果体验原型。A01–A13 总体与类图已确认；B01 仍在实施，尚无完整可运行游戏。任务表中的每个工作包（如 B01、B02）各是一项开发任务，使用现有分支和工作区。
 
 - **协作入口**：[任务开发约定](AGENTS.md)、[任务工作流](spec/governance/WORKFLOW.md)、[写入范围](spec/governance/WRITE_SCOPE.md)
 - **当前状态**：[进度](spec/progress/CURRENT.md)、[验收证据](spec/evidence/evidence.md)、[目标/线上版本](spec/releases/state.json)

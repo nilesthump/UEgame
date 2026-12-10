@@ -2,6 +2,8 @@
 
 本表按 A01–A13 已确认设计列出 B00–B15 的依赖、负责人职责、写入路径和验收条件。架构尚未正式冻结。当前目标版本为 `0.1.0`，线上版本见[发布状态](../../releases/state.json)。
 
+任务总表中每个 B 编号对应一项完整开发任务，按该编号领取、交接和结项。B02-TXN 等标识用于追踪包内接口，功能点、用例与修复也都归入所属 B 编号。
+
 领取任务前，按[工作流程](../../governance/WORKFLOW.md)核对[当前进度](../../progress/CURRENT.md)，登记本次任务的基线、现有分支和工作区、负责人及具体写入范围。表内角色只说明职责；只有已登记启动的任务才进入实施。
 
 依据：[架构汇总及详细类图入口](../../architecture/001-causal-prototype/ARCHITECTURE-SUMMARY.md)、[目录规范](../../governance/DIRECTORY.md)、[工作流程](../../governance/WORKFLOW.md)及[性能契约](../../performance/001-input-to-render.md)。A01/A02 的状态归属以后续 A03 为准；A08 事务以后续 A09 为准；A10 媒体以后续 A13 为准；A11 现行完整恢复替代历史“仅终态保存”。
