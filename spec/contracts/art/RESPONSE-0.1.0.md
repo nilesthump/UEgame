@@ -1,31 +1,15 @@
-# art → tech：0.1.0 资产接收回复
+# B13 对 0.1.0 制作请求的回复
 
-- 目标版本：`0.1.0`
-- 请求：[REQUEST-0.1.0.md](REQUEST-0.1.0.md)
-- 回复方：art
-- 状态：Blocked（接收规格，不制作资产）
+已接收[规格](REQUEST-0.1.0.md)。制作状态为 `Blocked`，尚未收到定稿和可制作的 CueId 批次。
 
-## 1. 接收结论
+## 已核对的资料
 
-- 已读接入规格、文本真源和修订记录。
-- 当前 `NAR-0001`–`NAR-0007` 全部为 `draft`，未收到 final revision。2026-11-13 核对 test `15d3103` 的 [唯一 evidence / DISPLAY-01](https://github.com/nilesthump/UEgame/blob/15d31034edffe1ad9045fd4e717d9a62a039033f/spec/evidence/evidence.md)：Partial，仅 `NAR-0004 draft` 显示通过；其余条目、正式字幕与声音未验收，不提交媒体送达回执。
-- 以上为只读引用 test 结论，art 未重跑游戏或目视截图；详细核对基线见 [ASSET-GATE](../../pipelines/art/ASSET-GATE-0.1.0.md)。上游请求仍为 Blocked，其中旧 NotRun 描述待 tech 同步，不构成制作授权。
-- 因此不检索、不合成、不加工、不导入、不试听任何对白或音效；本轮不产生 `Assets/Audio/**` 源素材，也不写 `Content/**` UE 二进制资产。
+2026-11-13 的[历史验收记录](https://github.com/nilesthump/UEgame/blob/15d31034edffe1ad9045fd4e717d9a62a039033f/spec/evidence/evidence.md)仅覆盖 NAR-0004 草稿探针的显示。此次素材核对未重跑游戏或目视截图。后续三条路线的草稿显示进展见[候选 b58e07d 的 DISPLAY-01](https://github.com/nilesthump/UEgame/blob/df15b967fea68f4585d7b0a3d4434104859acb37/spec/evidence/evidence.md)。七个文本条目仍为 `draft`，正式字幕与声音仍待验收。
 
-## 2. 已确认边界
+## 交付范围
 
-- art 只写 `Assets/**`、`Scripts/Materials/**`、`spec/pipelines/art/**`、`spec/contracts/art/RESPONSE-*.md`。
-- `Content/**` 的 `.uasset`/`.umap` 和导入由 tech 唯一写入。
-- 对白按 `final` 条目制作；音效先匹配开放资源，无匹配再合成；来源/加工/合成/使用条件/署名和导入清单齐全后才交付。
-- 不使用 SHA-256/精确引文门禁；使用 `NAR-xxxx`、`CUE-NAR-xxxx`、Git 提交和执行链接。
+本批未检索、合成、加工、导入或试听素材，无源文件、UE 二进制资产或导入结果可交付。B13 的后续写入限于[任务表](../../tasks/001-causal-prototype/TASKS.md)分配的路径。需要写入共享资产时先按[写入范围](../../governance/WRITE_SCOPE.md)指定唯一写入者。
 
-## 3. 未满足项
+## 下一批的前置条件
 
-1. 文本未 `final`；
-2. DISPLAY-01 仅单条草稿显示 Partial，正式字幕、声音及其余条目未验收；
-3. 没有已确认可制作的 CueId 批次；
-4. 未执行来源检索、合成、听辨、导入或试听。
-
-## 4. 下一入口
-
-narrative 定稿并提供 final revision，tech/test 完成目标显示/字幕链验证且由 test 更新唯一证据，tech 再确认稳定 CueId/SegmentId 制作批次、导入规格及验收方式后，art 才可开新的制作批次；本轮 `art → tech` 只交付本阻塞结论，不冒充资产交付。
+B10 提供已定稿的文本版本，目标显示与字幕接入取得验收记录，接入任务确认 CueId/SegmentId 批次、导入规格和验收方式。B13 再按请求制作，交付来源、使用条件、加工和听辨记录以及导入清单。交付标识使用稳定 ID、Git 提交与执行链接。

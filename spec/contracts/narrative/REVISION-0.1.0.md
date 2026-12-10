@@ -1,30 +1,16 @@
-# narrative — 0.1.0 文本修订记录
+# 0.1.0 文本修订记录
 
-- 目标版本：`0.1.0`
-- 真源：[TEXT.csv](TEXT.csv)
-- 状态：全部条目仍为 `draft`；仅 NAR-0004 草稿探针显示通过，正式字幕与其余条目未验收
-- 修订：2026-11-13
+真源为 [TEXT.csv](TEXT.csv)，七条文本均为 `draft`。本记录保留 2026-11-13 的修订范围。后续候选的草稿显示范围见[b58e07d 的 DISPLAY-01](https://github.com/nilesthump/UEgame/blob/df15b967fea68f4585d7b0a3d4434104859acb37/spec/evidence/evidence.md)。
 
-## 本次说明修订
+## 2026-11-13 修订范围
 
-本批仅收窄 NAR-0004 的显示范围说明；TEXT.csv 七条正文、制作说明及全部 `draft` 状态不变。验收依据为 test 唯一 [evidence / DISPLAY-01](https://github.com/nilesthump/UEgame/blob/pipeline/test/spec/evidence/evidence.md)（Partial）及原 [PR #35](https://github.com/nilesthump/UEgame/pull/35)，不另维护验收表。正式首批样本仍为 NAR-0001–NAR-0003；本次不修改 DISPLAY-GATE，不解锁 B13。
+仅收窄 NAR-0004 的显示说明。七条正文、制作说明和状态保持原样。按当时的[验收证据](https://github.com/nilesthump/UEgame/blob/15d31034edffe1ad9045fd4e717d9a62a039033f/spec/evidence/evidence.md)及 [PR #35](https://github.com/nilesthump/UEgame/pull/35)，单条草稿探针已显示，未提交媒体送达回执。本次未验证正式字幕、制作声音或导入 UE 资产。正式首批样本仍为 NAR-0001 至 NAR-0003。
 
-## 既有文本条目修订
+| ID | 类型 | 当时的修订 |
+| --- | --- | --- |
+| NAR-0001 至 NAR-0006 | 对白与旁白 | 纳入 0.1.0 真源，保持草稿状态。 |
+| NAR-0007 | 混用方向群众闲聊 | 新增草稿，与 NAR-0001/0002 互斥使用。 |
 
-| ID | 类型 | 本次变化 | 后续 |
-| --- | --- | --- | --- |
-| NAR-0001–NAR-0006 | 对白/旁白 | 纳入 0.1.0 文本真源，保持 `draft` | 等待少量文本显示验证 |
-| NAR-0007 | 混用方向群众闲聊 | 新增 `draft` 条目 | 与 NAR-0001/0002 互斥使用 |
+## 后续修订
 
-## 修订规则
-
-- 稳定 ID 不因正文修订改变；新增/停用写清受影响 ID。
-- `final` 只在显示/字幕接入实际通过且文本定稿后设置；批量声音/演出资产只依据 `final`。
-- 本次不生成声音、绑定、字幕导入或 UE 资产；正式字幕与声音/媒体仍未验收，当前结论以 test 唯一 evidence 为准。
-- 不使用 SHA-256/精确引文门禁；交接使用 `id`、Git 提交和实际执行链接。
-
-## 交付给技术/美术
-
-- 技术导入必须先读 [TEXT-SOURCE.md](TEXT-SOURCE.md)，保留 `id`/`speaker`/`scene_or_result`/`status`。
-- 美术只能按 `final` 条目制作；当前没有可批量制作的条目。
-- 技术导入结构检查不等于运行时显示；NAR-0004 的单条草稿显示结果不提交媒体送达回执，也不替代其余条目、正式字幕或声音验收。后续由 test 在唯一 evidence 原位维护结果，narrative 据此更新对应说明。
+B10 保持稳定 ID，记录新增、修订和停用条目及受影响的绑定。接入任务遵守[字段定义](TEXT-SOURCE.md)。实际目标显示/字幕接入通过且定稿后，才标为 `final` 并交 B13 制作。结构检查、草稿显示、正式字幕、声音与媒体送达分别验收。交接使用业务 ID、Git 提交和实际执行链接。
