@@ -1,20 +1,19 @@
-## 目标版本与工作项
+# B01 实施与同包复测
 
-- 版本：0.1.0
-- 工作项：TECH-0.1.0-01 / B01，跟进 [#51 的接收记录](https://github.com/nilesthump/UEgame/pull/51)，核验 Win64 回访时隐藏游戏视口对字幕送达的影响。
+目标版本 `0.1.0`。稳定批次与死亡优先、按有序请求身份派发效果、Session 绑定宿主世界分别见 `3755ff4`、`da1af65`、`55c5bdd`。同批结算应拒绝不完整、重复或旧代次事实；解绑后的世界回调不得推进当前轮次。真实宿主回执、对应画面与独立包启动需分别取证。
 
-## 交付内容
+[PR #53](https://github.com/nilesthump/UEgame/pull/53) 对应产品提交 `b58e07d`，独立验收提交 `df15b96` 随 [PR #54](https://github.com/nilesthump/UEgame/pull/54) 合并为 `48ac4e6`。复测先核对包根 BUILD-IDENTITY.json，报告写入新的本任务输出目录。下列路径指向当时的本机归档；在另一工作区或使用新候选时替换路径并核实身份。历史基线的通过范围见[唯一验收记录](../../evidence/evidence.md)。
 
 运行时从游戏视口取得原生窗口，在字幕绘制时核对 Slate 绘制目标、Win32 可见性和最小化状态。窗口失去呈现资格会中断该段计时。恢复后，回执需要同一窗口重新积满该条字幕的阅读时长。可选参数 `-B01TraceTownViewport` 记录帧号、事件采样 UTC、窗口、字幕代号、绘制资格和时长。
 
-## 接收条件
+## 复测入口
 
-从 test 工作树串行运行同一个 Win64 Development 包。核对包根 BUILD-IDENTITY.json 所列的 tech 提交，再运行两种窗口回归。运行中隐藏用例应在群众字幕第二次显示后将原 HWND 隐藏七秒，期间无合格绘制和回执。恢复后第一次合格绘制从零开始，群众和教师各获得一次回执。隐藏启动用例继续要求同一窗口恢复可见。保存每次的 window.txt、game.log 和原生报告供复核。
+在本次复测的独立输出目录串行运行同一个 Win64 Development 包。核对包根 BUILD-IDENTITY.json 所列的产品提交，再运行两种窗口回归。运行中隐藏用例应在群众字幕第二次显示后将原 HWND 隐藏七秒，期间无合格绘制和回执。恢复后第一次合格绘制从零开始，群众和教师各获得一次回执。隐藏启动用例继续要求同一窗口恢复可见。保存每次的 window.txt、game.log 和原生报告供复核。
 
 ```powershell
-$tech = 'G:/UEgame/.worktrees/pipelines/tech'
-$archive = Join-Path $tech 'Deliverables/B01-town-viewport-20261123'
-$fixture = Join-Path $tech 'Tests/Bootstrap/Test-HiddenTownStartup.ps1'
+$productRoot = 'G:/UEgame/.worktrees/pipelines/tech'
+$archive = Join-Path $productRoot 'Deliverables/B01-town-viewport-20261123'
+$fixture = Join-Path $productRoot 'Tests/Bootstrap/Test-HiddenTownStartup.ps1'
 $batch = Get-Date -Format yyyyMMdd-HHmmss
 & $fixture -Archive $archive -ReportDirectory ".build/runtime-hide-$batch" -DuringDialogue
 & $fixture -Archive $archive -ReportDirectory ".build/startup-hide-$batch"
@@ -63,12 +62,6 @@ foreach ($case in $cases) {
 }
 ```
 
-## 最新验证
+## 下一步
 
-- 上批产品 a35d3f0 本轮对照中，外部采样显示窗口隐藏七秒，恢复前无群众回执，恢复后生成第三代并完成送达。见 `.build/runtime-hide-baseline-actions.txt` 和对应游戏日志。#51 所述旧包仍缺实际视口的同帧标识，其历史原因尚未证实。
-- 修改后的 Win64 Development 检验包完成 Build/Cook/Stage/Package/Archive。D3D12 魔法用例 1/1。外部和游戏均记录 HWND 526092，隐藏前第二代已有 1.304 秒，7.039 秒隐藏区间内 211 个游戏更新样本均无合格绘制或回执。恢复后群众第三代从零累计到 5.858 秒（门槛 5.833 秒），教师第四代累计 5.668 秒（门槛 5.667 秒），两份回执与业务日志一致。见 `.build/runtime-visibility-check2/`。
-- 第一版诊断因大量日志延迟写出而超时。夹具现以事件发生时采样的 UTC 与外部观测对齐，并在本项诊断中限帧到 30。Linux 核心构建后 8/8，JUnit 见 `.build/core-routes-1122/runtime-visibility.xml`。干净提交归档的身份和同包复测见本批 tech → test PR 的最新验证。
-
-## 未满足项
-
-由 test 独立复测并原地维护 DISPLAY-01。上述记录覆盖 Win64 原生窗口可见性和 Slate 合格绘制，物理显示时刻、端到端 50 ms、实物输入、正式语音和本人试玩仍待验证。B01 实施中，0.1.0 尚未发布。
+保留持续最小化的负例，核对无业务回执及预期超时，不以该负例替代正常窗口成功用例。完整战斗、导航、环境后果、世界卸载与恢复仍待实现或验证。正式文本、同步语音、实物输入、输入到画面实际呈现小于 50 ms 和本人体验各需独立证据。对 `#51` 旧包的异常没有经证实的历史根因。早期启动、救援、回访、字幕回执和窗口诊断的逐批记录保留于[迁移前的技术开发记录](https://github.com/nilesthump/UEgame/blob/07c7ece/spec/pipelines/tech/CURRENT.md)和[原交接文档](https://github.com/nilesthump/UEgame/blob/07c7ece/spec/pipelines/tech/TEST-HANDOFF-0.1.0.md)。

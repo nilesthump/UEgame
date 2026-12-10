@@ -7,11 +7,12 @@
 从仓库根执行：
 
 ```powershell
-powershell -NoProfile -File Scripts/Validation/Invoke-RepositoryChecks.ps1
-powershell -NoProfile -File Scripts/Validation/Test-NarrativeText.ps1
+pwsh -NoProfile -File Scripts/Validation/Invoke-RepositoryChecks.ps1
+pwsh -NoProfile -File Scripts/Validation/Test-TaskBaseline.ps1
+pwsh -NoProfile -File Scripts/Validation/Test-NarrativeText.ps1
 ```
 
-PowerShell 7 为 CI 默认；脚本同时兼容 Windows PowerShell 5.1，便于本机直接执行。入口不安装工具、不联网、不写产品文件。sparse 工作区中，基线检查读取 `HEAD` 的 Git 树来校验隐藏文档和链接；完整 checkout/CI 仍直接读取工作区。
+PowerShell 7 为 CI 默认；脚本同时兼容 Windows PowerShell 5.1，便于本机直接执行。入口不安装工具、不联网、不写产品文件。sparse 工作区中的基线结果只覆盖已提交的 HEAD。提交前请在完整工作区检查实际改动。Test-TaskBaseline.ps1 用隔离目录验证任务表正常、为空及缺失三种情况。
 
 Linux 核心检查（Ubuntu 24.04/x86_64、GCC 13、CMake/CTest 3.28）：
 
@@ -21,17 +22,16 @@ cmake --build .build/core-linux-gcc13 --verbose
 ctest --test-dir .build/core-linux-gcc13 --no-tests=error --verbose --output-junit ctest-junit.xml
 ```
 
-当前显式用例为 `B01.Session.WorldReady`、`B01.Session.IndependentStarts`、`B01.Session.FactIdentityAndDelivery`、`B01.Session.StableBatchDeathPriority`、`B01.Session.AftermathAndMissingMethod`、`B01.Session.EffectEligibility`。2026-11-09 已在 WSL Ubuntu 24.04/GCC 13.3/CMake 3.28.3 实际执行 6/6，无失败、无跳过；CI `core-linux` 也实际执行这 6 个用例。NullRHI/核心宿主只证明核心，不证明真实渲染或世界交互。
+当前显式核心用例由仓库根 CMakeLists.txt 登记，覆盖起点、事实投递、同批死亡优先、善后、效果资格、跳时和回访回执。实际用例数与结果见本次构建的 CTest/JUnit 报告。NullRHI/核心宿主只证明核心，不证明真实渲染或世界交互。
 
 ## 2. 仓库基线检查内容
 
-- 必需文件存在且非空：根规则、七管线文档、协议、写入范围、验证、任务、进度、证据、发布状态和文本真源。
+- 必需文件存在且非空：根规则、任务表、任务流程、写入范围、验证、进度、证据、发布状态和文本真源。
 - `spec/**`、根 Markdown 的本地相对链接可解析；跳过代码块、网络链接和纯页内锚点。外部绝对路径只记为 EnvironmentReference/NotValidated。
 - `spec/architecture/WORKING.json` 可解析为 JSON；不再校验来源 SHA-256 或精确引文。
 - `spec/releases/state.json` 的目标版本符合 `x.y.z`；`onlineVersion` 为 `null` 或 `x.y.z`；未发布时不得伪造标签。
-- 七个管线目录存在；`Scripts/Collaboration/pipelines.json` 的管线名与目录一致。
 - 不存在 `evidence-latest.md`、`evidence-final.md` 等平行结论文件。
-- 缺文件、坏链接、非法 JSON、版本非法、平行证据文件均返回非零。成功只输出 `RepositoryBaseline=Passed`。
+- 缺文件、坏链接、非法 JSON、版本非法、平行证据文件均返回非零。成功时末行输出 `RepositoryBaseline=Passed`。
 
 ## 3. 文本契约检查
 

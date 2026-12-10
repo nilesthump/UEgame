@@ -264,15 +264,6 @@ $requiredDocuments = @(
     'AGENTS.md'
     'CLAUDE.md'
     'README.md'
-    'spec/pipelines/README.md'
-    'spec/pipelines/PROTOCOL.md'
-    'spec/pipelines/growth/CURRENT.md'
-    'spec/pipelines/narrative/CURRENT.md'
-    'spec/pipelines/tech/CURRENT.md'
-    'spec/pipelines/art/CURRENT.md'
-    'spec/pipelines/test/CURRENT.md'
-    'spec/pipelines/ops/CURRENT.md'
-    'spec/pipelines/maintenance/CURRENT.md'
     'spec/governance/WORKFLOW.md'
     'spec/governance/WRITE_SCOPE.md'
     'spec/governance/VALIDATION.md'
@@ -378,32 +369,6 @@ try {
         }
         if ([string]::IsNullOrWhiteSpace([string]$state.status)) {
             $failures.Add('state.status is required.')
-        }
-    }
-
-    $pipelineConfig = $null
-    try {
-        $pipelineConfig = Read-JsonDocument -RootPath $repositoryRoot -RelativePath 'Scripts/Collaboration/pipelines.json'
-    }
-    catch {
-        $failures.Add($_.Exception.Message)
-    }
-    if ($null -ne $pipelineConfig) {
-        $requiredPipelines = @('growth', 'narrative', 'tech', 'art', 'test', 'ops', 'maintenance')
-        $seenBranches = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
-        foreach ($name in $requiredPipelines) {
-            if ($null -eq $pipelineConfig.pipelines.PSObject.Properties[$name]) {
-                $failures.Add(('pipeline config is missing {0}.' -f $name))
-                continue
-            }
-            $entry = $pipelineConfig.pipelines.$name
-            if (-not $seenBranches.Add([string]$entry.branch)) {
-                $failures.Add(('duplicate pipeline branch {0}.' -f $entry.branch))
-            }
-            $pipelineDoc = 'spec/pipelines/{0}/CURRENT.md' -f $name
-            if (-not (Test-RepoPathExists -RootPath $repositoryRoot -RelativePath $pipelineDoc)) {
-                $failures.Add(('missing pipeline document for {0}.' -f $name))
-            }
         }
     }
 

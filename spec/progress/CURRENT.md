@@ -1,42 +1,26 @@
 # 当前进度
 
-- 目标版本：`0.1.0`
-- 实际线上版本：未发布（`spec/releases/state.json` 的 `onlineVersion=null`，无 tag）
-- 当前阶段：0.1.0 七管线治理已集成 `main`；B01 核心已并入，真实 UE/独立包/体验仍未完成
-- 更新：2026-11-09
+目标版本 `0.1.0`。唯一正式需求轮次为 001，A01–A13 已确认、尚未正式冻结。仓库尚无线上版本或正式标签，见[发布状态](../releases/state.json)。
 
-## 本轮治理
+## 本次治理任务
 
-`GOV-0.1.0-01` 已完成并进入 `main`：
+| 项目 | 登记 |
+| --- | --- |
+| 任务 | GOV-TASK-MODE，按任务分配工作 |
+| 负责人 | 本次治理任务的集成负责人 |
+| 工作基线 | `07c7ece`，现有分支 `pipeline/ops`、工作区 `.worktrees/pipelines/ops` |
+| 写入范围 | 根入口、治理/进度/任务文档及其关联的需求/架构/契约和版本说明、PR 模板、仓库基线检查、旧协作脚本和旧协作文档。证据目录只改过时的治理引用或状态说明。 |
+| 边界 | 保留现有分支及工作区。产品实现、既有来源、产品验收结论和发布状态均不变。 |
+| 集成核对 | 本登记针对上述工作基线。以实际提交、PR、CI 与 `main` 合并记录核对交付。 |
 
-- `pipeline/growth|narrative|tech|art|test|ops|maintenance` 及各自 sparse-checkout 工作区；
-- GitHub Rulesets 禁止新增/删除/强推，关闭合并后自动删支，`main` owner bypass 与生命周期保护分开；
-- 唯一文件所有权、五项 PR 正文、完整 MR 流向、`ops → main` 发布入口；
-- `x.y.z` 目标/线上版本分离、发布成功/失败处理；
-- 剧情文本单一真源、当前证据文件收敛、去除来源 hash/精确引文门禁；
-- 按改动执行必要 CI，保留 `repository-baseline` 为 `main` required check。
+## 已集成基线与产品进度
 
-当前结论和实际执行链接见 [evidence.md](../evidence/evidence.md)；`Governance=Passed`、`ProductRelease=NotRun`。治理合并不改变产品发布状态。
-
-## 产品状态
-
-B01 仍为 InProgress。世界就绪、独立起点/统计、稳定批次/死亡优先、效果资格和真实 bootstrap 世界绑定已并入 `pipeline/tech`/`pipeline/test`/`pipeline/ops`；Linux 核心 6 个用例实际 6/6 通过。真实 UE 世界回执/可见反馈、Win64 独立包、端到端 <50ms 和本人因果体验仍未验收。B02–B15 未启动。
-
-旧 7 个远端 task 分支、9 个本地 task 分支和 5 个 task 工作区已删除；B01 功能提交保留在新管线历史中。之后不再有 task 分支。
-
-未验收：少量文本 UE 显示/字幕接入、真实 UE 世界回执、Win64 独立包、端到端 <50ms、本人因果体验。架构 A01–A13 已确认但未正式冻结。
-
-## 保留
-
-- 既有 `main` 提交、PR #1–#8 历史和合并提交保留。
-- 旧任务分支与工作树已删除；迁移前归档 bundle 保留在忽略的 `.build/archives/task-branches-20261109.bundle`。
-- `spec/architecture/WORKING.json` 不重写；本轮只取消对来源 SHA-256/精确引文的验证。
-- `spec/requirements/001-causal-prototype/sources/` 既有原始来源不改写。
-- 维护分支已同步到最终治理基线的 `main`。
+- B00 为 Integrated。B01 为 InProgress。治理任务开始时 `main` 为 `e67a6f7`，包含 [PR #31](https://github.com/nilesthump/UEgame/pull/31) 及更早的 B01 核心与世界绑定。
+- `07c7ece` 包含后续 [PR #53](https://github.com/nilesthump/UEgame/pull/53) 和 [PR #54](https://github.com/nilesthump/UEgame/pull/54) 的 B01 实现及阶段验收。这些提交当时尚未进入 `main`。上游报告 Linux 核心 8/8，Win64 Development 包已在三条回访灰盒路线、两种窗口隐藏情形及正常窗口 D3D12 回归中验证。详见[B01 交接](../tasks/001-causal-prototype/B01-HANDOFF.md)和[唯一验收记录](../evidence/evidence.md)。
+- B02–B15 为 Assigned。B13 没有可制作的定稿素材批次。尚无热修事故和产品发布候选。
 
 ## 下一步
 
-1. 产品侧继续 B01 的真实 UE 世界回执、可见反馈、独立包和体验验证，不把核心 6/6 扩大为 B01 完成；
-2. B01 完成后进入 B02 跨域契约；当前不发布产品；
-3. 首次正式上线前保持 `onlineVersion=null`，不创建 tag；
-4. 后续变更按七管线协议正向交付。
+1. 领取 B01 后，先确认分配的现有分支是否包含所需产品提交 `b58e07d` 及其验收记录。分支名不能证明其中包含这些更改。按[任务表](../tasks/001-causal-prototype/TASKS.md)选一个可独立验收的缺项，记录依赖、负责人、基线、工作区和写入范围。
+2. B01 的完整战斗、导航、环境后果、世界卸载与恢复仍待交付或验证。DISPLAY-01 为 Partial；[七条文本](../contracts/narrative/TEXT.csv)均为 draft，正式字幕与声音、实物输入、端到端 <50 ms 和本人体验仍待验证。
+3. `0.2.0` 仅预留 B02 跨域契约方向。待 B01 满足依赖且当前版本上线或明确不发布后，再细化下一版范围、验收项和排期。B01 剩余工作仍属 `0.1.0`。
