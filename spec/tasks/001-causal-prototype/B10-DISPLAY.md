@@ -76,4 +76,4 @@ draft（当前）
 
 ## 现有证据与后续任务
 
-当前三条回访灰盒路线的六条字幕草稿及 NAR-0004 草稿探针已有阶段证据，正式文本、同步语音和听辨仍待验证。七条记录均为 draft。领取工作时先核对[唯一验收记录](../../evidence/evidence.md)的 DISPLAY-01，再按样本和实际缺项补证。B13 的[素材批次](B13-MATERIALS.md)须绑定到已定稿条目和对应 revision。
+[候选 b58e07d 的 DISPLAY-01](https://github.com/nilesthump/UEgame/blob/df15b967fea68f4585d7b0a3d4434104859acb37/spec/evidence/evidence.md) 覆盖三条回访灰盒路线的六条字幕草稿及 NAR-0004 草稿探针，正式文本、同步语音和听辨仍待验证。七条记录均为 draft。领取工作时先核对[当前检出中的验收记录](../../evidence/evidence.md)的 DISPLAY-01，再按样本和实际缺项补证。B13 的[素材批次](B13-MATERIALS.md)须绑定到已定稿条目和对应 revision。

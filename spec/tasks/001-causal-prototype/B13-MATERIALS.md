@@ -1,6 +1,6 @@
 # B13 声音素材与导入清单
 
-目标版本 `0.1.0`。领取制作前核对[素材请求](../../contracts/art/REQUEST-0.1.0.md)、[素材回复](../../contracts/art/RESPONSE-0.1.0.md)、[文本状态](../../contracts/narrative/TEXT.csv)及[正式样本验收条件](B10-DISPLAY.md)。七条文本均为草稿，尚无定稿声音批次。草稿显示的阶段证据见 [DISPLAY-01](../../evidence/evidence.md)。
+目标版本 `0.1.0`。领取制作前核对[素材请求](../../contracts/art/REQUEST-0.1.0.md)、[素材回复](../../contracts/art/RESPONSE-0.1.0.md)、[文本状态](../../contracts/narrative/TEXT.csv)及[正式样本验收条件](B10-DISPLAY.md)。七条文本均为草稿，尚无定稿声音批次。候选 `b58e07d` 的草稿显示范围见 [DISPLAY-01](https://github.com/nilesthump/UEgame/blob/df15b967fea68f4585d7b0a3d4434104859acb37/spec/evidence/evidence.md)。
 
 ## 逐项检查
 

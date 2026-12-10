@@ -2,9 +2,11 @@
 
 目标版本 `0.1.0`。稳定批次与死亡优先、按有序请求身份派发效果、Session 绑定宿主世界分别见 `3755ff4`、`da1af65`、`55c5bdd`。同批结算应拒绝不完整、重复或旧代次事实；解绑后的世界回调不得推进当前轮次。真实宿主回执、对应画面与独立包启动需分别取证。
 
-[PR #53](https://github.com/nilesthump/UEgame/pull/53) 对应产品提交 `b58e07d`，独立验收提交 `df15b96` 随 [PR #54](https://github.com/nilesthump/UEgame/pull/54) 合并为 `48ac4e6`。复测先核对包根 BUILD-IDENTITY.json，报告写入新的本任务输出目录。下列路径指向当时的本机归档；在另一工作区或使用新候选时替换路径并核实身份。历史基线的通过范围见[唯一验收记录](../../evidence/evidence.md)。
+[PR #53](https://github.com/nilesthump/UEgame/pull/53) 对应产品提交 `b58e07d`，独立验收提交 `df15b96` 随 [PR #54](https://github.com/nilesthump/UEgame/pull/54) 合并为 `48ac4e6`。复测先核对包根 BUILD-IDENTITY.json，报告写入新的本任务输出目录。下列路径指向当时的本机归档；在另一工作区或使用新候选时替换路径并核实身份。历史通过范围见[候选 b58e07d 的独立验收](https://github.com/nilesthump/UEgame/blob/df15b967fea68f4585d7b0a3d4434104859acb37/spec/evidence/evidence.md)。
 
-运行时从游戏视口取得原生窗口，在字幕绘制时核对 Slate 绘制目标、Win32 可见性和最小化状态。窗口失去呈现资格会中断该段计时。恢复后，回执需要同一窗口重新积满该条字幕的阅读时长。可选参数 `-B01TraceTownViewport` 记录帧号、事件采样 UTC、窗口、字幕代号、绘制资格和时长。
+接手时运行 `git merge-base --is-ancestor b58e07d HEAD` 核对已检出分支是否包含产品候选（退出 0 表示包含，1 表示不包含）。即使包含，也要核对候选之后影响 B01 的差异及[当前检出中的验收记录](../../evidence/evidence.md)。对缺失的实现先明确依赖或选用含该基线的现有工作区；复测新构建须另记构建身份和实测结果。
+
+候选 `b58e07d` 的运行时从游戏视口取得原生窗口，在字幕绘制时核对 Slate 绘制目标、Win32 可见性和最小化状态。窗口失去呈现资格会中断该段计时。恢复后，回执需要同一窗口重新积满该条字幕的阅读时长。可选参数 `-B01TraceTownViewport` 记录帧号、事件采样 UTC、窗口、字幕代号、绘制资格和时长。
 
 ## 复测入口
 

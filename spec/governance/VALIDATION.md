@@ -22,7 +22,7 @@ cmake --build .build/core-linux-gcc13 --verbose
 ctest --test-dir .build/core-linux-gcc13 --no-tests=error --verbose --output-junit ctest-junit.xml
 ```
 
-当前显式核心用例由仓库根 CMakeLists.txt 登记，覆盖起点、事实投递、同批死亡优先、善后、效果资格、跳时和回访回执。实际用例数与结果见本次构建的 CTest/JUnit 报告。NullRHI/核心宿主只证明核心，不证明真实渲染或世界交互。
+按当前检出的 `CMakeLists.txt` 核对显式用例及其覆盖范围。以同一源码与配置实际执行产生的 CTest/JUnit 报告确认用例数与结果。NullRHI/核心宿主只证明核心，不证明真实渲染或世界交互。
 
 ## 2. 仓库基线检查内容
 
@@ -56,7 +56,7 @@ ctest --test-dir .build/core-linux-gcc13 --no-tests=error --verbose --output-jun
 
 ## 5. 验证证据入口
 
-当前验收结论只在 [evidence.md](../evidence/evidence.md) 维护，本契约不复制状态表。`0.1.0 / B01` 受限 Win64 候选证据已通过 [MR #34](https://github.com/nilesthump/UEgame/pull/34) 交付 ops；该接收不代表完整 B01 或发布条件满足。
+当前验收结论只在 [evidence.md](../evidence/evidence.md) 维护，本契约不复制状态表。`0.1.0 / B01` 既有 Win64 候选的执行记录随产品演进分别见 [PR #34](https://github.com/nilesthump/UEgame/pull/34) 和[候选 b58e07d 的独立验收](https://github.com/nilesthump/UEgame/blob/df15b967fea68f4585d7b0a3d4434104859acb37/spec/evidence/evidence.md)。复用前核对当前检出的代码、构建身份与证据对应范围。
 
 | 检查范围 | 读取入口与判断边界 |
 | --- | --- |

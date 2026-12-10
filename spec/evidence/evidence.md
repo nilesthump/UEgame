@@ -12,7 +12,7 @@
 
 | ID | 版本 | 验收项 | 当前结论 | 最新验证/执行链接 | 未满足项 |
 | --- | --- | --- | --- | --- | --- |
-| GOV-TASK-MODE | 0.1.0 | 按任务开发并保留现有分支 | 本地通过，待集成 | 2026-12-11 在完整工作区执行仓库基线（19 项必需文件、194 份 Markdown、684 个本地链接）、任务基线回归 3/3、叙事文本结构检查 7 条；Ubuntu GCC 13.3 / CTest 8/8，无失败或跳过。本机报告位于 `.build/gov-task-mode-core/ctest-junit.xml`。 | 未运行本次远端 PR CI，未合入 main；未重测 UE、性能或本人体验。 |
+| GOV-TASK-MODE | 0.1.0 | 保留分支，按 B 工作包开发 | 本地验证通过 | 2026-12-11 完整检出执行仓库基线（19 个必需文件、194 份 Markdown）、任务回归 3/3、叙事文本结构 7 条。B00–B15 的 16 个任务条目与 16 个章节逐项对应。 | 产品源码与产品验收状态不随流程同步。 |
 | GOV-01 | 0.1.0 | 七条固定管线分支与独立工作区 | Passed | 七条固定分支及 `.worktrees/pipelines/*` 保留；旧 7 个远端 task、9 个本地 task 分支和 5 个 task 工作区已删除 | 无 |
 | GOV-02 | 0.1.0 | 分支生命周期规则集与自动删支 | Passed | [main](https://github.com/nilesthump/UEgame/rules/26700391)、[lifecycle](https://github.com/nilesthump/UEgame/rules/26855799)；archive ruleset 26855800 已随 task 退役删除；create/delete/force 拒绝见[当时的规则记录](https://github.com/nilesthump/UEgame/blob/07c7ece/spec/governance/BRANCH_RULES.md) | 无 |
 | GOV-03 | 0.1.0 | 文件所有权与 MR 协议 | Passed | [当时的写入范围](https://github.com/nilesthump/UEgame/blob/07c7ece/spec/governance/WRITE_SCOPE.md)、[当时的协议](https://github.com/nilesthump/UEgame/blob/07c7ece/spec/pipelines/PROTOCOL.md)；独立审查/接收记录：[#9](https://github.com/nilesthump/UEgame/pull/9)、[#10](https://github.com/nilesthump/UEgame/pull/10)、[#11](https://github.com/nilesthump/UEgame/pull/11)、[#12](https://github.com/nilesthump/UEgame/pull/12)、[#13](https://github.com/nilesthump/UEgame/pull/13)、[#14](https://github.com/nilesthump/UEgame/pull/14)、[#15](https://github.com/nilesthump/UEgame/pull/15) | 产品功能不在本项 |

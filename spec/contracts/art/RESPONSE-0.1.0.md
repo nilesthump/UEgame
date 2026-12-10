@@ -4,7 +4,7 @@
 
 ## 已核对的资料
 
-2026-11-13 的[历史验收记录](https://github.com/nilesthump/UEgame/blob/15d31034edffe1ad9045fd4e717d9a62a039033f/spec/evidence/evidence.md)仅覆盖 NAR-0004 草稿探针的显示。此次素材核对未重跑游戏或目视截图。后续三条路线的草稿显示进展由[当前 DISPLAY-01](../../evidence/evidence.md)记录。七个文本条目仍为 `draft`，正式字幕与声音仍待验收。
+2026-11-13 的[历史验收记录](https://github.com/nilesthump/UEgame/blob/15d31034edffe1ad9045fd4e717d9a62a039033f/spec/evidence/evidence.md)仅覆盖 NAR-0004 草稿探针的显示。此次素材核对未重跑游戏或目视截图。后续三条路线的草稿显示进展见[候选 b58e07d 的 DISPLAY-01](https://github.com/nilesthump/UEgame/blob/df15b967fea68f4585d7b0a3d4434104859acb37/spec/evidence/evidence.md)。七个文本条目仍为 `draft`，正式字幕与声音仍待验收。
 
 ## 交付范围
 

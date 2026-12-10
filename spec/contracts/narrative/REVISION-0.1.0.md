@@ -1,6 +1,6 @@
 # 0.1.0 文本修订记录
 
-真源为 [TEXT.csv](TEXT.csv)，七条文本均为 `draft`。本记录保留 2026-11-13 的修订范围。后续显示验收见[当前 DISPLAY-01](../../evidence/evidence.md)。
+真源为 [TEXT.csv](TEXT.csv)，七条文本均为 `draft`。本记录保留 2026-11-13 的修订范围。后续候选的草稿显示范围见[b58e07d 的 DISPLAY-01](https://github.com/nilesthump/UEgame/blob/df15b967fea68f4585d7b0a3d4434104859acb37/spec/evidence/evidence.md)。
 
 ## 2026-11-13 修订范围
 

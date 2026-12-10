@@ -24,4 +24,4 @@
 
 ## 验收边界
 
-七条文本仍为 `draft`，正式首批样本为 NAR-0001 至 NAR-0003。历史 [PR #35](https://github.com/nilesthump/UEgame/pull/35) 只覆盖 NAR-0004 草稿探针的显示，该探针不提交媒体送达回执。后续三条路线的灰盒字幕验证见[当前 DISPLAY-01](../../evidence/evidence.md)。正式字幕与声音仍待验收，B13 尚无定稿可制作。
+七条文本仍为 `draft`，正式首批样本为 NAR-0001 至 NAR-0003。历史 [PR #35](https://github.com/nilesthump/UEgame/pull/35) 只覆盖 NAR-0004 草稿探针的显示，该探针不提交媒体送达回执。后续三条路线的灰盒字幕验证见[候选 b58e07d 的 DISPLAY-01](https://github.com/nilesthump/UEgame/blob/df15b967fea68f4585d7b0a3d4434104859acb37/spec/evidence/evidence.md)。正式字幕与声音仍待验收，B13 尚无定稿可制作。
