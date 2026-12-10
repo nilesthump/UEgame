@@ -7,6 +7,11 @@
       "args": ["-NoProfile", "-File", "Scripts/Validation/Invoke-RepositoryChecks.ps1"]
     },
     {
+      "name": "TaskBaselineRegression",
+      "executable": "pwsh",
+      "args": ["-NoProfile", "-File", "Scripts/Validation/Test-TaskBaseline.ps1"]
+    },
+    {
       "name": "NarrativeText",
       "executable": "pwsh",
       "args": ["-NoProfile", "-File", "Scripts/Validation/Test-NarrativeText.ps1"]

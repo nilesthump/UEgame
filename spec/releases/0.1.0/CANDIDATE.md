@@ -1,39 +1,15 @@
-# 0.1.0 治理与 B01 核心集成候选
+# 0.1.0 历史治理与 B01 核心候选
 
-- 目标版本：`0.1.0`
-- 候选类型：治理基线 + B01 核心集成；不是产品发布候选
-- 内容基线：`pipeline/ops` 接收 `#27`/`#28` 后；本记录由最终 `ops → main` PR 承载
-- 实际线上版本：未发布（`onlineVersion=null`，无 tag）
-- 发布决定：不发布产品包，不创建 tag
+本页是 2026-11-09 治理集成的历史快照。现行任务入口见[工作流程](../../governance/WORKFLOW.md)，当前检出保存的产品验收见[验收记录](../../evidence/evidence.md)。
 
-## 候选范围
+## 当次候选范围
 
-- 七条固定管线、独立 sparse 工作区、分支生命周期规则集；
-- 文件所有权、五项 PR 协议、九条 MR 流向；
-- `x.y.z` 目标/线上版本分离与发布流程；
-- 剧情文本单一真源（7 条 `draft`）；
-- 单一当前证据文件、按改动执行的 CI；
-- B01 稳定批次/死亡优先、效果资格、真实 bootstrap 世界绑定并入；
-- 旧 task 分支与工作区全部删除，迁移 allowlist 已移除。
+PR #27 与 #28 的治理和核心成果由 `pipeline/ops` 归集，经 [PR #31](https://github.com/nilesthump/UEgame/pull/31) 以 merge commit `e67a6f7` 集成至 `main`。候选覆盖当时的七个独立工作区、文件所有权与九条 MR 路径、版本和线上状态分离、七条剧情草稿的唯一真源、唯一当前验收记录及按改动触发的 CI。此前的 task 分支与工作区已在当时迁移中退役。
 
-## 验收输入
+B01 的稳定批次、死亡优先、效果资格和 bootstrap 世界绑定在此批进入集成基线。[PR #27](https://github.com/nilesthump/UEgame/pull/27) 合并为 `6a89844`，WSL CTest 实际执行 6/6，[core-linux CI](https://github.com/nilesthump/UEgame/actions/runs/42640294190) 成功。[PR #28](https://github.com/nilesthump/UEgame/pull/28) 更新了验收记录。
 
-- [evidence.md](../../evidence/evidence.md)：`Governance=Passed`；`PROD-B01=InProgress`，Linux 核心 6/6，真实 UE/独立包/性能/体验 NotRun；`onlineVersion=null`。
-- B01 核心：PR #27 合并 `6a89844`，WSL CTest 6/6 与 CI 42640294190 `core-linux` 成功；PR #28 更新证据。
-- 旧 task 分支退役见 [BRANCH_RULES](../../governance/BRANCH_RULES.md)。
+## 当时的发布决定
 
-## 构建与发布身份
+本候选没有 Cook/Stage 产品包，Linux 核心用例未编译 ExperimentAdapter。治理和核心合并不证明真实 UE 世界回执、独立包、性能或本人体验通过。该批未发布产品，未创建 tag，线上版本保持 `null`。后续产品构建与当前未满足项不回填至这份历史快照。
 
-- 没有产品构建产物、Cook/Stage 包或可启动 UE 场景。
-- Linux 核心 6 个用例实际通过，但不编译 `ExperimentAdapter`，不证明真实 UE 世界回执。
-- 不把核心/文档候选写成产品构建候选；没有可发布的构建产物。
-
-## 集成入口
-
-- `ops → main` PR：[#31](https://github.com/nilesthump/UEgame/pull/31)；授权接收者 `nilesthump`，使用既有 main owner bypass，独立审查和 CI 仍须完成。
-- 合并后：`main` 记录治理+B01 核心基线；`state.json` 仍为 `unreleased`；maintenance 再同步到新 `main`。
-
-## 回退
-
-- 合并前失败：`main` 保持当前基线，不改变线上状态。
-- 合并后发现回归：以新修复 PR 回退/修正，不改写已公开历史；不创建发布 tag。
+当时约定以新修复 PR 纠正合并后的回归，保留已公开的提交和合并历史。
