@@ -30,11 +30,12 @@ namespace UEgame.Validation
         // CommandLineToArgvW / Microsoft CRT quoting. The executable path is passed separately.
         private static string Quote(string value)
         {
+            if (value.IndexOf('\0') >= 0) throw new ArgumentException("NUL in process argument.");
+            if (value.Length > 0 && !value.Any(c => char.IsWhiteSpace(c) || c == '"')) return value;
             var quoted = new StringBuilder().Append('"');
             int slashes = 0;
             foreach (char c in value)
             {
-                if (c == '\0') throw new ArgumentException("NUL in process argument.");
                 if (c == '\\') { ++slashes; continue; }
                 quoted.Append('\\', c == '"' ? 2 * slashes + 1 : slashes).Append(c);
                 slashes = 0;
