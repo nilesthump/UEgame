@@ -50,7 +50,7 @@
 | --- | --- | --- | --- | --- |
 | B00 | 工具链和构建契约 | 工具链/集成 | 初始化规范可读；实际工具准备按后续实施安排 | Integrated：安装与隔离工具链smoke证据经PR #3集成，canonical复核通过 |
 | B01 | 最小纵向骨架与核心流程 | 核心/集成 | B00 | Integrated。[PR #56](https://github.com/nilesthump/UEgame/pull/56) 将产品候选 `f0a7d2a` 合入 main（`091c901`），集成复核完成，共享检查入口已[移交 B14](../../progress/CURRENT.md)。见 [B01 交接](B01-HANDOFF.md)。 |
-| B02 | 跨域接口基线 | 接口/集成 | B01；先固定契约再开放领域并行 | InProgress，见[启动登记](../../progress/CURRENT.md)。 |
+| B02 | 跨域接口基线 | 接口/集成 | B01；先固定契约再开放领域并行 | Reviewed，候选接口及宿主用例已通过独立复核，见[验收记录](../../evidence/evidence.md)。 |
 | B03 | 球面世界与小地图 | 世界/地图 | B02 | 已分配角色；未启动 |
 | B04 | 球面导航与共用移动 | 导航/移动 | B02、B03 | 已分配角色；未启动 |
 | B05 | 玩家输入、相机与闪避 | 玩家控制 | B02、B03、B04 的共用移动接口 | 已分配角色；未启动 |
@@ -90,6 +90,7 @@
 
 ### B02 — 跨域接口基线
 
+- [三组接口清单](B02-INTERFACES.md)列出双方负责人、接线文件、身份和失败行为、对应的可执行用例。
 - owner：接口/集成；领域 owner 评审各自端点。
 - 代码范围：UE/Contracts/**；必要共享纯值/身份/事实归 CoreH/Session/**；Director/Subsystem 的接线由集成串行修改。不得引入另一个状态管理器。
 - Tests：SharedTests/Contracts/**、WorldTests/Contracts/**。Content：无。Config：无。
