@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "BootstrapMarker.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerInput.h"
 #include "Components/InputComponent.h"
 #include "InputCoreTypes.h"
 #include "Misc/CommandLine.h"
@@ -30,8 +31,20 @@ AExperimentWorldDirector::AExperimentWorldDirector()
 }
 bool AExperimentWorldDirector::IsBootstrapAssembled() const
 {
-    return !IsActorBeingDestroyed() && IsValid(StatusText) && StatusText->IsRegistered() &&
-        StatusText->GetWorld() == GetWorld();
+    if (IsActorBeingDestroyed() || !IsValid(StatusText) || !StatusText->IsRegistered() ||
+        StatusText->GetWorld() != GetWorld()) return false;
+    if (!bEncounterFixture) return true;
+    const auto* Controller = GetWorld()->GetFirstPlayerController();
+    return HasReadyEncounterMarkers() && Controller && Controller->IsLocalController() &&
+        Controller->PlayerInput && InputComponent && BootstrapInput.Get() == InputComponent.Get() && InputComponent->IsRegistered() &&
+        Controller->IsInputComponentInStack(InputComponent);
+}
+bool AExperimentWorldDirector::HasReadyEncounterMarkers() const
+{
+    if (Markers.Num() != 7) return false;
+    for (const auto& Marker : Markers)
+        if (!IsValid(Marker) || !Marker->IsReady() || Marker->GetWorld() != GetWorld()) return false;
+    return true;
 }
 void AExperimentWorldDirector::BeginPlay()
 {
@@ -48,28 +61,41 @@ void AExperimentWorldDirector::BeginPlay()
     }
     // Opt-in fixture: never claim these markers are implemented encounter gameplay.
     bRescueFixture = FParse::Param(FCommandLine::Get(), TEXT("B01RescueGraybox"));
-    SetActorTickEnabled(bRescueFixture);
-    if (bRescueFixture || FParse::Param(FCommandLine::Get(), TEXT("B01AftermathGraybox")))
+    bEncounterFixture = bRescueFixture || FParse::Param(FCommandLine::Get(), TEXT("B01AftermathGraybox"));
+    if (bEncounterFixture) Markers.SetNum(7);
+    SetActorTickEnabled(true);
+    TryStartBootstrap();
+}
+void AExperimentWorldDirector::TryStartBootstrap()
+{
+    if (bEncounterFixture)
     {
-        for (int32 Index = 0; Index < 7; ++Index)
+        for (int32 Index = 0; Index < Markers.Num(); ++Index)
         {
+            if (IsValid(Markers[Index])) continue;
             auto* Marker = GetWorld()->SpawnActor<ABootstrapMarker>(
                 GetActorLocation() + FVector(0, 0, -60.f - Index * 28.f), FRotator::ZeroRotator);
-            Markers.Add(Marker);
+            Markers[Index] = Marker;
             if (Marker) Marker->InitializeMarker(Index == 0 ? TEXT("Player") :
                 Index == 1 ? TEXT("Child") : FString::Printf(TEXT("Threat %d"), Index - 1), bRescueFixture || Index != 1);
         }
-        if (auto* Controller = GetWorld()->GetFirstPlayerController())
+        if (!HasReadyEncounterMarkers()) return;
+        auto* Controller = GetWorld()->GetFirstPlayerController();
+        if (!Controller || !Controller->IsLocalController() || !Controller->PlayerInput ||
+            (InputComponent && !InputComponent->IsRegistered())) return;
+        if (!Controller->IsInputComponentInStack(InputComponent)) EnableInput(Controller);
+        if (BootstrapInput.Get() != InputComponent.Get())
         {
-            EnableInput(Controller);
             InputComponent->BindKey(EKeys::E, IE_Pressed, this, bRescueFixture
                 ? &AExperimentWorldDirector::SpotOrStrike : &AExperimentWorldDirector::ObserveBootstrapAftermath);
             if (bRescueFixture)
                 InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AExperimentWorldDirector::CastAtThreat);
+            BootstrapInput = InputComponent;
         }
     }
     if (Adapter->NotifyBootstrapReady(this, BindingRun))
     {
+        SetActorTickEnabled(bRescueFixture);
         // Only the accepted Session projection drives this bootstrap feedback.
         const auto View = Adapter->View();
         if (View.IsSet() && View->phase == experiment::ExperimentPhase::Rescue)
@@ -102,18 +128,13 @@ void AExperimentWorldDirector::EndPlay(const EEndPlayReason::Type Reason)
 
 bool AExperimentWorldDirector::HasObservableAftermath() const
 {
-    if (bRescueFixture || bGrayboxStopped || Markers.Num() != 7) return false;
-    for (const auto& Marker : Markers)
-        if (!IsValid(Marker) || !Marker->IsReady()) return false;
-    return !Markers[1]->IsAlive();
+    return !bRescueFixture && !bGrayboxStopped && HasReadyEncounterMarkers() && !Markers[1]->IsAlive();
 }
 experiment::EncounterSnapshot AExperimentWorldDirector::SampleBootstrapEncounter(
     experiment::RunId Run, experiment::BatchId Batch) const
 {
     experiment::EncounterSnapshot Snapshot{Run, Batch};
-    if (Markers.Num() != 7) return Snapshot;
-    for (const auto& Marker : Markers)
-        if (!IsValid(Marker) || !Marker->IsReady() || Marker->GetWorld() != GetWorld()) return Snapshot;
+    if (!HasReadyEncounterMarkers()) return Snapshot;
     Snapshot.valid = true;
     Snapshot.playerAlive = Markers[0]->IsAlive();
     Snapshot.childAlive = Markers[1]->IsAlive();

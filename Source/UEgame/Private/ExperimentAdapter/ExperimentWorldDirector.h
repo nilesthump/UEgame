@@ -75,6 +75,10 @@ private:
     void AdvanceBootstrapRescue(experiment::ActionKind Kind);
     ABootstrapMarker* NextRescueThreat() const;
     bool bRescueFixture = false;
+    bool bEncounterFixture = false;
+    TWeakObjectPtr<UInputComponent> BootstrapInput;
+    bool HasReadyEncounterMarkers() const;
+    void TryStartBootstrap();
     void ShowBootstrapTextPreview();
     TSharedPtr<SWidget> TextPreview;
     friend class UExperimentSubsystem;

@@ -8,6 +8,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
 #include "Tests/AutomationCommon.h"
 #include "UObject/UObjectGlobals.h"
 
@@ -86,6 +87,95 @@ bool FBootstrapRescueTeardownChecks::RunTest(const FString&)
         TestTrue(TEXT("replacement can complete its own observation"), CurrentAdapter->ObserveBootstrapAftermath(Replacement, After->runId));
         TestTrue(TEXT("only replacement round ends"), CurrentAdapter->View()->runId == After->runId &&
             CurrentAdapter->View()->phase == experiment::ExperimentPhase::Ended);
+        return true;
+    }));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBootstrapDelayedReadinessChecks, "UEgame.WorldScenario.B01.DelayedReadiness",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
+bool FBootstrapDelayedReadinessChecks::RunTest(const FString&)
+{
+    UWorld* World = nullptr;
+    for (const auto& Context : GEngine->GetWorldContexts())
+        if (Context.WorldType == EWorldType::Game) World = Context.World();
+    if (!TestNotNull(TEXT("live world"), World)) return false;
+    TActorIterator<AExperimentWorldDirector> Actors(World);
+    auto* Adapter = World->GetGameInstance()->GetSubsystem<UExperimentSubsystem>();
+    if (!TestTrue(TEXT("active aftermath fixture"), Actors && (*Actors)->HasObservableAftermath() && Adapter))
+        return false;
+    const auto Transform = (*Actors)->GetActorTransform();
+    if (!TestTrue(TEXT("retire initial director"), World->DestroyActor(*Actors))) return false;
+    TWeakObjectPtr<ABootstrapMarker> HeldMarker;
+    const auto Handler = World->AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateLambda([&HeldMarker](AActor* Actor)
+    {
+        auto* Marker = Cast<ABootstrapMarker>(Actor);
+        if (!HeldMarker.IsValid() && Marker)
+        {
+            HeldMarker = Marker;
+            Marker->GetRootComponent()->UnregisterComponent();
+        }
+    }));
+    auto* Director = World->SpawnActor<AExperimentWorldDirector>(AExperimentWorldDirector::StaticClass(), Transform);
+    World->RemoveOnActorSpawnedHandler(Handler);
+    if (!TestTrue(TEXT("one participant held before ready"), Director && HeldMarker.IsValid() && !HeldMarker->IsReady()))
+        return false;
+    const auto Run = Adapter->View()->runId;
+    const TWeakObjectPtr<AExperimentWorldDirector> WeakDirector(Director);
+    const TWeakObjectPtr<UExperimentSubsystem> WeakAdapter(Adapter);
+    auto StillPreparing = [this, WeakAdapter, WeakDirector, Run]()
+    {
+        if (!TestTrue(TEXT("waiting round still bound"), WeakAdapter.IsValid() && WeakDirector.IsValid() &&
+            WeakAdapter->IsCurrentBinding(WeakDirector.Get(), Run))) return false;
+        const auto View = WeakAdapter->View();
+        return TestTrue(TEXT("no premature clock or Rescue phase"), View.IsSet() &&
+            View->phase == experiment::ExperimentPhase::Preparing && !View->worldStartedAt.has_value()) &&
+            TestFalse(TEXT("incomplete assembly cannot report ready"),
+                WeakAdapter->NotifyBootstrapReady(WeakDirector.Get(), Run));
+    };
+    if (!StillPreparing()) return false;
+    ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.25f));
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, WeakDirector, HeldMarker, StillPreparing]()
+    {
+        if (!StillPreparing() || !TestTrue(TEXT("held marker survived retries"), HeldMarker.IsValid())) return true;
+        // Restore the participant while the input component is temporarily unregistered.
+        WeakDirector->CreateInputComponent(UInputComponent::StaticClass());
+        auto* Input = WeakDirector->FindComponentByClass<UInputComponent>();
+        if (!TestNotNull(TEXT("real input component"), Input)) return true;
+        Input->UnregisterComponent();
+        HeldMarker->GetRootComponent()->RegisterComponent();
+        return true;
+    }));
+    ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.25f));
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, WeakDirector, HeldMarker, StillPreparing]()
+    {
+        if (!StillPreparing() || !TestTrue(TEXT("participant now ready"), HeldMarker.IsValid() && HeldMarker->IsReady()))
+            return true;
+        auto* Input = WeakDirector->FindComponentByClass<UInputComponent>();
+        if (TestNotNull(TEXT("input retained while unavailable"), Input)) Input->RegisterComponent();
+        return true;
+    }));
+    ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.25f));
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, WeakAdapter, WeakDirector, Run]()
+    {
+        if (!TestTrue(TEXT("same binding after recovery"), WeakDirector.IsValid() && WeakAdapter.IsValid() &&
+            WeakAdapter->IsCurrentBinding(WeakDirector.Get(), Run))) return true;
+        const auto View = WeakAdapter->View();
+        TestTrue(TEXT("world starts after actual registration"), View.IsSet() && View->worldStartedAt.has_value() &&
+            View->phase == experiment::ExperimentPhase::Rescue);
+        TestFalse(TEXT("ready commits once"), WeakAdapter->NotifyBootstrapReady(WeakDirector.Get(), Run));
+        int32 Markers = 0;
+        for (TActorIterator<ABootstrapMarker> It(WeakDirector->GetWorld()); It; ++It) ++Markers;
+        TestEqual(TEXT("no duplicate participants on retry"), Markers, 7);
+        auto* Input = WeakDirector->FindComponentByClass<UInputComponent>();
+        auto* Controller = WeakDirector->GetWorld()->GetFirstPlayerController();
+        if (TestTrue(TEXT("restored input on local input stack"), Controller && Input && Controller->IsInputComponentInStack(Input)))
+        {
+            int32 Observations = 0;
+            for (const auto& Key : Input->KeyBindings)
+                if (Key.Chord.Key == EKeys::E && Key.KeyEvent == IE_Pressed) ++Observations;
+            TestEqual(TEXT("one observation key binding"), Observations, 1);
+        }
         return true;
     }));
     return true;

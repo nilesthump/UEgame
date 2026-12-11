@@ -99,7 +99,9 @@ void AExperimentWorldDirector::Tick(float DeltaSeconds)
     case ETransitionStep::Idle:
     {
         const auto View = Adapter->View();
-        if (View->phase == experiment::ExperimentPhase::Rescue)
+        if (View->phase == experiment::ExperimentPhase::Preparing)
+            TryStartBootstrap();
+        else if (View->phase == experiment::ExperimentPhase::Rescue)
             AdvanceOldEra(GetWorld()->GetTimeSeconds() - View->worldStartedAt->engineWorldSeconds);
         break;
     }
