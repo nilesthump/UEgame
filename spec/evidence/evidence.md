@@ -2,7 +2,7 @@
 
 - 目标版本：`0.1.0`
 - 实际线上版本：未发布（`onlineVersion=null`，无 tag）
-- B01 产品记录复核于 2026-12-12。本次由指定的独立验收负责人核对原生报告。Win64 独立复测由原 test 工作区在 2026-11-23 执行。
+- B01 产品与独立验收记录于 2026-12-12 在 ops 更新。
 
 GOV-01–04、FLOW-01、MAIN-01 保留旧流程的历史接收结果。
 
@@ -21,8 +21,8 @@ GOV-01–04、FLOW-01、MAIN-01 保留旧流程的历史接收结果。
 | GOV-08 | 0.1.0 | 发布状态/流程与未发布记录 | Passed | [state.json](../releases/state.json)：`onlineVersion=null`、`onlineTag=null`、`unreleased` | 无正式产品发布 |
 | FLOW-01 | 0.1.0 | 九个规定 MR 流向 | Passed（9/9） | growth→tech [#9](https://github.com/nilesthump/UEgame/pull/9)；growth→narrative [#10](https://github.com/nilesthump/UEgame/pull/10)；narrative→tech [#11](https://github.com/nilesthump/UEgame/pull/11)；tech→art [#12](https://github.com/nilesthump/UEgame/pull/12)；art→tech [#13](https://github.com/nilesthump/UEgame/pull/13)；tech→test [#14](https://github.com/nilesthump/UEgame/pull/14)；maintenance→ops [#15](https://github.com/nilesthump/UEgame/pull/15)；test→ops [#16](https://github.com/nilesthump/UEgame/pull/16)；ops→main [#17](https://github.com/nilesthump/UEgame/pull/17) | 无（证据修正 PR #18 不改变九条流向） |
 | MAIN-01 | 0.1.0 | `ops → main` 治理集成 | Passed | [#17](https://github.com/nilesthump/UEgame/pull/17) 合并为 `3bd0c84`；证据同步 [#20](https://github.com/nilesthump/UEgame/pull/20)；`main` 已更新，线上仍未发布 | 无产品发布 |
-| PROD-B01 | 0.1.0 | 最小纵向骨架与核心流程 | InProgress | 产品 `b58e07d` 与[独立验收提交 df15b96](https://github.com/nilesthump/UEgame/blob/df15b967fea68f4585d7b0a3d4434104859acb37/spec/evidence/evidence.md)的逐项记录见下。 | 重复 Director 装配与灰盒初始就绪尚待修复及复测。PR/CI、main 复核与 B14 移交待完成。 |
-| DISPLAY-01 | 0.1.0 | 少量文本 UE 显示/字幕接入 | Partial（六条回访草稿与 NAR-0004 草稿探针可见） | 三条路线各核对两张字幕截图，Aftermath 核对失败旁白；截图编号及文本 ID 见下 | 正式文本、语音与字幕同步、听辨待验 |
+| PROD-B01 | 0.1.0 | 最小纵向骨架与核心流程 | Integrated | [PR #56](https://github.com/nilesthump/UEgame/pull/56)，产品 `f0a7d2a`，合并 `091c901`，逐项执行见下。 | B01 骨架条件已满足。共享检查入口按[进度台账](../progress/CURRENT.md)移交 B14。 |
+| DISPLAY-01 | 0.1.0 | 草稿文本 UE 显示 | Partial | 同包三条回访路线各两条草稿字幕，加 Aftermath 旁白，共 7 个 ID 在截图中可见。 | 正式文本、语音与字幕同步、听辨待验。 |
 | PERF-01 | 0.1.0 | 输入→渲染 <50ms | NotRun | 无 | 测量链未建立 |
 | FEEL-01 | 0.1.0 | 本人因果体验 | NotRun | 无 | 未试玩 |
 
@@ -33,26 +33,24 @@ ProductRelease=NotRun
 MainIntegration=#17 / #20 (exact SHA in Git)
 ```
 
-## B01 骨架逐项核对
+## B01 骨架验收
 
-产品提交 `b58e07d`、验收提交 `df15b96` 均在接手基线 `47485c8` 的历史中。经 Git 比对，该基线的 Source、Tests、Config、Content、工程及 CMake 入口、草稿文本与产品候选一致。[PR #53 的 CI](https://github.com/nilesthump/UEgame/actions/runs/45153258835) 属于该候选。后续产品修改影响的场景须绑定新的构建和执行记录。
+集成复核在 main 的 `091c901` 上执行。仓库基线覆盖 19 个必需文件和 194 份 Markdown，任务回归 3/3，叙事文本结构检查 7 条。WSL Ubuntu 24.04.4 使用 GCC 13 和 CMake/CTest 3.28，在该提交上重新构建同源核心并运行 [8 个显式用例](G:/UEgame/.worktrees/pipelines/ops/.build/b01-main-091c901-linux/ctest-junit.xml)，逐一核对 run、Passed，零失败、零跳过。
 
-| 验收条件 | 已有构建与执行证据 | 覆盖边界 |
-| --- | --- | --- |
-| Linux 与 UE 同源编译，Game/Editor 单 Runtime | [Linux 编译命令](G:/UEgame/.worktrees/pipelines/tech/.build/core-routes-1122/compile_commands.json)与 UE 的 UnrealGame、UnrealEditor 两份 `ExperimentSession.cpp.obj.rsp` 均编译 `ExperimentCore/src/Session/ExperimentSession.cpp`。[候选包 UAT 日志](G:/UEgame/.worktrees/pipelines/tech/.build/package-B01-town-viewport-20261123.log) 的 UEgameEditor、UEgame 两个 Win64 Development 目标成功，使用 MSVC 14.38.33145 和 SDK 10.0.22621.0。 | `.uproject` 只声明 UEgame Runtime，Game/Editor 各只加入 UEgame。 |
-| 显式核心用例，A02 三个起点与同批顺序 | [候选的 Linux JUnit](G:/UEgame/.worktrees/pipelines/tech/.build/core-routes-1122/runtime-visibility.xml)列出 8 个实际运行的 CaseId，失败、跳过均为 0。工具链为 GCC 13.3.0、CMake 3.28.3。`IndependentStarts` 独立验证世界就绪、发现威胁、首次对哥布林攻击。`StableBatchDeathPriority` 拒绝未完结与重复批次，在同批清场时先判玩家与小孩死亡。`FactIdentityAndDelivery`、`EffectEligibility` 核对轮次、事实顺序及一次性效果派发。 | [较早 Editor 报告](G:/UEgame/.worktrees/pipelines/tech/.build/b01-draft-editor/index.json)含当时的 6 项共享核心、世界绑定与文本源。该报告未覆盖随后增加的跳时与回访两个共享用例。 |
-| Win64 独立启动与最小输入链 | `B01-town-viewport-20261123` 同包默认 [Bootstrap 1/1](G:/UEgame/.worktrees/pipelines/test/.build/receive53-1123/normal/default/index.json) 验证地图、单个 Director、BeginPlay 就绪回执和相机。[Aftermath 1/1](G:/UEgame/.worktrees/pipelines/test/.build/receive53-1123/normal/aftermath/index.json) 由 PlayerController 注入 E，Session 请求稳定快照，Director 采样已注册角色，Subsystem 回报结算，Session 派发停止效果。[默认画面](G:/UEgame/.worktrees/pipelines/tech/Deliverables/B01-town-viewport-20261123/Windows/UEgame/Saved/Screenshots/Windows/B01Bootstrap00001.png)与[结果画面](G:/UEgame/.worktrees/pipelines/tech/Deliverables/B01-town-viewport-20261123/Windows/UEgame/Saved/Screenshots/Windows/B01Aftermath00001.png)分别可见就绪提示和小孩死亡结果。 | D3D12 灰盒，死亡状态预设。默认场景只创建一个 Director，未验证第二个 Director 或初始灰盒角色未就绪时的处理。 |
-| 旧轮事实与世界回调隔离 | 同包 [Lifecycle 1/1](G:/UEgame/.worktrees/pipelines/test/.build/receive53-1123/normal/lifecycle/index.json) 在三次销毁与替换后检查旧轮 Ready、观察与解绑。[RescueTeardown 1/1](G:/UEgame/.worktrees/pipelines/test/.build/receive53-1123/normal/rescue-teardown/index.json) 在救援中销毁 Director、回收对象，并验证延迟回调无法推进新轮。 | 已执行的销毁、回收和替换限于同一 UWorld。 |
+[PR #56](https://github.com/nilesthump/UEgame/pull/56) 的产品提交为 `f0a7d2a`，已通过 merge commit `091c901` 合入 main。合并后的文件树与该产品提交完全一致。在干净检出上用 UE 5.6.1 CL44394996 制作 Win64 Development 包 `B01-0.1.0-f0a7d2a`。[包身份](G:/UEgame/.worktrees/pipelines/ops/Deliverables/B01-0.1.0-f0a7d2a/BUILD-IDENTITY.json)记录源码、配置、引擎及默认地图。独立验收在同一归档上串行启动 13 次。[逐次执行清单](G:/UEgame/.worktrees/pipelines/ops/.build/b01-closure-receive-20261212/run-20261212-005616/executed.json)对应每个子目录中的原生 JSON、HTML 及游戏日志。11 个正常窗口用例和 2 个隐藏窗口用例分别执行 1/1。逐例状态为 Success，错误、警告、未运行数均为 0，测试与进程或启动器退出 0。
 
-完整战斗、导航、环境后果、跨世界恢复、正式媒体、实物输入、端到端延迟和本人体验仍各依对应工作包验收。B01 按[任务表](../tasks/001-causal-prototype/TASKS.md)的骨架条件结项。
+| 验收条件 | 对应构建、观察与执行记录 |
+| --- | --- |
+| Linux 与 UE 编译同一核心，Game/Editor 共用一个 Runtime 模块 | [PR #56 CI](https://github.com/nilesthump/UEgame/actions/runs/48830912285) 在 Ubuntu 24.04 用 GCC 13、CMake/CTest 3.28.3 构建。[本包 UAT 日志](G:/UEgame/.worktrees/pipelines/ops/.build/package-B01-0.1.0-f0a7d2a.log) 中两个 Win64 Development 目标均成功，使用 MSVC 14.38.33145 与 SDK 10.0.22621.0。[Linux 编译清单](G:/UEgame/.worktrees/pipelines/ops/.build/b01-main-091c901-linux/compile_commands.json) 与两个 UE 目标的编译响应文件指向同一 `ExperimentCore/src/Session/ExperimentSession.cpp`。Game、Editor 均只加入 `UEgame`，工程只声明这一个项目 Runtime 模块。 |
+| 显式核心用例，世界启动、发现威胁、首次对哥布林攻击三个独立起点，同批顺序 | [#56 的 Linux JUnit](G:/UEgame/.worktrees/pipelines/ops/.build/ci-pr56-48830912285/ctest-junit.xml) 中 8 个具名 CaseId 均实际运行，失败与跳过为 0。[本轮 Editor 原生报告](G:/UEgame/.worktrees/pipelines/ops/.build/b01-final-editor-f0a7d2a/native/index.json) 10/10，包含同一目录的 8 个核心用例及 WorldBinding、DraftTextSource。`IndependentStarts` 验证发现前攻击不补记发现。`StableBatchDeathPriority` 验证未完结批次不能提交，同批清场与死亡并存时先判死亡。`FactIdentityAndDelivery` 与 `EffectEligibility` 验证身份、次序及一次性效果。Editor 与独立包均对应 `f0a7d2a`。NullRHI 仅用于这次宿主检查。启动日志在测试开始前有两条无 CaseId 的 `Condition failed`，原生报告逐例零错误、零警告，测试退出 0。 |
+| Win64 独立启动，实际装配与就绪 | 同包 `Bootstrap` 加载默认 B01Bootstrap 地图，确认唯一 Director、实际 BeginPlay 回执、相机与就绪提示。`6f90dd2` 将绑定移到装配前，`RescueTeardown` 在运行中创建第二个 Director，确认它不抢输入也不多生成参与者。`f0a7d2a` 等待灰盒角色与输入组件实际就绪，[DelayedReadiness 1/1](G:/UEgame/.worktrees/pipelines/ops/.build/b01-closure-receive-20261212/run-20261212-005616/delayed-ready/index.json) 验证缺件时保持 Preparing、时钟未启动，恢复后只登记一次。 |
+| 旧轮事实与回调隔离 | 同包 `Lifecycle` 在三次销毁与替换后检查旧 Ready、观察与解绑。`RescueTeardown` 在救援中销毁 Director 并回收对象，确认旧回调无法推进新轮。两项各 1/1，覆盖同一 UWorld 内的销毁、回收和替换。 |
+| 输入或事实到可见反馈 | 同包 [Aftermath 1/1](G:/UEgame/.worktrees/pipelines/ops/.build/b01-closure-receive-20261212/run-20261212-005616/aftermath/index.json) 经 PlayerController 注入 E，Session 发出类型化快照请求，Director 采样已注册角色，Subsystem 回报结算，Session 发出停止效果。[启动画面](G:/UEgame/.worktrees/pipelines/ops/Deliverables/B01-0.1.0-f0a7d2a/Windows/UEgame/Saved/Screenshots/Windows/B01Bootstrap00000.png)可见就绪提示，[结果画面](G:/UEgame/.worktrees/pipelines/ops/Deliverables/B01-0.1.0-f0a7d2a/Windows/UEgame/Saved/Screenshots/Windows/B01Aftermath00000.png)可见小孩死亡及 NAR-0004 草稿。死亡状态为灰盒预设。 |
 
-## 0.1.0 / PR #53 本机独立复测
+同包正常窗口还覆盖 RescueSuccess、Revisit、剑术/魔法/混用三种 TownDialogue 与 DraftTextSource。已逐张核对[14 张本轮截图](G:/UEgame/.worktrees/pipelines/ops/Deliverables/B01-0.1.0-f0a7d2a/Windows/UEgame/Saved/Screenshots/Windows/)。群众/教师的草稿 ID 分别为剑术 0001/0005、魔法 0002/0006、混用 0007/0003，文本与 [TEXT.csv](../contracts/narrative/TEXT.csv) 一致。魔法路线三组截图的尾号分别为正常 00000、隐藏启动 00001、运行中隐藏 00002。
 
-- test 从 446446b 串行运行同一归档。包根记录的产品提交 b58e07d 与 #53 源提交一致，配置为 Win64 Development，UE 5.6.1 CL44394996。[包身份](G:/UEgame/.worktrees/pipelines/tech/Deliverables/B01-town-viewport-20261123/BUILD-IDENTITY.json)
-- 运行中隐藏。外部观测与游戏逐帧记录对应 HWND 526068。群众字幕隐藏前已累计 1.301 秒。隐藏至请求恢复的 7.020 秒内，210 个采样帧零合格绘制、零回执。恢复首绘从零计时，第 706 帧群众累计 5.860 秒（要求 5.833 秒），第 902 帧教师累计 5.669 秒（要求 5.667 秒），各送达一次。D3D12 魔法用例 1/1。[窗口记录](G:/UEgame/.worktrees/pipelines/test/.build/receive53-1123/runtime/window.txt) · [逐帧日志](G:/UEgame/.worktrees/pipelines/test/.build/receive53-1123/runtime/game.log) · [原生报告](G:/UEgame/.worktrees/pipelines/test/.build/receive53-1123/runtime/magic/index.json)
-- 隐藏启动。同一 HWND 1115972 在测试开始前隐藏，随后恢复可见，其他匹配窗口为零。群众、教师分别送达，D3D12 魔法用例 1/1，启动器退出 0。[窗口记录](G:/UEgame/.worktrees/pipelines/test/.build/receive53-1123/startup/window.txt) · [原生报告](G:/UEgame/.worktrees/pipelines/test/.build/receive53-1123/startup/magic/index.json)
-- 正常窗口十项各 1/1，逐项核对 D3D12、进程退出 0、测试退出 0、原生 JSON 和 HTML，零错误、零警告。[逐例日志和报告](G:/UEgame/.worktrees/pipelines/test/.build/receive53-1123/normal/)
-- 独立审查者 verify 逐张核对本轮 14 张正例截图。魔法群众与教师的运行中隐藏、隐藏启动、正常回归图分别为 00003、00004、00005，其余八图为 00001。三条回访路线的角色、字幕 ID 和草稿正文一致，另四图为启动、救援、回访及死亡旁白。[截图目录](G:/UEgame/.worktrees/pipelines/tech/Deliverables/B01-town-viewport-20261123/Windows/UEgame/Saved/Screenshots/Windows/)
-- 持续最小化负例。18:18:43（上海）在群众字幕出现后确认游戏窗口 IsIconic=True。原生报告记录四项超时：群众字幕重新出现、群众回执、教师字幕、回访结束。四项均为 windowMinimized=1、activeText 为空，全程零业务回执。原生测试退出 -1，进程 255，符合负例接收条件。上游记录五项超时；本轮首次显示已被用例观察到。[负例报告](G:/UEgame/.worktrees/pipelines/test/.build/receive53-1123/negative-r2/index.json) · [游戏日志](G:/UEgame/.worktrees/pipelines/test/.build/receive53-1123/negative-r2.log)
-- #51 旧样本缺少同帧视口身份，历史原因仍未证实。此次结论仅覆盖所测窗口状态、游戏绘制和业务回执。
-- verify 独立审查本批产品差异、验收记录及 ops 交付说明，批准阶段性交付。[#53 接收记录](https://github.com/nilesthump/UEgame/pull/53) 已以 merge commit ef87e18d 并入 test。
+[隐藏启动](G:/UEgame/.worktrees/pipelines/ops/.build/b01-closure-receive-20261212/run-20261212-005616/startup/window.txt)在测试前隐藏 HWND 1968904，同一窗口恢复，其他匹配窗口数为 0。[运行中隐藏](G:/UEgame/.worktrees/pipelines/ops/.build/b01-closure-receive-20261212/run-20261212-005616/runtime/window.txt)对应 HWND 2034440，隐藏前群众字幕已累计 1.239 秒。隐藏至请求恢复 7.027 秒间的 210 个采样帧没有合格绘制或回执。恢复后群众从零重新累计，到第 707 帧满足 5.833 秒门槛，教师于第 903 帧满足 5.667 秒门槛，各送达一次。
+
+接手时的产品 `b58e07d`、[独立验收 df15b96](https://github.com/nilesthump/UEgame/blob/df15b967fea68f4585d7b0a3d4434104859acb37/spec/evidence/evidence.md)均包含于 `47485c8`。该基线的产品、构建及测试输入与 `b58e07d` 一致。旧包独立复验正常 10/10、隐藏 2/2，[持续最小化负例](G:/UEgame/.worktrees/pipelines/test/.build/receive53-1123/negative-r2/index.json)记录 4 项预期超时、零业务回执。持续最小化负例在 `f0a7d2a` 上未重跑。
+
+完整战斗、导航、环境后果、跨世界恢复和正式媒体各依对应工作包验收。这里的软件注入、D3D12 绘制及灰盒截图不证明实物手柄、端到端小于 50 ms 或本人体验。B02 尚未启动，版本未发布。
