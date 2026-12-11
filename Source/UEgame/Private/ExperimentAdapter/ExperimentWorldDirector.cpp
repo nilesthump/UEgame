@@ -36,6 +36,16 @@ bool AExperimentWorldDirector::IsBootstrapAssembled() const
 void AExperimentWorldDirector::BeginPlay()
 {
     Super::BeginPlay();
+    if (UGameInstance* Instance = GetGameInstance())
+        Adapter = Instance->GetSubsystem<UExperimentSubsystem>();
+    BindingRun = Adapter.IsValid() ? Adapter->BindWorld(this) : 0;
+    if (BindingRun == 0)
+    {
+        // A rejected director must leave the active world's presentation and input alone.
+        Adapter.Reset();
+        SetActorHiddenInGame(true);
+        return;
+    }
     // Opt-in fixture: never claim these markers are implemented encounter gameplay.
     bRescueFixture = FParse::Param(FCommandLine::Get(), TEXT("B01RescueGraybox"));
     SetActorTickEnabled(bRescueFixture);
@@ -58,26 +68,18 @@ void AExperimentWorldDirector::BeginPlay()
                 InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AExperimentWorldDirector::CastAtThreat);
         }
     }
-    if (UGameInstance* Instance = GetGameInstance())
+    if (Adapter->NotifyBootstrapReady(this, BindingRun))
     {
-        Adapter = Instance->GetSubsystem<UExperimentSubsystem>();
-        if (Adapter.IsValid())
+        // Only the accepted Session projection drives this bootstrap feedback.
+        const auto View = Adapter->View();
+        if (View.IsSet() && View->phase == experiment::ExperimentPhase::Rescue)
         {
-            BindingRun = Adapter->BindWorld(this);
-            if (BindingRun != 0 && Adapter->NotifyBootstrapReady(this, BindingRun))
-            {
-                // Only the accepted Session projection drives this bootstrap feedback.
-                const auto View = Adapter->View();
-                if (View.IsSet() && View->phase == experiment::ExperimentPhase::Rescue)
-                {
-                    const TCHAR* Prompt = TEXT("B01: bootstrap ready");
-                    if (bRescueFixture) Prompt = TEXT("GRAYBOX: E = spot threats");
-                    else if (!Markers.IsEmpty()) Prompt = TEXT("B01 GRAYBOX: E = observe aftermath");
-                    StatusText->SetText(FText::FromString(Prompt));
-                    UE_LOG(LogTemp, Display, TEXT("B01 bootstrap world ready: Run=%llu"),
-                        static_cast<unsigned long long>(BindingRun));
-                }
-            }
+            const TCHAR* Prompt = TEXT("B01: bootstrap ready");
+            if (bRescueFixture) Prompt = TEXT("GRAYBOX: E = spot threats");
+            else if (!Markers.IsEmpty()) Prompt = TEXT("B01 GRAYBOX: E = observe aftermath");
+            StatusText->SetText(FText::FromString(Prompt));
+            UE_LOG(LogTemp, Display, TEXT("B01 bootstrap world ready: Run=%llu"),
+                static_cast<unsigned long long>(BindingRun));
         }
     }
 }

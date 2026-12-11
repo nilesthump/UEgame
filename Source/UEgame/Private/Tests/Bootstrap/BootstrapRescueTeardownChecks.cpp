@@ -3,6 +3,7 @@
 #include "ExperimentAdapter/BootstrapMarker.h"
 #include "ExperimentAdapter/ExperimentWorldDirector.h"
 #include "ExperimentAdapter/ExperimentSubsystem.h"
+#include "Components/InputComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -28,6 +29,17 @@ bool FBootstrapRescueTeardownChecks::RunTest(const FString&)
         Before->phase == experiment::ExperimentPhase::Rescue && Director->HasObservableAftermath())) return false;
     const auto OldRun = Before->runId;
     const FTransform Transform = Director->GetActorTransform();
+    // Spawn into a running world so the competing actor executes its real BeginPlay.
+    auto* Duplicate = World->SpawnActor<AExperimentWorldDirector>(AExperimentWorldDirector::StaticClass(), Transform);
+    if (!TestNotNull(TEXT("second director spawned during active rescue"), Duplicate)) return false;
+    TestTrue(TEXT("rejected director shows no feedback"), Duplicate->IsHidden());
+    TestNull(TEXT("rejected director has no input component"), Duplicate->FindComponentByClass<UInputComponent>());
+    int32 ActiveMarkers = 0;
+    for (TActorIterator<ABootstrapMarker> It(World); It; ++It) ++ActiveMarkers;
+    TestEqual(TEXT("competing BeginPlay creates no extra participants"), ActiveMarkers, 7);
+    TestTrue(TEXT("original binding survives competing BeginPlay"), Adapter->IsCurrentBinding(Director, OldRun));
+    if (!TestTrue(TEXT("remove rejected director"), World->DestroyActor(Duplicate))) return false;
+    TestTrue(TEXT("rejected director cleanup leaves original binding intact"), Adapter->IsCurrentBinding(Director, OldRun));
     const TWeakObjectPtr<AExperimentWorldDirector> OldDirector(Director);
     TArray<TWeakObjectPtr<ABootstrapMarker>> OldMarkers;
     for (TActorIterator<ABootstrapMarker> It(World); It; ++It) OldMarkers.Add(*It);
