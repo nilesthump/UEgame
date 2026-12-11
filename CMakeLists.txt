@@ -43,6 +43,8 @@ add_test(NAME B02.Media.VoiceNoticeIdentity COMMAND experiment_core_checks B02.M
 add_test(NAME B02.Media.VoiceNoticeOrdering COMMAND experiment_core_checks B02.Media.VoiceNoticeOrdering)
 add_test(NAME B02.Contracts.SessionCheckpoint COMMAND experiment_core_checks B02.Contracts.SessionCheckpoint)
 add_test(NAME B02.Contracts.MaterialTransaction COMMAND experiment_core_checks B02.Contracts.MaterialTransaction)
+add_test(NAME B02.Contracts.CheckpointParticipant COMMAND experiment_core_checks B02.Contracts.CheckpointParticipant)
+set_tests_properties(B02.Contracts.CheckpointParticipant PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.MaterialTransaction PROPERTIES TIMEOUT 10)
 set_tests_properties(B01.Session.WorldReady B01.Session.IndependentStarts B01.Session.FactIdentityAndDelivery
   B01.Session.StableBatchDeathPriority B01.Session.AftermathAndMissingMethod B01.Session.EffectEligibility
