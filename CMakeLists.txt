@@ -45,6 +45,8 @@ add_test(NAME B02.Contracts.SessionCheckpoint COMMAND experiment_core_checks B02
 add_test(NAME B02.Contracts.MaterialTransaction COMMAND experiment_core_checks B02.Contracts.MaterialTransaction)
 add_test(NAME B02.Contracts.CheckpointParticipant COMMAND experiment_core_checks B02.Contracts.CheckpointParticipant)
 add_test(NAME B02.Contracts.MediaPresentation COMMAND experiment_core_checks B02.Contracts.MediaPresentation)
+add_test(NAME B02.Contracts.InputFeedbackCorrelation COMMAND experiment_core_checks B02.Contracts.InputFeedbackCorrelation)
+set_tests_properties(B02.Contracts.InputFeedbackCorrelation PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.MediaPresentation PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.CheckpointParticipant PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.MaterialTransaction PROPERTIES TIMEOUT 10)
