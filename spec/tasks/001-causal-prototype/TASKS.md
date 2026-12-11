@@ -39,7 +39,7 @@
 | UE/ExperimentAdapter/**：Subsystem、Director、DataMapper、总 ExperimentConfig、参与者/装配入口 | 集成 | 领域的窄接入接口和装配需求；不在领域 owner 之外直接编辑已有类 |
 | UE/Contracts/**：跨域 UE 值契约及三组接口接入声明；其纯核心部分归 CoreH/Session/** | 集成 | B02 契约提交后各 owner 只实现各自一侧；不创建新世界管理器或状态真源 |
 | Config/**；Content/UEgame/Maps/**；Content/UEgame/Bootstrap/** | 集成 | 各领域的配置片段、资源引用、场景布局需求 |
-| Tests/Shared/CoreCaseCatalog.h；Tests/ExperimentCore/**；WorldTests/Framework/**；共享测试注册/发现清单 | B01先建立最小可执行检查；B01集成后显式移交B14，禁止重叠写入 | 各领域独立用例及 CaseId；集中登记，不能并行编辑总表 |
+| Tests/Shared/CoreCaseCatalog.h；Tests/ExperimentCore/**；WorldTests/Framework/**；共享测试注册/发现清单 | B14 已接管 B01 移交的共享入口与清单，见[当前进度](../../progress/CURRENT.md)。禁止重叠写入 | 各领域独立用例及 CaseId；集中登记，不能并行编辑总表 |
 | Scripts/Validation/**；Validation/Cases/**、Validation/Schemas/**、Validation/Templates/** | 验证集成角色（B14）；仓库基线检查可由登记的治理任务维护 | 各领域的阶段/证据要求；不擅自复写已产生的执行结果 |
 
 表中目录是初始化规划，不表示对应类、资源或工程文件已存在。B00、B01、B02、B15 对集成共享文件的写入是同一角色按阶段串行推进，不是四个并行 writer。
@@ -49,7 +49,7 @@
 | ID | 工作包 | owner 角色 | 实施依赖 | 当前状态 |
 | --- | --- | --- | --- | --- |
 | B00 | 工具链和构建契约 | 工具链/集成 | 初始化规范可读；实际工具准备按后续实施安排 | Integrated：安装与隔离工具链smoke证据经PR #3集成，canonical复核通过 |
-| B01 | 最小纵向骨架与核心流程 | 核心/集成 | B00 | InProgress。产品候选 `b58e07d` 已取得三条 Win64 灰盒回访的阶段证据。各分支先核对代码基线，见 [B01 交接](B01-HANDOFF.md)。 |
+| B01 | 最小纵向骨架与核心流程 | 核心/集成 | B00 | Integrated。[PR #56](https://github.com/nilesthump/UEgame/pull/56) 将产品候选 `f0a7d2a` 合入 main（`091c901`），集成复核完成，共享检查入口已[移交 B14](../../progress/CURRENT.md)。见 [B01 交接](B01-HANDOFF.md)。 |
 | B02 | 跨域接口基线 | 接口/集成 | B01；先固定契约再开放领域并行 | 已分配角色；未启动 |
 | B03 | 球面世界与小地图 | 世界/地图 | B02 | 已分配角色；未启动 |
 | B04 | 球面导航与共用移动 | 导航/移动 | B02、B03 | 已分配角色；未启动 |
@@ -62,7 +62,7 @@
 | B11 | 音频运行时与语音实例 | 音频运行时 | B02；最终绑定依赖 B10 的文本清单、B13 资源 | 已分配角色；未启动 |
 | B12 | 完整快照、文件提交与恢复 | 持久化/恢复 | B02；各领域装入接入随 B03–B11 交付 | 已分配角色；未启动 |
 | B13 | 独立声音素材准备 | 素材 agent | B02；对白须 B10 的准确文本/版本；B11 资源需求 | 已分配角色；未启动 |
-| B14 | 四层验收工具、共享检查与证据 | 验证集成 | B00、B01；随各领域加入用例 | 已分配角色；未启动 |
+| B14 | 四层验收工具、共享检查与证据 | 验证集成 | B00、B01；随各领域加入用例 | 已接收共享检查入口；未启动 |
 | B15 | 全场集成、性能及交付验收 | 总集成/验证 | B00–B14 所需交付；实际本人反馈另行取得 | 已分配角色；未启动 |
 
 “某接口依赖”必须有可审查且已合入的契约/里程碑，不以聊天中的口头承诺解锁。B02、B14 可先交最小可用基线，后续集成修改串行进入；领域完成不等于四层验收完成。
@@ -219,6 +219,6 @@
 2. B02 接口基线先合入。B03 空间基准 → B04 共用移动接口 → B05 玩家接口 → B06 战斗后，B07/B08/B09 可按依赖展开；B04 完整导航验证继续独立完成。
 3. B10、B11、B12、B14 可在自身接口已具备时并行，不直接争抢共享类。B13 按已确定的文本和声音请求独立执行，具体素材工具先实际核对。
 4. B15 按里程碑串行装配和验证；模块通过只覆盖本模块用例，跨域、独立包和体验证据必须另取。
-5. 状态按工作流程统一为Assigned → Ready → InProgress → Validated → Reviewed → Integrated；Blocked注明实际原因。当前 B00 为 Integrated，B01 为 InProgress，B02–B15 为 Assigned；B13 制作须先取得相应定稿文本与可执行批次；工具链smoke不等于游戏构建或验收通过。每次实际启动记录agent/工作区/精确写范围/基线版本，不填写虚构实施者、完成日期或通过证据。
+5. 状态按工作流程统一为Assigned → Ready → InProgress → Validated → Reviewed → Integrated；Blocked注明实际原因。当前 B00、B01 为 Integrated，B02–B15 为 Assigned；B13 制作须先取得相应定稿文本与可执行批次；工具链smoke不等于游戏构建或验收通过。每次实际启动记录agent/工作区/精确写范围/基线版本，不填写虚构实施者、完成日期或通过证据。
 6. 构建、缓存、运行存档和本轮证据按既定规则分别进入 .build/、Saved/ 或 Deliverables/<BuildId>/ 等输出目录，不能污染 Source、复用普通用户存档或跨任务覆盖证据。
 7. 正式冻结、GitHub 远端/CI/分支保护、工程实现和本机工具安装都单独按实际授权与可用条件推进；“本地仓库已初始化”“已分配 owner”“设计已确认”均不等于这些事项已完成。
