@@ -13,7 +13,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_UNITY_BUILD OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CORE_ROOT Source/UEgame/Private/ExperimentCore)
-set(CORE_SOURCES ${CORE_ROOT}/src/Session/ExperimentSession.cpp)
+set(CORE_SOURCES ${CORE_ROOT}/src/Session/ExperimentSession.cpp ${CORE_ROOT}/src/Session/SessionCheckpoint.cpp)
 # UBT discovers all module cpp files: reject omissions in this explicit list.
 file(GLOB_RECURSE DISCOVERED_CORE CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CORE_ROOT}/src/*.cpp)
 list(SORT CORE_SOURCES)
@@ -41,10 +41,11 @@ add_test(NAME B01.Session.TimeSkipReceipts COMMAND experiment_core_checks B01.Se
 add_test(NAME B01.Session.RevisitContentReceipts COMMAND experiment_core_checks B01.Session.RevisitContentReceipts)
 add_test(NAME B02.Media.VoiceNoticeIdentity COMMAND experiment_core_checks B02.Media.VoiceNoticeIdentity)
 add_test(NAME B02.Media.VoiceNoticeOrdering COMMAND experiment_core_checks B02.Media.VoiceNoticeOrdering)
+add_test(NAME B02.Contracts.SessionCheckpoint COMMAND experiment_core_checks B02.Contracts.SessionCheckpoint)
 set_tests_properties(B01.Session.WorldReady B01.Session.IndependentStarts B01.Session.FactIdentityAndDelivery
   B01.Session.StableBatchDeathPriority B01.Session.AftermathAndMissingMethod B01.Session.EffectEligibility
   B01.Session.TimeSkipReceipts B01.Session.RevisitContentReceipts
-  B02.Media.VoiceNoticeIdentity B02.Media.VoiceNoticeOrdering PROPERTIES TIMEOUT 10)
+  B02.Media.VoiceNoticeIdentity B02.Media.VoiceNoticeOrdering B02.Contracts.SessionCheckpoint PROPERTIES TIMEOUT 10)
 file(GLOB_RECURSE CORE_HEADERS CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/${CORE_ROOT}/include ${CORE_ROOT}/include/*.h)
 foreach(HEADER IN LISTS CORE_HEADERS)
   string(MAKE_C_IDENTIFIER "${HEADER}" HEADER_ID)
