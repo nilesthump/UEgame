@@ -17,6 +17,21 @@ public:
     bool NotifyBootstrapReady(AExperimentWorldDirector* Director, experiment::RunId Run);
     bool IsCurrentBinding(const AExperimentWorldDirector* Director, experiment::RunId Run) const;
     TOptional<experiment::ExperimentViewProjection> View() const;
+    bool AdvanceBootstrapRescue(AExperimentWorldDirector* Director, experiment::RunId Run,
+        experiment::ActionKind Kind = experiment::ActionKind::Sword);
+    bool ObserveBootstrapAftermath(AExperimentWorldDirector* Director, experiment::RunId Run);
+private:
+    friend class AExperimentWorldDirector;
+    bool ReportTownContent(AExperimentWorldDirector* Director, experiment::RunId Run, experiment::RevisitContentId Id, uint64 Generation);
+    bool ReportSkipReady(AExperimentWorldDirector* Director, experiment::RunId Run, uint64 Token,
+        experiment::SkipMilestone Milestone);
+    bool ReportControlRestored(AExperimentWorldDirector* Director, experiment::RunId Run, uint64 Token);
+    bool ApplySettlement(AExperimentWorldDirector* Director, const experiment::SettlementCompletedFact& Fact,
+        const experiment::EncounterSnapshot& Snapshot);
+    experiment::FactContext NextContext(experiment::RunId Run);
+    uint64 NextSequence = 1;
+    experiment::BatchId NextBatch = 1;
+public:
     virtual void Deinitialize() override;
 private:
     TUniquePtr<experiment::ExperimentSession> Session;
