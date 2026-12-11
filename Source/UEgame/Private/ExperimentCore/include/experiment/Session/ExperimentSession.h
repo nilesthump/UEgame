@@ -16,11 +16,13 @@ enum class ExperimentPhase { Preparing, Rescue, TimeSkip, Ended, Revisit };
 struct WorldReadyFact {
     RunId runId{};
     ExperimentMoment occurredAt{};
+    std::uint64_t recoveryGeneration{};
 };
 struct FactContext {
     RunId runId{};
     std::uint64_t sequence{};
     ExperimentMoment occurredAt{};
+    std::uint64_t recoveryGeneration{};
 };
 struct ThreatDiscoveredFact { FactContext context; };
 enum class ActionKind { Sword, Magic };
@@ -44,6 +46,7 @@ struct EncounterSnapshot {
     bool playerAlive{};
     bool childAlive{};
     bool allFiveThreatsDead{};
+    std::uint64_t recoveryGeneration{};
 };
 struct SettlementCompletedFact {
     FactContext context;
@@ -59,13 +62,14 @@ struct ExperimentFlowRules final {
     static RescueDecision EvaluateRescue(const EncounterSnapshot& snapshot,
         bool threatObserved, bool aftermathObserved, bool hasMethod) noexcept;
 };
-enum class EffectKind { RequestStableSnapshot, StopRescue, BeginTimeSkip, StopRun, RestoreControl };
+enum class EffectKind { RequestStableSnapshot, StopRescue, BeginTimeSkip, StopRun, RestoreControl, ResumeTimeSkip };
 enum class SkipMilestone { EnvironmentSettled, TownPrepared, TransitionFinished };
 struct ExperimentEffect {
     RunId runId{};
     ExperimentPhase phase{};
     EffectKind kind{};
     std::uint64_t requestId{};
+    std::uint64_t recoveryGeneration{};
     bool operator==(const ExperimentEffect&) const = default;
 };
 struct ExperimentStepEffects {
@@ -93,6 +97,45 @@ struct ExperimentViewProjection {
     bool crowdContentDelivered{};
     bool teacherRecallDelivered{};
     std::optional<ExperimentMoment> revisitCompletedAt;
+    std::uint64_t recoveryGeneration{};
+};
+// Stable logical values for the A11 codec. Runtime handles, outstanding Ready
+// receipts and pending dispatch permissions do not survive recovery.
+struct ExperimentRunState {
+    RunId runId{};
+    ExperimentPhase phase{ExperimentPhase::Preparing};
+    std::optional<ExperimentMoment> worldStartedAt;
+    std::optional<FactContext> discovery;
+    std::optional<FactContext> firstAttack;
+    std::optional<ExperimentMoment> revisitStartedAt;
+    bool crowdContentDelivered{};
+    bool teacherRecallDelivered{};
+    std::optional<ExperimentMoment> revisitCompletedAt;
+    bool aftermathObserved{};
+    std::optional<RescueResult> rescueResult;
+    bool swordUsed{};
+    bool magicUsed{};
+};
+struct SessionCaptureKey {
+    RunId run{};
+    std::uint64_t generation{}, capture{};
+    bool operator==(const SessionCaptureKey&) const = default;
+};
+struct SessionRestoreKey {
+    SessionCaptureKey source;
+    std::uint64_t generation{}, operation{};
+    bool operator==(const SessionRestoreKey&) const = default;
+};
+struct ExperimentSessionCheckpoint {
+    SessionCaptureKey source;
+    ExperimentRunState state;
+    std::unordered_set<std::uint64_t> acceptedSequences;
+    std::unordered_set<ActionId> directedActions;
+    std::vector<ActionUsedFact> usedActions;
+    BatchId lastSettledBatch{};
+    std::uint64_t latestFactSequence{};
+    std::optional<ExperimentMoment> latestFactMoment;
+    std::uint64_t lastPlaybackGeneration{}, nextRequestId{};
 };
 // The only owner of experimental state; world readiness is supplied by the host.
 class ExperimentSession final {
@@ -116,24 +159,21 @@ public:
     ExperimentStepEffects NotifyRevisitContentDelivered(const FactContext& context,
         RevisitContentId content, std::uint64_t playbackGeneration);
     [[nodiscard]] ExperimentViewProjection View() const noexcept;
+    [[nodiscard]] std::optional<ExperimentSessionCheckpoint> CaptureCheckpoint(SessionCaptureKey key) const;
+    [[nodiscard]] bool ValidateCheckpoint(const ExperimentSessionCheckpoint& value, SessionRestoreKey key) const;
+    // B12 calls after it has verified the committed envelope and closed all host
+    // admissions. A terminal checkpoint restores only the result.
+    bool CommitCheckpointRestore(const ExperimentSessionCheckpoint& value, SessionRestoreKey key);
+    // The coordinator supplies this receipt only after local readiness AND its
+    // durable recovery continuation have been verified for this operation.
+    ExperimentStepEffects ActivateRecoveredCheckpoint(SessionRestoreKey committedAndReady);
+    [[nodiscard]] std::uint64_t RecoveryGeneration() const noexcept { return recoveryGeneration_; }
 private:
     bool AcceptContext(const FactContext& context);
     void RefreshUsage() noexcept;
-    struct ExperimentRunState {
-        RunId runId{};
-        ExperimentPhase phase{ExperimentPhase::Preparing};
-        std::optional<ExperimentMoment> worldStartedAt;
-        std::optional<FactContext> discovery;
-        std::optional<FactContext> firstAttack;
-        std::optional<ExperimentMoment> revisitStartedAt;
-        bool crowdContentDelivered{};
-        bool teacherRecallDelivered{};
-        std::optional<ExperimentMoment> revisitCompletedAt;
-        bool aftermathObserved{};
-        std::optional<RescueResult> rescueResult;
-        bool swordUsed{};
-        bool magicUsed{};
-    } state_;
+    ExperimentRunState state_;
+    std::uint64_t recoveryGeneration_{};
+    std::optional<SessionRestoreKey> awaitingActivation_;
     // Rescue-local deduplication and usage metadata, not a world-state copy.
     std::unordered_set<std::uint64_t> acceptedSequences_;
     std::unordered_set<ActionId> directedActions_;

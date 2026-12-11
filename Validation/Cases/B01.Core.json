@@ -1,0 +1,10 @@
+[
+  "B01.Session.WorldReady",
+  "B01.Session.IndependentStarts",
+  "B01.Session.FactIdentityAndDelivery",
+  "B01.Session.StableBatchDeathPriority",
+  "B01.Session.AftermathAndMissingMethod",
+  "B01.Session.EffectEligibility",
+  "B01.Session.TimeSkipReceipts",
+  "B01.Session.RevisitContentReceipts"
+]

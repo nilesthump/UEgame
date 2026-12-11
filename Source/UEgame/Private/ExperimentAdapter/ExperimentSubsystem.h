@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "experiment/Session/ExperimentSession.h"
+#include "Contracts/WorldReceipt.h"
 #include "ExperimentSubsystem.generated.h"
 
 class AExperimentWorldDirector;
@@ -17,6 +18,17 @@ public:
     bool NotifyBootstrapReady(AExperimentWorldDirector* Director, experiment::RunId Run);
     bool IsCurrentBinding(const AExperimentWorldDirector* Director, experiment::RunId Run) const;
     TOptional<experiment::ExperimentViewProjection> View() const;
+    std::optional<experiment::ExperimentSessionCheckpoint> CaptureSession(
+        const AExperimentWorldDirector* Director, experiment::SessionCaptureKey Key) const;
+    bool ValidateSessionRestore(const AExperimentWorldDirector* Director,
+        const experiment::ExperimentSessionCheckpoint& Value, experiment::SessionRestoreKey Key) const;
+    bool InstallSessionRestore(const AExperimentWorldDirector* Director,
+        const experiment::ExperimentSessionCheckpoint& Value, experiment::SessionRestoreKey Key);
+    experiment::ExperimentStepEffects ActivateSessionRestore(const AExperimentWorldDirector* Director,
+        experiment::SessionRestoreKey CommittedAndReady);
+    experiment::ExperimentStepEffects SubmitWorldReceipt(const AExperimentWorldDirector* Director,
+        const experiment::WorldReceipt& Receipt);
+    bool ConsumeWorldEffect(const AExperimentWorldDirector* Director, const experiment::ExperimentEffect& Effect);
     bool AdvanceBootstrapRescue(AExperimentWorldDirector* Director, experiment::RunId Run,
         experiment::ActionKind Kind = experiment::ActionKind::Sword);
     bool ObserveBootstrapAftermath(AExperimentWorldDirector* Director, experiment::RunId Run);

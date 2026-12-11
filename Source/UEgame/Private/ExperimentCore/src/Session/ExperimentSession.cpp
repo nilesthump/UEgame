@@ -11,7 +11,7 @@ bool ValidMoment(const ExperimentMoment& moment) noexcept {
 }
 ExperimentSession::ExperimentSession(RunId runId) noexcept { state_.runId = runId; }
 ExperimentEffect ExperimentSession::IssueEffect(EffectKind kind) {
-    const ExperimentEffect effect{state_.runId, state_.phase, kind, nextRequestId_++};
+    const ExperimentEffect effect{state_.runId, state_.phase, kind, nextRequestId_++, recoveryGeneration_};
     pendingEffects_.push_back(effect);
     return effect;
 }
@@ -22,22 +22,25 @@ void ExperimentSession::InvalidatePendingEffects() noexcept {
     restoreDispatched_ = false;
 }
 bool ExperimentSession::TryConsumeEffect(const ExperimentEffect& effect) {
-    if (effect.runId != state_.runId || effect.phase != state_.phase ||
+    if (awaitingActivation_ || effect.runId != state_.runId || effect.phase != state_.phase ||
         pendingEffects_.empty() || pendingEffects_.front() != effect) return false;
-    if (effect.kind == EffectKind::BeginTimeSkip) transitionToken_ = effect.requestId;
+    if (effect.kind == EffectKind::BeginTimeSkip || effect.kind == EffectKind::ResumeTimeSkip)
+        transitionToken_ = effect.requestId;
     if (effect.kind == EffectKind::RestoreControl) restoreDispatched_ = true;
     pendingEffects_.erase(pendingEffects_.begin());
     return true;
 }
 bool ExperimentSession::NotifyWorldReady(const WorldReadyFact& fact) noexcept {
-    if (state_.runId == 0 || fact.runId != state_.runId ||
+    if (awaitingActivation_ || fact.recoveryGeneration != recoveryGeneration_ ||
+        state_.runId == 0 || fact.runId != state_.runId ||
         state_.phase != ExperimentPhase::Preparing || !ValidMoment(fact.occurredAt)) return false;
     state_.worldStartedAt = fact.occurredAt;
     state_.phase = ExperimentPhase::Rescue;
     return true;
 }
 bool ExperimentSession::AcceptContext(const FactContext& context) {
-    if (context.runId != state_.runId || context.sequence == 0 ||
+    if (awaitingActivation_ || context.recoveryGeneration != recoveryGeneration_ ||
+        context.runId != state_.runId || context.sequence == 0 ||
         state_.phase != ExperimentPhase::Rescue || !ValidMoment(context.occurredAt) ||
         context.occurredAt.engineWorldSeconds < state_.worldStartedAt->engineWorldSeconds ||
         context.occurredAt.realSeconds < state_.worldStartedAt->realSeconds) return false;
@@ -89,7 +92,7 @@ ExperimentViewProjection ExperimentSession::View() const noexcept {
         state_.discovery ? std::optional{state_.discovery->occurredAt} : std::nullopt,
         state_.firstAttack ? std::optional{state_.firstAttack->occurredAt} : std::nullopt,
         state_.swordUsed, state_.magicUsed, state_.revisitStartedAt,
-        state_.crowdContentDelivered, state_.teacherRecallDelivered, state_.revisitCompletedAt};
+        state_.crowdContentDelivered, state_.teacherRecallDelivered, state_.revisitCompletedAt, recoveryGeneration_};
 }
 }
 
@@ -114,7 +117,8 @@ ExperimentStepEffects ExperimentSession::NotifyBatchSettled(const SettlementComp
     // Batch IDs are monotonic stable commit points, unlike independently delivered fact sequences.
     if (!fact.allFactsDelivered || !snapshot.valid || fact.batchId == 0 ||
         fact.batchId <= lastSettledBatch_ || snapshot.batchId != fact.batchId ||
-        snapshot.runId != fact.context.runId || fact.context.sequence <= latestFactSequence_ ||
+        snapshot.runId != fact.context.runId || snapshot.recoveryGeneration != fact.context.recoveryGeneration ||
+        fact.context.sequence <= latestFactSequence_ ||
         (latestFactMoment_ && (fact.context.occurredAt.realSeconds < latestFactMoment_->realSeconds ||
             fact.context.occurredAt.engineWorldSeconds < latestFactMoment_->engineWorldSeconds)) ||
         !AcceptContext(fact.context)) return {};
@@ -140,7 +144,8 @@ ExperimentStepEffects ExperimentSession::NotifyBatchSettled(const SettlementComp
     return effects;
 }
 bool ExperimentSession::MatchesTransition(const FactContext& context, std::uint64_t token) const {
-    return state_.phase == ExperimentPhase::TimeSkip && token != 0 && token == transitionToken_ &&
+    return !awaitingActivation_ && context.recoveryGeneration == recoveryGeneration_ &&
+        state_.phase == ExperimentPhase::TimeSkip && token != 0 && token == transitionToken_ &&
         context.runId == state_.runId && context.sequence > latestFactSequence_ && ValidMoment(context.occurredAt) &&
         context.occurredAt.engineWorldSeconds >= state_.rescueResult->closedAt.engineWorldSeconds &&
         context.occurredAt.realSeconds >= state_.rescueResult->closedAt.realSeconds;
@@ -173,7 +178,8 @@ bool ExperimentSession::NotifyControlRestored(const FactContext& context, std::u
 }
 ExperimentStepEffects ExperimentSession::NotifyRevisitContentDelivered(const FactContext& context,
     RevisitContentId content, std::uint64_t playbackGeneration) {
-    if (state_.phase != ExperimentPhase::Revisit || context.runId != state_.runId ||
+    if (awaitingActivation_ || context.recoveryGeneration != recoveryGeneration_ ||
+        state_.phase != ExperimentPhase::Revisit || context.runId != state_.runId ||
         playbackGeneration <= lastPlaybackGeneration_ || context.sequence <= latestFactSequence_ ||
         !ValidMoment(context.occurredAt) || context.occurredAt.realSeconds < latestFactMoment_->realSeconds ||
         context.occurredAt.engineWorldSeconds < latestFactMoment_->engineWorldSeconds) return {};
