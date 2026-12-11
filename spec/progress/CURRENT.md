@@ -8,6 +8,8 @@ B00、B01 已集成。2026-12-12，B02 与 B14 从 `main@a2c3ef4` 并行启动�
 
 两项任务共用已快进到上述基线的既有分支 `pipeline/maintenance` 和完整工作树 `.worktrees/pipelines/maintenance`。集成协调者独占进度、任务表及 Git 索引，按功能分开提交。
 
+B02 首批媒体通知用例接入两个共享宿主。B14 指定集成协调者串行修改本批的 `Tests/Shared/CoreCaseCatalog.h` 和 `Source/UEgame/Private/Tests/Bootstrap/CoreChecks.cpp`，协调者同步维护根 `CMakeLists.txt` 的显式注册。
+
 | 任务与执行者 | 启动批次的写入范围 | 下一步 |
 | --- | --- | --- |
 | B02 接口/集成，执行者 `b02` | `Source/UEgame/Private/Contracts/**`、`Tests/Shared/Contracts/**` | 按任务表固定事务、媒体与恢复的两端职责及契约用例。共享宿主注册交 B14。 |
