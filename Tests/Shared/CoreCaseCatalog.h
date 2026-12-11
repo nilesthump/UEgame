@@ -1,6 +1,7 @@
 #pragma once
 #include "Contracts/VoiceNoticeChecks.h"
 #include "Contracts/SessionCheckpointChecks.h"
+#include "Contracts/MaterialTransactionChecks.h"
 #include "Session/WorldReadyChecks.h"
 #include "Session/IndependentStartsChecks.h"
 #include "Session/SettlementChecks.h"
@@ -11,7 +12,7 @@
 #include <string_view>
 namespace experiment::checks {
 struct CoreCase { std::string_view id; bool (*run)(); };
-inline constexpr std::array<CoreCase, 11> Catalog{{
+inline constexpr std::array<CoreCase, 12> Catalog{{
     {"B01.Session.WorldReady", &WorldReadyBoundary},
     {"B01.Session.IndependentStarts", &IndependentStarts},
     {"B01.Session.FactIdentityAndDelivery", &FactIdentityAndDelivery},
@@ -22,6 +23,7 @@ inline constexpr std::array<CoreCase, 11> Catalog{{
     {"B01.Session.RevisitContentReceipts", &RevisitContentReceipts},
     {"B02.Media.VoiceNoticeIdentity", &VoiceNoticeIdentity},
     {"B02.Media.VoiceNoticeOrdering", &VoiceNoticeOrdering},
-    {"B02.Contracts.SessionCheckpoint", &SessionCheckpointChecks}
+    {"B02.Contracts.SessionCheckpoint", &SessionCheckpointChecks},
+    {"B02.Contracts.MaterialTransaction", &MaterialTransactionChecks}
 }};
 }
