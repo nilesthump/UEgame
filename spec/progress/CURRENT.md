@@ -4,7 +4,14 @@
 
 ## 工作包状态
 
-B00、B01 已集成。B02–B15 保持 Assigned，本轮没有启动下一项开发。工作包的范围、依赖和状态见[任务表](../tasks/001-causal-prototype/TASKS.md)，当前验收结论见 [evidence.md](../evidence/evidence.md)。
+B00、B01 已集成。2026-12-12，B02 与 B14 从 `main@a2c3ef4` 并行启动，均为 InProgress。其余任务保持 Assigned，按[任务表](../tasks/001-causal-prototype/TASKS.md)等待已合入的依赖。当前验收结论见 [evidence.md](../evidence/evidence.md)。
+
+两项任务共用已快进到上述基线的既有分支 `pipeline/maintenance` 和完整工作树 `.worktrees/pipelines/maintenance`。集成协调者独占进度、任务表及 Git 索引，按功能分开提交。
+
+| 任务与执行者 | 启动批次的写入范围 | 下一步 |
+| --- | --- | --- |
+| B02 接口/集成，执行者 `b02` | `Source/UEgame/Private/Contracts/**`、`Tests/Shared/Contracts/**` | 按任务表固定事务、媒体与恢复的两端职责及契约用例。共享宿主注册交 B14。 |
+| B14 验证集成，执行者 `b14` | `Scripts/Validation/**`、`Validation/Cases/**` | 从已接收的 B01 用例和实际报告建立可执行的证据检查，再扩展 A12 各层。 |
 
 ## B01 集成记录
 
@@ -14,7 +21,7 @@ B00、B01 已集成。B02–B15 保持 Assigned，本轮没有启动下一项开
 
 ## 共享检查入口已移交 B14
 
-自 `091c901` 集成复核完成起，B14 验证集成负责人接管下列共享入口。B01 不再并行编辑这些入口。此移交仅交付维护责任，B14 尚未开工。
+自 `091c901` 集成复核完成起，B14 验证集成负责人接管下列共享入口。B14 本轮按上表启动，继续独占共享用例清单。
 
 | 入口 | 交接内容 |
 | --- | --- |
