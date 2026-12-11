@@ -54,7 +54,7 @@ inline bool MaterialTransactionChecks() {
     MaterialTransfer transfer{{prefix, 9}, 6, {}, {&cut, 1}, {}};
     const GeometryChange change{GeometryKey{5, 1, 1, 1}, GeometryKey{5, 1, 2, 1},
         BoundsCm{{0,0,0},{1,1,1}}, BoundsCm{{0,0,0},{1,1,1}}};
-    auto check = [&](Participants& p, ContactPrefix current, CommitResult expected, bool cancel,
+    auto exerciseCommit = [&](Participants& p, ContactPrefix current, CommitResult expected, bool cancel,
                      WeaponParticipant* weapon, bool wrongGeometryGroup = false) {
         if (!p.PrepareMaterialTransfer(transfer)) return false;
         auto geometryKey = transfer.key;
@@ -79,22 +79,22 @@ inline bool MaterialTransactionChecks() {
             (!committed || (p.notifiedGeometryRevision == 2 && p.notifiedTransactionSerial == 9));
     };
     Participants valid;
-    if (!check(valid, prefix, CommitResult::Committed, false, &valid)) return false;
+    if (!exerciseCommit(valid, prefix, CommitResult::Committed, false, &valid)) return false;
     Participants wrongGroup, negativeTime;
-    if (!check(wrongGroup, prefix, CommitResult::Stale, false, &wrongGroup, true)) return false;
+    if (!exerciseCommit(wrongGroup, prefix, CommitResult::Stale, false, &wrongGroup, true)) return false;
     transfer.key.prefix.beginWorldSeconds = -1.0;
-    if (!check(negativeTime, transfer.key.prefix, CommitResult::Stale, false, &negativeTime)) return false;
+    if (!exerciseCommit(negativeTime, transfer.key.prefix, CommitResult::Stale, false, &negativeTime)) return false;
     transfer.key.prefix = prefix;
     for (auto badDepth : {-1.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
         cut.additionalDepthCm = badDepth;
         Participants invalidCut;
-        if (!check(invalidCut, prefix, CommitResult::Stale, false, &invalidCut)) return false;
+        if (!exerciseCommit(invalidCut, prefix, CommitResult::Stale, false, &invalidCut)) return false;
     }
     cut.additionalDepthCm = 0.4;
     for (auto invalid : {&Participants::treeValid, &Participants::patchValid, &Participants::budgetValid}) {
         Participants p;
         p.*invalid = false;
-        if (!check(p, prefix, CommitResult::Stale, false, &p)) return false;
+        if (!exerciseCommit(p, prefix, CommitResult::Stale, false, &p)) return false;
     }
     Participants stale, shortPrefix, canceled, missingWeapon, rejected, fault, motionOnly;
     auto oldGeneration = prefix;
@@ -103,13 +103,13 @@ inline bool MaterialTransactionChecks() {
     shorter.endWorldSeconds = prefix.beginWorldSeconds;
     rejected.collision = CollisionActivation::OldGroupRestored;
     fault.collision = CollisionActivation::RestorationFault;
-    if (!check(stale, oldGeneration, CommitResult::Stale, false, &stale) ||
-        !check(shortPrefix, shorter, CommitResult::Stale, false, &shortPrefix) ||
-        !check(canceled, prefix, CommitResult::Stale, true, &canceled) ||
-        !check(missingWeapon, prefix, CommitResult::Stale, false, nullptr) ||
-        !check(rejected, prefix, CommitResult::CollisionRejected, false, &rejected) ||
-        !check(fault, prefix, CommitResult::RestorationFault, false, &fault)) return false;
+    if (!exerciseCommit(stale, oldGeneration, CommitResult::Stale, false, &stale) ||
+        !exerciseCommit(shortPrefix, shorter, CommitResult::Stale, false, &shortPrefix) ||
+        !exerciseCommit(canceled, prefix, CommitResult::Stale, true, &canceled) ||
+        !exerciseCommit(missingWeapon, prefix, CommitResult::Stale, false, nullptr) ||
+        !exerciseCommit(rejected, prefix, CommitResult::CollisionRejected, false, &rejected) ||
+        !exerciseCommit(fault, prefix, CommitResult::RestorationFault, false, &fault)) return false;
     transfer.cutBudget = {};
-    return check(motionOnly, prefix, CommitResult::Committed, false, nullptr);
+    return exerciseCommit(motionOnly, prefix, CommitResult::Committed, false, nullptr);
 }
 }
