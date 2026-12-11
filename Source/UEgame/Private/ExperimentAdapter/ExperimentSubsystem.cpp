@@ -64,6 +64,76 @@ void UExperimentSubsystem::Deinitialize()
     Super::Deinitialize();
 }
 
+std::optional<experiment::ExperimentSessionCheckpoint> UExperimentSubsystem::CaptureSession(
+    const AExperimentWorldDirector* Director, experiment::SessionCaptureKey Key) const
+{
+    check(IsInGameThread());
+    if (!IsCurrentBinding(Director, Key.run)) return std::nullopt;
+    return Session->CaptureCheckpoint(Key);
+}
+
+bool UExperimentSubsystem::ValidateSessionRestore(const AExperimentWorldDirector* Director,
+    const experiment::ExperimentSessionCheckpoint& Value, experiment::SessionRestoreKey Key) const
+{
+    check(IsInGameThread());
+    return IsCurrentBinding(Director, Key.source.run) && Value.latestFactSequence != MAX_uint64 &&
+        Value.lastSettledBatch != MAX_uint64 && Session->ValidateCheckpoint(Value, Key);
+}
+
+bool UExperimentSubsystem::InstallSessionRestore(const AExperimentWorldDirector* Director,
+    const experiment::ExperimentSessionCheckpoint& Value, experiment::SessionRestoreKey Key)
+{
+    if (!ValidateSessionRestore(Director, Value, Key) || !Session->CommitCheckpointRestore(Value, Key)) return false;
+    NextSequence = FMath::Max<uint64>(NextSequence, Value.latestFactSequence + 1);
+    NextBatch = FMath::Max<experiment::BatchId>(NextBatch, Value.lastSettledBatch + 1);
+    return true;
+}
+
+experiment::ExperimentStepEffects UExperimentSubsystem::ActivateSessionRestore(
+    const AExperimentWorldDirector* Director, experiment::SessionRestoreKey CommittedAndReady)
+{
+    check(IsInGameThread());
+    if (!IsCurrentBinding(Director, CommittedAndReady.source.run)) return {};
+    return Session->ActivateRecoveredCheckpoint(CommittedAndReady);
+}
+
+experiment::ExperimentStepEffects UExperimentSubsystem::SubmitWorldReceipt(
+    const AExperimentWorldDirector* Director, const experiment::WorldReceipt& Receipt)
+{
+    using namespace experiment;
+    check(IsInGameThread());
+    if (!Session || !IsCurrentBinding(Director, Session->View().runId)) return {};
+    return std::visit([&](const auto& Value) -> ExperimentStepEffects
+    {
+        using T = std::decay_t<decltype(Value)>;
+        if constexpr (std::is_same_v<T, WorldReadyFact>)
+            return {Director->IsBootstrapAssembled() && Session->NotifyWorldReady(Value), RescueDecision::Continue, {}};
+        else if constexpr (std::is_same_v<T, ThreatDiscoveredFact>)
+            return {Session->NotifyThreatDiscovered(Value), RescueDecision::Continue, {}};
+        else if constexpr (std::is_same_v<T, ActionUsedFact>)
+            return {Session->NotifyActionUsed(Value), RescueDecision::Continue, {}};
+        else if constexpr (std::is_same_v<T, AttackDirectedAtGoblinFact>)
+            return {Session->NotifyAttackAtGoblin(Value), RescueDecision::Continue, {}};
+        else if constexpr (std::is_same_v<T, AftermathObservedFact>)
+            return Session->NotifyAftermathObserved(Value);
+        else if constexpr (std::is_same_v<T, StableEncounterReceipt>)
+            return Session->NotifyBatchSettled(Value.settled, Value.encounter);
+        else if constexpr (std::is_same_v<T, SkipReadyReceipt>)
+            return Session->NotifySkipReady(Value.context, Value.token, Value.milestone);
+        else if constexpr (std::is_same_v<T, ControlRestoredReceipt>)
+            return {Session->NotifyControlRestored(Value.context, Value.token), RescueDecision::Continue, {}};
+        else
+            return Session->NotifyRevisitContentDelivered(Value.context, Value.content, Value.playbackGeneration);
+    }, Receipt);
+}
+
+bool UExperimentSubsystem::ConsumeWorldEffect(const AExperimentWorldDirector* Director,
+    const experiment::ExperimentEffect& Effect)
+{
+    check(IsInGameThread());
+    return IsCurrentBinding(Director, Effect.runId) && Session->TryConsumeEffect(Effect);
+}
+
 experiment::FactContext UExperimentSubsystem::NextContext(experiment::RunId Run)
 {
     return {Run, NextSequence++, {GetGameInstance()->GetWorld()->GetTimeSeconds(), FPlatformTime::Seconds()}};
