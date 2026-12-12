@@ -17,5 +17,7 @@
   "B03.Spherical.SpatialProjection",
   "B12.Checkpoint.CommitRules",
   "B12.Checkpoint.ClockMapping",
-  "B12.Checkpoint.TerminalRecovery"
+  "B12.Checkpoint.TerminalRecovery",
+  "B04.Navigation.ChartRoundTrip",
+  "B04.Navigation.ChartScaleBounds"
 ]

@@ -14,7 +14,7 @@ set(CMAKE_UNITY_BUILD OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CORE_ROOT Source/UEgame/Private/ExperimentCore)
 set(CORE_SOURCES ${CORE_ROOT}/src/Session/ExperimentSession.cpp ${CORE_ROOT}/src/Session/SessionCheckpoint.cpp
-    ${CORE_ROOT}/src/Spherical/SphericalMath.cpp)
+    ${CORE_ROOT}/src/Spherical/SphericalMath.cpp ${CORE_ROOT}/src/Navigation/NavChartMath.cpp)
 # UBT discovers all module cpp files: reject omissions in this explicit list.
 file(GLOB_RECURSE DISCOVERED_CORE CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CORE_ROOT}/src/*.cpp)
 list(SORT CORE_SOURCES)
@@ -54,6 +54,9 @@ add_test(NAME B12.Checkpoint.ClockMapping COMMAND experiment_core_checks B12.Che
 set_tests_properties(B12.Checkpoint.ClockMapping PROPERTIES TIMEOUT 10)
 add_test(NAME B12.Checkpoint.TerminalRecovery COMMAND experiment_core_checks B12.Checkpoint.TerminalRecovery)
 set_tests_properties(B12.Checkpoint.TerminalRecovery PROPERTIES TIMEOUT 10)
+add_test(NAME B04.Navigation.ChartRoundTrip COMMAND experiment_core_checks B04.Navigation.ChartRoundTrip)
+add_test(NAME B04.Navigation.ChartScaleBounds COMMAND experiment_core_checks B04.Navigation.ChartScaleBounds)
+set_tests_properties(B04.Navigation.ChartRoundTrip B04.Navigation.ChartScaleBounds PROPERTIES TIMEOUT 10)
 set_tests_properties(B03.Spherical.SpatialProjection PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.InputFeedbackCorrelation PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.MediaPresentation PROPERTIES TIMEOUT 10)
