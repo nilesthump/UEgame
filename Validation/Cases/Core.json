@@ -14,5 +14,7 @@
   "B02.Contracts.CheckpointParticipant",
   "B02.Contracts.MediaPresentation",
   "B02.Contracts.InputFeedbackCorrelation",
-  "B03.Spherical.SpatialProjection"
+  "B03.Spherical.SpatialProjection",
+  "B12.Checkpoint.CommitRules",
+  "B12.Checkpoint.ClockMapping"
 ]
