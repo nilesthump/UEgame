@@ -6,8 +6,8 @@ SFX_SwordSwing,Assets/Audio/SFX/SFX_SwordSwing.wav,/Game/UEgame/Audio/SFX/SFX_Sw
 SFX_Parry,Assets/Audio/SFX/SFX_Parry.wav,/Game/UEgame/Audio/SFX/SFX_Parry,Content/UEgame/Audio/SFX/SFX_Parry.uasset,PCM_S16LE,48000,1,7968,0.166000,false,-8.00,-24.00,0,
 SFX_Hit,Assets/Audio/SFX/SFX_Hit.wav,/Game/UEgame/Audio/SFX/SFX_Hit,Content/UEgame/Audio/SFX/SFX_Hit.uasset,PCM_S16LE,48000,1,12000,0.250000,false,-8.00,-29.18,0,
 SFX_Defeat,Assets/Audio/SFX/SFX_Defeat.wav,/Game/UEgame/Audio/SFX/SFX_Defeat,Content/UEgame/Audio/SFX/SFX_Defeat.uasset,PCM_S16LE,48000,1,68023,1.417146,false,-8.00,-35.13,0,
-SFX_Cast,Assets/Audio/SFX/SFX_Cast.wav,/Game/UEgame/Audio/SFX/SFX_Cast,Content/UEgame/Audio/SFX/SFX_Cast.uasset,PCM_S16LE,48000,1,37519,0.781646,false,-8.00,-23.70,0,
-SFX_ProjectileFlight,Assets/Audio/SFX/SFX_ProjectileFlight.wav,/Game/UEgame/Audio/SFX/SFX_ProjectileFlight,Content/UEgame/Audio/SFX/SFX_ProjectileFlight.uasset,PCM_S16LE,48000,1,145920,3.040000,true,-14.00,-26.38,0,34
+SFX_Cast,Assets/Audio/SFX/SFX_Cast.wav,/Game/UEgame/Audio/SFX/SFX_Cast,Content/UEgame/Audio/SFX/SFX_Cast.uasset,PCM_S16LE,48000,1,29348,0.611417,false,-14.44,-28.70,0,
+SFX_ProjectileFlight,Assets/Audio/SFX/SFX_ProjectileFlight.wav,/Game/UEgame/Audio/SFX/SFX_ProjectileFlight,Content/UEgame/Audio/SFX/SFX_ProjectileFlight.uasset,PCM_S16LE,48000,1,117120,2.440000,true,-19.00,-34.24,0,6
 SFX_WoodCut,Assets/Audio/SFX/SFX_WoodCut.wav,/Game/UEgame/Audio/SFX/SFX_WoodCut,Content/UEgame/Audio/SFX/SFX_WoodCut.uasset,PCM_S16LE,48000,1,12480,0.260000,false,-8.00,-25.98,0,
 SFX_TreeBreak,Assets/Audio/SFX/SFX_TreeBreak.wav,/Game/UEgame/Audio/SFX/SFX_TreeBreak,Content/UEgame/Audio/SFX/SFX_TreeBreak.uasset,PCM_S16LE,48000,1,50785,1.058021,false,-8.00,-25.87,0,
 SFX_FallenImpact,Assets/Audio/SFX/SFX_FallenImpact.wav,/Game/UEgame/Audio/SFX/SFX_FallenImpact,Content/UEgame/Audio/SFX/SFX_FallenImpact.uasset,PCM_S16LE,48000,1,62792,1.308167,false,-8.00,-29.09,0,
