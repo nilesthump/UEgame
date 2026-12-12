@@ -86,6 +86,18 @@ bool ValidHistory(const ExperimentSessionCheckpoint& point) {
 }
 }
 
+bool ExperimentSession::EndForTechnicalFault(ExperimentMoment at) {
+    if (!state_.runId || state_.phase == ExperimentPhase::Ended || !IsMoment(at)) return false;
+    for (const auto& previous : {state_.worldStartedAt, latestFactMoment_, state_.revisitStartedAt})
+        if (previous && !AtOrAfter(at, *previous)) return false;
+    if (state_.rescueResult && !AtOrAfter(at, state_.rescueResult->closedAt)) return false;
+    InvalidatePendingEffects();
+    awaitingActivation_.reset();
+    state_.technicallyEndedAt = at;
+    state_.phase = ExperimentPhase::Ended;
+    return true;
+}
+
 std::optional<ExperimentSessionCheckpoint> ExperimentSession::CaptureCheckpoint(SessionCaptureKey key) const {
     if (!key.run || key.run != state_.runId || key.generation != recoveryGeneration_ ||
         !key.capture || !pendingEffects_.empty()) return std::nullopt;
@@ -94,16 +106,48 @@ std::optional<ExperimentSessionCheckpoint> ExperimentSession::CaptureCheckpoint(
 }
 
 bool ExperimentSession::ValidateCheckpoint(const ExperimentSessionCheckpoint& value, SessionRestoreKey key) const {
+    return state_.phase != ExperimentPhase::Ended && ValidateRestoreSource(value, key);
+}
+
+bool ExperimentSession::ValidateUnpublishedTerminalRecovery(const ExperimentSessionCheckpoint& value, SessionRestoreKey key) const {
+    return state_.phase == ExperimentPhase::Ended && value.state.phase != ExperimentPhase::Ended &&
+        ValidateRestoreSource(value, key);
+}
+
+bool ExperimentSession::ValidateRestoreSource(const ExperimentSessionCheckpoint& value, SessionRestoreKey key) const {
     if (!key.operation || !key.source.run || !key.source.capture || key.source != value.source ||
         key.source.run != state_.runId || value.state.runId != state_.runId ||
         key.generation <= recoveryGeneration_ || key.generation <= key.source.generation ||
-        value.nextRequestId == 0 || value.nextRequestId == std::numeric_limits<std::uint64_t>::max() ||
-        state_.phase == ExperimentPhase::Ended) return false;
-    return ValidPhaseState(value) && ValidHistory(value);
+        value.nextRequestId == 0 || value.nextRequestId == std::numeric_limits<std::uint64_t>::max()) return false;
+    if (!value.state.technicallyEndedAt) return ValidPhaseState(value) && ValidHistory(value);
+    const auto& state = value.state;
+    const auto end = *state.technicallyEndedAt;
+    if (state.phase != ExperimentPhase::Ended || !IsMoment(end) || state.revisitCompletedAt ||
+        (state.rescueResult && (!state.rescueResult->succeeded || !AtOrAfter(end, state.rescueResult->closedAt)))) return false;
+    for (const auto& previous : {state.worldStartedAt, value.latestFactMoment, state.revisitStartedAt})
+        if (previous && !AtOrAfter(end, *previous)) return false;
+    // Preserve and validate the exact history at the last playable phase.
+    auto before = value;
+    before.state.technicallyEndedAt.reset();
+    before.state.phase = state.revisitStartedAt ? ExperimentPhase::Revisit :
+        state.rescueResult ? ExperimentPhase::TimeSkip :
+        state.worldStartedAt ? ExperimentPhase::Rescue : ExperimentPhase::Preparing;
+    return ValidPhaseState(before) && ValidHistory(before);
 }
 
 bool ExperimentSession::CommitCheckpointRestore(const ExperimentSessionCheckpoint& value, SessionRestoreKey key) {
     if (!ValidateCheckpoint(value, key)) return false;
+    InstallCheckpoint(value, key);
+    return true;
+}
+
+bool ExperimentSession::CommitUnpublishedTerminalRecovery(const ExperimentSessionCheckpoint& value, SessionRestoreKey key) {
+    if (!ValidateUnpublishedTerminalRecovery(value, key)) return false;
+    InstallCheckpoint(value, key);
+    return true;
+}
+
+void ExperimentSession::InstallCheckpoint(const ExperimentSessionCheckpoint& value, SessionRestoreKey key) {
     InvalidatePendingEffects();
     state_ = value.state;
     acceptedSequences_ = value.acceptedSequences;
@@ -116,7 +160,6 @@ bool ExperimentSession::CommitCheckpointRestore(const ExperimentSessionCheckpoin
     nextRequestId_ = value.nextRequestId;
     recoveryGeneration_ = key.generation;
     awaitingActivation_ = key;
-    return true;
 }
 
 ExperimentStepEffects ExperimentSession::ActivateRecoveredCheckpoint(SessionRestoreKey committedAndReady) {

@@ -16,5 +16,6 @@
   "B02.Contracts.InputFeedbackCorrelation",
   "B03.Spherical.SpatialProjection",
   "B12.Checkpoint.CommitRules",
-  "B12.Checkpoint.ClockMapping"
+  "B12.Checkpoint.ClockMapping",
+  "B12.Checkpoint.TerminalRecovery"
 ]

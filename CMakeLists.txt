@@ -52,6 +52,8 @@ add_test(NAME B12.Checkpoint.CommitRules COMMAND experiment_core_checks B12.Chec
 set_tests_properties(B12.Checkpoint.CommitRules PROPERTIES TIMEOUT 10)
 add_test(NAME B12.Checkpoint.ClockMapping COMMAND experiment_core_checks B12.Checkpoint.ClockMapping)
 set_tests_properties(B12.Checkpoint.ClockMapping PROPERTIES TIMEOUT 10)
+add_test(NAME B12.Checkpoint.TerminalRecovery COMMAND experiment_core_checks B12.Checkpoint.TerminalRecovery)
+set_tests_properties(B12.Checkpoint.TerminalRecovery PROPERTIES TIMEOUT 10)
 set_tests_properties(B03.Spherical.SpatialProjection PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.InputFeedbackCorrelation PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.MediaPresentation PROPERTIES TIMEOUT 10)
