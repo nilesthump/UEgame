@@ -60,3 +60,24 @@ CheckFixture 'false cleanup' { param($r) $r.tests[0].entries[0].event.message=$g
 CheckFixture 'foreign data root' { param($r) $r.tests[0].entries[0].event.message=$goodCleanup.Replace($rootValue,$dir) } $false
 CheckFixture 'rendering unavailable' { param($r,$f) $f.log=$f.log.Replace('D3D12RHI','NullRHI') } $false
 "UnrealEvidenceFixtures=$count Passed"
+
+$sample = Join-Path $dir 'source'
+foreach ($file in 'UEgame.uproject','spec/contracts/narrative/TEXT.csv','Assets/Audio/SFX/test.wav',
+        'Assets/Incoming/download.ogg','Assets/Generated/preview.wav','Assets/catalog.txt') {
+    $path = Join-Path $sample $file
+    [void][IO.Directory]::CreateDirectory((Split-Path $path))
+    [IO.File]::WriteAllText($path, 'original')
+}
+$initial = Get-UnrealSourceIdentity $sample
+foreach ($file in 'Assets/Incoming/download.ogg','Assets/Generated/preview.wav') {
+    [IO.File]::WriteAllText((Join-Path $sample $file),'new temporary material')
+}
+$scratch = Get-UnrealSourceIdentity $sample
+if ($initial.ContentId -cne $scratch.ContentId -or $initial.Inputs.Count -ne 4) {
+    throw 'Temporary material must not change the product source identity.'
+}
+[IO.File]::WriteAllText((Join-Path $sample 'Assets/Audio/SFX/test.wav'),'revised production sound')
+if ((Get-UnrealSourceIdentity $sample).ContentId -ceq $initial.ContentId) {
+    throw 'Production sound changes must invalidate the product source identity.'
+}
+'ProductMaterialIdentity=Passed'

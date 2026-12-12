@@ -9,9 +9,17 @@ function Get-UnrealSourceIdentity($Root) {
     foreach ($folder in 'Source','Config','Content','Tests/Shared','Assets','Plugins') {
         $source = Get-ValidationPath (Join-Path $Root $folder)
         if (!(Test-Path -LiteralPath $source -PathType Container)) { continue }
-        $paths += @(Get-ChildItem -LiteralPath $source -Recurse -File -Force | ForEach-Object {
-            [IO.Path]::GetRelativePath($Root,$_.FullName).Replace('\','/')
-        })
+        $files = if ($folder -eq 'Assets') {
+            foreach ($item in Get-ChildItem -LiteralPath $source -Force) {
+                if (!$item.PSIsContainer) { $item; continue }
+                if ($item.Name -notin 'Incoming','Generated') {
+                    Get-ChildItem -LiteralPath $item.FullName -Recurse -File -Force
+                }
+            }
+        } else { Get-ChildItem -LiteralPath $source -Recurse -File -Force }
+        foreach ($file in $files) {
+            $paths += [IO.Path]::GetRelativePath($Root,$file.FullName).Replace('\','/')
+        }
     }
     $inputs = [ordered]@{}
     foreach ($path in ($paths | Sort-Object -CaseSensitive -Unique)) {
