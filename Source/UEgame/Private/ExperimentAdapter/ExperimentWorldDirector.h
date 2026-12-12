@@ -7,6 +7,8 @@
 class ABootstrapMarker;
 class UTextRenderComponent;
 class UExperimentSubsystem;
+class ASphericalWorldRoot;
+class USphericalWorldConfig;
 class SWidget;
 class SBootstrapTransitionCover;
 class SBootstrapDialogueText;
@@ -20,6 +22,8 @@ public:
     AExperimentWorldDirector();
     bool IsBootstrapAssembled() const;
     bool HasObservableAftermath() const;
+    ASphericalWorldRoot* GetSpatialRoot() const;
+    USphericalWorldConfig* LoadSpatialConfig() const;
     experiment::EncounterSnapshot SampleBootstrapEncounter(experiment::RunId Run, experiment::BatchId Batch) const;
 
     void ObserveBootstrapAftermath();
@@ -82,6 +86,10 @@ private:
     void ShowBootstrapTextPreview();
     TSharedPtr<SWidget> TextPreview;
     friend class UExperimentSubsystem;
+    void CreateSpatialWorld();
+    void ReleaseSpatialWorld();
+    UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<USphericalWorldConfig> SphericalConfig;
+    TWeakObjectPtr<ASphericalWorldRoot> SpatialRoot;
     bool ExecuteBootstrapEffect(const experiment::ExperimentEffect& Effect);
     UPROPERTY()
     TObjectPtr<UTextRenderComponent> StatusText;

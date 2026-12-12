@@ -1,5 +1,7 @@
 #include "ExperimentWorldDirector.h"
 #include "ExperimentSubsystem.h"
+#include "World/Spherical/SphericalWorldRoot.h"
+#include "World/Spherical/SphericalWorldConfig.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -22,6 +24,8 @@
 AExperimentWorldDirector::AExperimentWorldDirector()
 {
     PrimaryActorTick.bCanEverTick = true;
+    SphericalConfig = TSoftObjectPtr<USphericalWorldConfig>(FSoftObjectPath(
+        TEXT("/Game/UEgame/World/Spherical/DA_SphericalWorld.DA_SphericalWorld")));
     PrimaryActorTick.bStartWithTickEnabled = false;
     StatusText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("BootstrapStatus"));
     SetRootComponent(StatusText);
@@ -32,7 +36,7 @@ AExperimentWorldDirector::AExperimentWorldDirector()
 bool AExperimentWorldDirector::IsBootstrapAssembled() const
 {
     if (IsActorBeingDestroyed() || !IsValid(StatusText) || !StatusText->IsRegistered() ||
-        StatusText->GetWorld() != GetWorld()) return false;
+        StatusText->GetWorld() != GetWorld() || !SpatialRoot.IsValid() || !SpatialRoot->GetResolvedFrame()) return false;
     if (!bEncounterFixture) return true;
     const auto* Controller = GetWorld()->GetFirstPlayerController();
     return HasReadyEncounterMarkers() && Controller && Controller->IsLocalController() &&
@@ -111,6 +115,7 @@ void AExperimentWorldDirector::TryStartBootstrap()
 }
 void AExperimentWorldDirector::EndPlay(const EEndPlayReason::Type Reason)
 {
+    ReleaseSpatialWorld();
     if (TextPreview.IsValid() && GetWorld()->GetGameViewport())
         GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(TextPreview.ToSharedRef());
     TextPreview.Reset();

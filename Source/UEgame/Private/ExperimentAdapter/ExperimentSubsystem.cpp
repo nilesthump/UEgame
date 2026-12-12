@@ -1,6 +1,9 @@
 #include "ExperimentSubsystem.h"
 #include "ExperimentWorldDirector.h"
 #include "BootstrapMarker.h"
+#include "BootstrapPlayerController.h"
+#include "World/Spherical/SphericalMinimapComponent.h"
+#include "World/Spherical/SphericalWorldRoot.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
@@ -15,8 +18,17 @@ experiment::RunId UExperimentSubsystem::BindWorld(AExperimentWorldDirector* Dire
     if (Session) Session->InvalidatePendingEffects();
     Session = MakeUnique<experiment::ExperimentSession>(NextRunId++);
     BoundDirector = Director;
+    Director->CreateSpatialWorld();
+    if (auto* Root = Director->GetSpatialRoot()) Root->BindCheckpointRun(Session->View().runId, 0);
+    BindPlayerPresentation(Cast<ABootstrapPlayerController>(Director->GetWorld()->GetFirstPlayerController()));
     NextSequence = 1; NextBatch = 1;
     return Session->View().runId;
+}
+void UExperimentSubsystem::BindPlayerPresentation(ABootstrapPlayerController* Player)
+{
+    if (IsValid(Player) && Player->IsLocalController() && Player->GetGameInstance() == GetGameInstance() &&
+        BoundDirector.IsValid() && Player->GetWorld() == BoundDirector->GetWorld())
+        Player->GetMinimap()->BindSpatial(BoundDirector->GetSpatialRoot(), this);
 }
 bool UExperimentSubsystem::IsCurrentBinding(const AExperimentWorldDirector* Director, experiment::RunId Run) const
 {
@@ -33,6 +45,9 @@ void UExperimentSubsystem::UnbindWorld(AExperimentWorldDirector* Director)
     // Unbinding can precede EndPlay while another run takes over the same viewport.
     if (IsValid(Director))
     {
+        if (auto* Player = Cast<ABootstrapPlayerController>(Director->GetWorld()->GetFirstPlayerController()))
+            Player->GetMinimap()->BindSpatial(nullptr, nullptr);
+        Director->ReleaseSpatialWorld();
         Director->RemoveTransitionCover();
         Director->RemoveTownDialogue();
     }
@@ -55,6 +70,7 @@ void UExperimentSubsystem::Deinitialize()
 {
     if (BoundDirector.IsValid())
     {
+        BoundDirector->ReleaseSpatialWorld();
         BoundDirector->RemoveTransitionCover();
         BoundDirector->RemoveTownDialogue();
     }
