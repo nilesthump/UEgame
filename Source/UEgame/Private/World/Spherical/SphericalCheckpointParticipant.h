@@ -26,6 +26,13 @@ class FSphericalCheckpointParticipant final : public experiment::checkpoint::Che
 public:
     explicit FSphericalCheckpointParticipant(ASphericalWorldRoot& Owner) : Root(Owner) {}
     void BindRun(uint64 InRun,uint64 InGeneration);
+    bool IsCurrentWorld(uint64 InRun, uint64 InGeneration) const
+    {
+        return Run && Run == InRun && Generation == InGeneration && (!Operation || bRebuilt);
+    }
+    bool IsCaptureFrozen() const { return Frozen.has_value(); }
+    bool HasRecoveryOperation() const { return Operation.has_value(); }
+    uint64 GetCaptureSerial() const { return CaptureSerial; }
     experiment::checkpoint::DomainVersion GetVersion() const;
     FStep FreezeForCapture(const FBarrier& Barrier,FProof& Proof) override;
     std::optional<FSphericalCheckpointValue> CaptureCheckpointValue(const FManifest& Manifest,const FProof& Proof) const override;
@@ -37,7 +44,7 @@ public:
     std::optional<experiment::checkpoint::ReadinessProof> CaptureReadiness(const FRestore& Target) const override;
 private:
     ASphericalWorldRoot& Root;
-    uint64 Run{}, Generation{}, RebuildSerial{};
+    uint64 Run{}, Generation{}, RebuildSerial{}, CaptureSerial{};
     std::optional<FBarrier> Frozen;
     std::optional<FRestore> Operation;
     bool bInstalled=false, bRebuilt=false;

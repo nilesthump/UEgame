@@ -23,6 +23,16 @@ public:
     ASphericalWorldRoot();
     bool InitializeSpatial(USphericalWorldConfig* Config);
     const experiment::SphericalFrame* GetResolvedFrame() const;
+    const experiment::SphericalFrame* GetResolvedFrameForRun(uint64 Run, uint64 Generation, uint64 SpatialRevision) const
+    {
+        return Revision == SpatialRevision && Checkpoint.IsCurrentWorld(Run, Generation) ? GetResolvedFrame() : nullptr;
+    }
+    void SetMotionAdmission(TFunction<bool(uint64, uint64)> InAdmission) { MotionAdmission = MoveTemp(InAdmission); }
+    bool CanDriveMovement(uint64 Run, uint64 Generation) const
+    {
+        if (!Checkpoint.IsCurrentWorld(Run, Generation) || Checkpoint.IsCaptureFrozen()) return false;
+        return MotionAdmission ? MotionAdmission(Run, Generation) : !Checkpoint.HasRecoveryOperation();
+    }
     uint64 GetSpatialRevision() const;
     const FSphericalPublicMapLayout* GetPublicMapLayout() const;
     const UStaticMeshComponent* GetSurface() const;
@@ -40,4 +50,5 @@ private:
     FSphericalPublicMapLayout Layout;
     uint64 Revision = 0;
     FSphericalCheckpointParticipant Checkpoint{*this};
+    TFunction<bool(uint64, uint64)> MotionAdmission;
 };
