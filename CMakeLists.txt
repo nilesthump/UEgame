@@ -13,7 +13,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_UNITY_BUILD OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CORE_ROOT Source/UEgame/Private/ExperimentCore)
-set(CORE_SOURCES ${CORE_ROOT}/src/Session/ExperimentSession.cpp ${CORE_ROOT}/src/Session/SessionCheckpoint.cpp)
+set(CORE_SOURCES ${CORE_ROOT}/src/Session/ExperimentSession.cpp ${CORE_ROOT}/src/Session/SessionCheckpoint.cpp
+    ${CORE_ROOT}/src/Spherical/SphericalMath.cpp)
 # UBT discovers all module cpp files: reject omissions in this explicit list.
 file(GLOB_RECURSE DISCOVERED_CORE CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CORE_ROOT}/src/*.cpp)
 list(SORT CORE_SOURCES)
@@ -46,6 +47,8 @@ add_test(NAME B02.Contracts.MaterialTransaction COMMAND experiment_core_checks B
 add_test(NAME B02.Contracts.CheckpointParticipant COMMAND experiment_core_checks B02.Contracts.CheckpointParticipant)
 add_test(NAME B02.Contracts.MediaPresentation COMMAND experiment_core_checks B02.Contracts.MediaPresentation)
 add_test(NAME B02.Contracts.InputFeedbackCorrelation COMMAND experiment_core_checks B02.Contracts.InputFeedbackCorrelation)
+add_test(NAME B03.Spherical.SpatialProjection COMMAND experiment_core_checks B03.Spherical.SpatialProjection)
+set_tests_properties(B03.Spherical.SpatialProjection PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.InputFeedbackCorrelation PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.MediaPresentation PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.CheckpointParticipant PROPERTIES TIMEOUT 10)
