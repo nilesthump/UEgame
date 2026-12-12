@@ -31,6 +31,12 @@ def decode_layer(ffmpeg, incoming, layer):
     if layer["Duration"]:
         command.extend(["-t", layer["Duration"]])
     filters = "highpass=f={HighPassHz},lowpass=f={LowPassHz}".format(**layer)
+    if layer["FadeInSeconds"]:
+        filters += f",afade=t=in:st=0:d={layer['FadeInSeconds']}:curve=qsin"
+    if layer["FadeOutSeconds"]:
+        fade = float(layer["FadeOutSeconds"])
+        start = float(layer["Duration"]) - fade
+        filters += f",afade=t=out:st={start:.6f}:d={fade}:curve=hsin"
     command.extend(["-af", filters, "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"])
     samples = array("f")
     samples.frombytes(subprocess.run(command, check=True, stdout=subprocess.PIPE).stdout)
