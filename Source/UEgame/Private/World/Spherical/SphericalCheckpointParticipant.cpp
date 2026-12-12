@@ -23,6 +23,11 @@ StepResult FSphericalCheckpointParticipant::FreezeForCapture(const CaptureBarrie
         !B.captureId || !B.freezeToken || !std::isfinite(B.logicalWorldSeconds) || B.logicalWorldSeconds<0 ||
         (Operation && !bRebuilt)) return StepResult::Fault;
     if (Frozen && *Frozen!=B) return StepResult::Deferred;
+    if (!Frozen)
+    {
+        if (CaptureSerial == MAX_uint64) return StepResult::Fault;
+        ++CaptureSerial;
+    }
     Frozen=B;
     Proof={B,GetVersion(),true,true,true};
     return StepResult::Done;
