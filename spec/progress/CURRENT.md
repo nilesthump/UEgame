@@ -4,7 +4,7 @@
 
 ## 工作包状态
 
-B00、B01、B02、B14 已集成。当前主线是 [PR #60](https://github.com/nilesthump/UEgame/pull/60) 的 `0ebb9c5`。B03 地表与小地图已完成主线复核并解锁 B04，移动、导航、弹道共用空间的跨域验证随对应功能推进。B04、B11、B12、B13 正在开发。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
+B00、B01、B02、B14 已集成。当前主线是 [PR #63](https://github.com/nilesthump/UEgame/pull/63) 的 `4d7e8d9`，已接收导航投影规则和音量分组资产。[PR #62](https://github.com/nilesthump/UEgame/pull/62) 的共用移动已通过主线实景复核，B05 已开始实施。[PR #61](https://github.com/nilesthump/UEgame/pull/61) 接收七项动作音修订和 B12 技术终止及回退规则。B03 地表与小地图已完成主线复核，导航与弹道共用空间的跨域验证随 B04 和 B06 推进。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
 
 当前任务共用既有分支 `pipeline/maintenance` 和完整工作树 `.worktrees/pipelines/maintenance`。集成协调者独占进度、任务表及 Git 索引，按功能分开提交。下列分工按集成基线记录。
 
@@ -45,11 +45,17 @@ B11 的 `Private/Audio/AudioCheckpointParticipant.{h,cpp}` 及 `Private/Tests/Au
 
 [PR #60](https://github.com/nilesthump/UEgame/pull/60) 已接收 B03 的球面活动地表、真实碰撞、出生点和小地图，B12 的两组共享规则，以及 B13 的九项动作音与火球修订。B03 的实际消费覆盖随 B04 移动、导航及 B06 弹道继续。B13 的后续七项动作修订见 `1b4cb8d`，当前玩家可按编号分别试听。
 
-B04 由 `sphere` 领取，基线 `0ebb9c5`，沿用 `pipeline/maintenance` 和 `.worktrees/pipelines/maintenance`。本批 `sphere` 编写 `Private/World/Movement/**`、`Private/Tests/Navigation/Movement*` 及共用移动绑定；`delivery` 编写 `Private/World/Navigation/**`、ExperimentCore 的 Navigation 头/源、`Tests/Shared/Navigation/**` 和 `Private/Tests/Navigation/Nav*`。共享构建、注册、目录内唯一的 UE 导入和 Director 接线由协调者串行维护。
+B04 由 `sphere` 领取，基线 `0ebb9c5`，沿用 `pipeline/maintenance` 和 `.worktrees/pipelines/maintenance`。本批 `sphere` 编写 `Private/World/Movement/**`、`Private/Tests/Navigation/Movement*` 及共用移动绑定；`delivery` 编写 `Private/World/Navigation/**`、ExperimentCore 的 Navigation 头/源、`Tests/Shared/Navigation/**` 和 `Private/Tests/Navigation/Nav*`。共享构建、注册和 Director 接线由协调者串行维护。
 
 B11 的语音环境校验和播放用例交 `sphere` 完成本轮修正。恢复与音量两种菜单的焦点及相应实景回归交 `storage`，限 BootstrapPlayerController、RunEntry 的菜单代码、UI/Recovery 与 SettingsChecks。协调者维护世界音源及 WorldSourceChecks。B14 独立验收与 B03 主线复测结果已分别由 `sphere`、`delivery` 登记在 evidence。
 
 本轮协调者独占保存配置资产 `Content/UEgame/Persistence/DA_ExperimentCheckpoint.uasset`、对应 Cook 目录与 Subsystem 引用，按正常运行入口加载。
+
+B04 接入同一球面 Actor 的恢复代次时，B03 原负责人 `sphere` 维护 SphericalWorldRoot.h 的空间/运行资格和 SphericalCheckpointParticipant.{h,cpp} 的冻结准入序号；导航与移动随同一 key 拒绝失效调用。B12 的两进程验收由 `storage` 在 Tests/Checkpoint 内实现正常写入与重开两端，协调者维护 Scripts/Validation 的外部调用与回执核验。
+
+B04 的导航配置资产 `Content/UEgame/World/Navigation/DA_SphericalNavigation.uasset` 由 `delivery` 独占制作，协调者负责 Cook 清单和正常地图装配。B05 的基线为 `25d46f9`，执行者 `sphere` 在既有 `pipeline/maintenance` 工作树维护 UE 的 World/Player、UI/Player、Tests/Player 和对应的 Player 核心与共享用例。协调者在现有控制器、GameMode、Director 和构建清单接入。
+
+B05 在 `Content/UEgame/Player` 的 `DA_ExperimentPlayer` 由 `sphere` 唯一写入。在 `Content/UEgame/Input` 分配给同一执行者的对象为 `IMC_Gameplay`、`IMC_Map`、`IA_Move`、`IA_MoveStick`、`IA_LookMouse`、`IA_LookStick`、`IA_Walk`、`IA_Run`、`IA_Jump`、`IA_Dodge`、`IA_SwitchView`、`IA_Map`、`IA_Horizontal`、`IA_Vertical`、`IA_Fireball`、`IA_Rock`、`IA_Drag`、`IA_RotateMouse`、`IA_RotateStick` 与 `IA_Zoom`，各保存在同名 .uasset 文件。
 
 ## B01 集成记录
 

@@ -52,8 +52,8 @@
 | B01 | 最小纵向骨架与核心流程 | 核心/集成 | B00 | Integrated。[PR #56](https://github.com/nilesthump/UEgame/pull/56) 将产品候选 `f0a7d2a` 合入 main（`091c901`），集成复核完成，共享检查入口已[移交 B14](../../progress/CURRENT.md)。见 [B01 交接](B01-HANDOFF.md)。 |
 | B02 | 跨域接口基线 | 接口/集成 | B01；先固定契约再开放领域并行 | Integrated，[PR #58](https://github.com/nilesthump/UEgame/pull/58) 合入 `89f1ba1`，已完成主线[独立复核](../../evidence/evidence.md)。 |
 | B03 | 球面世界与小地图 | 世界/地图 | B02 | InProgress。[#60](https://github.com/nilesthump/UEgame/pull/60) 的地表、碰撞和小地图已在主线复核。B04 移动、导航与 B06 弹道消费同一空间后补跨域验收。 |
-| B04 | 球面导航与共用移动 | 导航/移动 | B02、B03 | InProgress。B03 空间与碰撞已在 [#60](https://github.com/nilesthump/UEgame/pull/60) 合入，见[分工](../../progress/CURRENT.md)。 |
-| B05 | 玩家输入、相机与闪避 | 玩家控制 | B02、B03、B04 的共用移动接口 | 已分配角色；未启动 |
+| B04 | 球面导航与共用移动 | 导航/移动 | B02、B03 | InProgress。共用移动已在 [#62](https://github.com/nilesthump/UEgame/pull/62) 合入并通过主线实景复核，球面导航投影已在 [#63](https://github.com/nilesthump/UEgame/pull/63) 合入。导航跟随与恢复继续开发。 |
+| B05 | 玩家输入、相机与闪避 | 玩家控制 | B02、B03、B04 的共用移动接口 | InProgress。`sphere` 从 `25d46f9` 启动玩家输入、瞄准和动作接口，见[分工](../../progress/CURRENT.md)。 |
 | B06 | 战斗、弹道与有序结算 | 战斗 | B02、B03、B05 的输入/瞄准/落地接口 | 已分配角色；未启动 |
 | B07 | 哥布林与遭遇行为 | AI/遭遇 | B02、B04、B06 | 已分配角色；未启动 |
 | B08 | 树木切削、几何和木体运动 | 木体几何 | B02、B03、B06；导航消费接口取 B04 | 已分配角色；未启动 |
