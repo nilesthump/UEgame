@@ -6,6 +6,7 @@
 #include "ExperimentSubsystem.generated.h"
 
 class AExperimentWorldDirector;
+class ABootstrapPlayerController;
 
 // Session outlives world actors; binding identity prevents late world callbacks.
 UCLASS()
@@ -14,6 +15,7 @@ class UExperimentSubsystem final : public UGameInstanceSubsystem
     GENERATED_BODY()
 public:
     experiment::RunId BindWorld(AExperimentWorldDirector* Director);
+    void BindPlayerPresentation(ABootstrapPlayerController* Player);
     void UnbindWorld(AExperimentWorldDirector* Director);
     bool NotifyBootstrapReady(AExperimentWorldDirector* Director, experiment::RunId Run);
     bool IsCurrentBinding(const AExperimentWorldDirector* Director, experiment::RunId Run) const;

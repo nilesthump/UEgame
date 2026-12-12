@@ -22,6 +22,11 @@ LOOP_OVERLAP = {
     "SFX_TownBed": 0.30,
 }
 AMBIENCE = {"SFX_Rain", "SFX_ForestBed", "SFX_TownBed"}
+LEVEL_LIMITS_DBFS = {
+    "SFX_Jump": (-12, -27.4),
+    "SFX_Cast": (-13, -28.7),
+    "SFX_ProjectileFlight": (-19, -31.4),
+}
 
 
 def decode_layer(ffmpeg, incoming, layer):
@@ -31,6 +36,12 @@ def decode_layer(ffmpeg, incoming, layer):
     if layer["Duration"]:
         command.extend(["-t", layer["Duration"]])
     filters = "highpass=f={HighPassHz},lowpass=f={LowPassHz}".format(**layer)
+    if layer["FadeInSeconds"]:
+        filters += f",afade=t=in:st=0:d={layer['FadeInSeconds']}:curve=qsin"
+    if layer["FadeOutSeconds"]:
+        fade = float(layer["FadeOutSeconds"])
+        start = float(layer["Duration"]) - fade
+        filters += f",afade=t=out:st={start:.6f}:d={fade}:curve=hsin"
     command.extend(["-af", filters, "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"])
     samples = array("f")
     samples.frombytes(subprocess.run(command, check=True, stdout=subprocess.PIPE).stdout)
@@ -78,7 +89,12 @@ def prepare(cue, layers, ffmpeg, incoming):
     if peak < 1e-6:
         raise ValueError(f"Silent mix for {cue}")
     target_db = -18 if cue in AMBIENCE else (-14 if overlap else -8)
-    factor = 32767 * 10 ** (target_db / 20) / peak
+    scale = 10 ** (target_db / 20) / peak
+    if cue in LEVEL_LIMITS_DBFS:
+        peak_db, rms_db = LEVEL_LIMITS_DBFS[cue]
+        rms = math.sqrt(sum(value * value for value in mixed) / len(mixed))
+        scale = min(10 ** (peak_db / 20) / peak, 10 ** (rms_db / 20) / rms)
+    factor = 32767 * scale
     return array("h", (round(sample * factor) for sample in mixed))
 
 
