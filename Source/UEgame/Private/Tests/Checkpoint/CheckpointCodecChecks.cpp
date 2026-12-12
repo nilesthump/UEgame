@@ -94,6 +94,11 @@ bool FCheckpointCodecChecks::RunTest(const FString&)
     TestTrue(TEXT("The first format keeps its original committed result bytes"),
         Decoded.FormatVersion == 1 && Decoded.CommittedResultLine == Old.CommittedResultLine &&
         Decoded.CommittedResultLine != V.CommittedResultLine && !Decoded.LatestRecoverySource.IsValid());
+    Old=V; Old.FormatVersion=2;
+    if (!TestTrue(TEXT("A schema two terminal retains its original canonical recovery line"),
+        FExperimentSnapshotCodec::BuildResultRecord(Old) && FExperimentSnapshotCodec::EncodeBundle(Old,Reencoded) &&
+        FExperimentSnapshotCodec::DecodeAndValidate(Reencoded,Decoded) && Decoded.FormatVersion==2 &&
+        Decoded.CommittedResultLine==Old.CommittedResultLine && Decoded.CommittedResultLine!=V.CommittedResultLine)) return false;
     ExperimentSession Aborted(Other);
     if (!Aborted.NotifyWorldReady({Other,{1,2}}) || !Aborted.EndForTechnicalFault({3,4})) return false;
     const auto Technical = Aborted.CaptureCheckpoint({Other,0,1});

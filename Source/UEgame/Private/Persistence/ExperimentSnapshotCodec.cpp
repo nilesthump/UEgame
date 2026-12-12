@@ -1,5 +1,6 @@
 #include "Persistence/ExperimentSnapshotCodec.h"
 #include "Persistence/ExperimentCheckpointStore.h"
+#include "Persistence/ExperimentResultRecord.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/MemoryWriter.h"
 #include <algorithm>
@@ -9,7 +10,7 @@ namespace
 using namespace experiment;
 using namespace experiment::checkpoint;
 constexpr uint32 Magic = 0x50435845; // EXCP, fixed little-endian format.
-constexpr uint32 CurrentFormat = 2;
+constexpr uint32 CurrentFormat = FCheckpointEnvelope::CurrentFormat;
 constexpr int32 MaxBytes = 256 * 1024 * 1024;
 constexpr uint32 MaxItems = 65536;
 
@@ -170,6 +171,7 @@ void Transfer(FArchive& Ar, FCheckpointEnvelope& V)
 FString OptionalSeconds(const std::optional<double>& V) { return V ? FString::Printf(TEXT("%.17g"),*V) : TEXT("null"); }
 TArray<uint8> ResultLine(const FCheckpointEnvelope& V)
 {
+    if (V.FormatVersion==3) return EncodeExperimentResultRecord(V);
     const auto& S = V.Session.state;
     const bool Technical = S.technicallyEndedAt.has_value();
     if (S.phase != ExperimentPhase::Ended || (!S.rescueResult && !Technical) ||
