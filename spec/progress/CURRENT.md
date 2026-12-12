@@ -4,7 +4,7 @@
 
 ## 工作包状态
 
-B00、B01 已集成。B02 与 B14 于 2026-12-12 从 `main@a2c3ef4` 并行启动。B02 已 Reviewed，三组接口、宿主恢复入口和输入诊断关联等待 PR 集成。B14 为 InProgress。B03、B11 和 B12 等待 B02 合入，随后分别接入球面世界、音频实例和持久化。其余依赖见[任务表](../tasks/001-causal-prototype/TASKS.md)，当前验收结论见 [evidence.md](../evidence/evidence.md)。
+B00、B01、B02 已集成。[PR #58](https://github.com/nilesthump/UEgame/pull/58) 以 merge commit `89f1ba1` 接收了 B02 候选 `a1d37b3` 和 B14 的 Linux、进程及 UE 场景里程碑。主线已在干净源码上完成复核。B03、B11、B12、B13 和 B14 正在进行，分工见下表。其余依赖见[任务表](../tasks/001-causal-prototype/TASKS.md)，验收结果见 [evidence.md](../evidence/evidence.md)。
 
 两项任务共用已快进到上述基线的既有分支 `pipeline/maintenance` 和完整工作树 `.worktrees/pipelines/maintenance`。集成协调者独占进度、任务表及 Git 索引，按功能分开提交。
 
@@ -20,6 +20,18 @@ B02 首批媒体通知用例接入两个共享宿主。B14 指定集成协调者
 协调者委派 `b02` 编写 `spec/tasks/001-causal-prototype/B02-INTERFACES.md`。B14 的 UE 原生报告读取和对应回归脚本也由 `b02` 协助，文件与编排入口的分工由 B14 负责人协调。
 
 本轮续作由集成协调者在 `ExperimentAdapter/ExperimentSubsystem.{h,cpp}` 接入 B12 可用的 Session 快照边界，在 `Source/UEgame/Private/Tests/Contracts/` 验证真实宿主绑定。`world_validation` 接手 B14 的 UE 框架和场景复测，`four_layers` 接手 B14 外部工具及其用例、模板，`integration_review` 独立维护本批验收结论。
+
+## 主线 `89f1ba1` 的后续分工
+
+以下开发均使用既有 `pipeline/maintenance`，工作树为 `.worktrees/pipelines/maintenance`。集成协调者独占共享构建清单、共享用例注册、工程配置、Director、Subsystem 和 Git 索引。
+
+| 工作包 | 负责人和本批文件归属 |
+| --- | --- |
+| B14，继续开发 | `four_layers` 维护验证入口、外部 Linux 导入、UE/UAT 及人工证据模块；`world_validation` 维护 `Scripts/Validation/ValidationPerformance.psm1`、`Scripts/Validation/Test-PerformanceEvidence.ps1` 与 `Validation/Templates/InputToPresent.json`。 |
+| B03，InProgress | `world_validation` 负责 Spherical 数学、World/Spherical、UI/Spherical 与各自用例。由其串行创建 `Content/UEgame/World/Spherical/SM_ActiveCap.uasset` 和 `Content/UEgame/World/Spherical/DA_SphericalWorld.uasset`。集成者负责把 Root 就绪和空间配置接入实际准备流程。 |
+| B11，InProgress | 集成协调者兼音频负责人，维护 `Private/Audio/**`、`Private/UI/Audio/**` 和音频领域用例，接入 Subsystem 音量权威值及 Director 默认组件。B13 独立准备素材。 |
+| B12，InProgress | `integration_review` 转任持久化 owner，负责 `Private/Persistence/**`、Checkpoint 纯核心和对应领域用例。其实现由未参与 B12 编写的代理审查和验收。 |
+| B13，InProgress | `four_layers` 兼任独立素材负责人，按[音效批次](../contracts/art/REQUEST-0.1.0.md)检索、试听及制作，独占 `Assets/Audio/SFX/**`、`Assets/Provenance/Audio/**` 和 `Scripts/Materials/**`。对白待 B10 定稿，UE 二进制导入由集成另行指定。 |
 
 ## B01 集成记录
 

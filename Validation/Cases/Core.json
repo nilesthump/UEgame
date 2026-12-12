@@ -13,5 +13,6 @@
   "B02.Contracts.MaterialTransaction",
   "B02.Contracts.CheckpointParticipant",
   "B02.Contracts.MediaPresentation",
-  "B02.Contracts.InputFeedbackCorrelation"
+  "B02.Contracts.InputFeedbackCorrelation",
+  "B03.Spherical.SpatialProjection"
 ]

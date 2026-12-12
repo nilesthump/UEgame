@@ -1,0 +1,50 @@
+{
+  "ValidationRunId": "",
+  "PackageDigest": "",
+  "CaptureKind": "NotMeasured",
+  "DisplayEvidenceKind": "",
+  "Environment": {
+    "Cpu": "", "Gpu": "", "Memory": "", "OperatingSystem": "", "Driver": "",
+    "Engine": "", "Compiler": "", "BuildConfiguration": "", "ContentIdentity": "",
+    "Resolution": "", "Quality": "", "WindowMode": "", "Sync": "", "FrameLimit": "",
+    "InputDevice": "", "InputMethod": "", "SamplingMethod": "", "PresentationSource": "",
+    "DiagnosticOverhead": "", "DeviceToClientDelay": ""
+  },
+  "PlannedAtUtc": null, "CaptureStartedAtUtc": null, "CaptureEndedAtUtc": null,
+  "Clock": { "Mapping": null, "Calibration": "", "MaximumTimingErrorNs": null },
+  "Plan": [
+    {
+      "Id": "", "Description": "", "Startup": "", "ExpectedInputs": null,
+      "Actions": ["Move", "Turn", "Camera", "View", "Map", "Swing", "AimHold", "CastRelease"],
+      "Conditions": ["FiveEnemies", "MultipleProjectiles", "TreeCut", "FallingTree", "FireRain", "DynamicNavigation", "VoiceSubtitles", "SnapshotSave"]
+    }
+  ],
+  "Inputs": [
+    {
+      "Key": { "Run": null, "RecoveryGeneration": null, "ControlEpoch": null, "InputId": null },
+      "Scenario": "", "Phase": "", "Action": "", "Conditions": [], "ClockMapping": null, "ReceivedNs": null
+    }
+  ],
+  "Samples": [
+    {
+      "Core": { "Key": null, "ClockMapping": null, "EnteredNs": null, "ExitedNs": null },
+      "Change": { "Key": null, "ClockMapping": null, "ChangedNs": null, "ChangeId": null, "ActionKey": null },
+      "Feedback": { "Key": null, "ChangeId": null, "FeedbackId": null, "Frame": { "ViewportBinding": null, "SwapChainGeneration": null, "PresentId": null } }
+    }
+  ],
+  "Frames": [
+    { "Frame": { "ViewportBinding": null, "SwapChainGeneration": null, "PresentId": null }, "Event": "", "ClockMapping": null, "ObservedNs": null, "MaximumTimingErrorNs": null }
+  ],
+  "Interruptions": [],
+  "FieldGuide": {
+    "CaptureKind": "Use Measured for observations from a real run. Set DisplayEvidenceKind to DisplayedEvent or ExternalDisplayObservation. Record the native display observer and first-visible-change attribution method in Environment.",
+    "Plan": "Fix scenarios, action/condition coverage and sample counts before capture. Use Cold or Warm for Startup. Each trace may include several game runs on this candidate.",
+    "Inputs": "Export the full accepted-input census independently of feedback matching. Include actual phase, action and observed conditions for each input. Use Normal for ordinary operation.",
+    "Samples": "Use a full copy of the originating Key at every boundary. Feedback identifies the first actually visible frame containing the change. Missing boundaries remain missing.",
+    "ActionKey": "For Swing and CastRelease supply Run, SourceEntity, SourceGeneration and ActionSerial from the created action. Other inputs may carry null.",
+    "Frames": "Export raw frame observations, including unmatched frames. Supported events are RenderSubmitted, PresentCalled, Dropped and Displayed. Only Displayed supplies an endpoint.",
+    "Clock": "All timestamps are unsigned integer nanoseconds on the identified calibrated monotonic timeline. MaximumTimingErrorNs bounds the entire duration error, including conversion.",
+    "Interruptions": "Record each abnormal interval as Scenario, Phase, StartedNs, EndedNs, ClockMapping, Reason. Record its elapsed duration separately and retain all accepted inputs.",
+    "Environment": "Record actual settings, diagnostic overhead and device-to-client delay separately. State unknown hardware delay explicitly when only client receipt is observed."
+  }
+}

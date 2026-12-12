@@ -1,0 +1,28 @@
+{
+  "BuildId": "",
+  "PackageDigest": "",
+  "PerformanceReports": [],
+  "Observations": [
+    {
+      "ObservationId": "", "Check": "StandaloneStartup", "Status": "NotObserved",
+      "Observer": "", "ObservedAt": "", "Method": "", "Description": "",
+      "InputMode": "Unknown", "DeliveryMode": "Unknown", "SoundHealth": "Unknown",
+      "Evidence": { "Path": "", "Sha256": "" }
+    }
+  ],
+  "Feedback": [
+    {
+      "FeedbackId": "", "Supersedes": null, "Evaluator": "", "Source": "PlayerFirstPerson", "Quote": "",
+      "CausalChain": "Unknown", "ChoiceImpact": "Unknown",
+      "Runs": [
+        {
+          "RunId": "", "PlaySessionId": "", "CommitId": "", "ResultId": "", "CommittedResult": { "Path": "", "Sha256": "" },
+          "ObservedOutcome": "Unknown", "Ending": "Unknown", "SawChildDeath": false,
+          "InputMode": "Unknown", "RecoveryUsed": "Unknown", "RecoverySource": null,
+          "SeenRolledBackContent": "Unknown", "TimingCompleteness": "Unknown",
+          "Segments": [ { "SegmentId": "", "DeliveryMode": "Unknown", "SoundHealth": "Unknown" } ]
+        }
+      ]
+    }
+  ]
+}
