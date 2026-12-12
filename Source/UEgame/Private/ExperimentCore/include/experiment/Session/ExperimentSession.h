@@ -115,6 +115,7 @@ struct ExperimentRunState {
     std::optional<RescueResult> rescueResult;
     bool swordUsed{};
     bool magicUsed{};
+    std::optional<ExperimentMoment> technicallyEndedAt;
 };
 struct SessionCaptureKey {
     RunId run{};
@@ -145,6 +146,7 @@ public:
     // Consumption grants dispatch only; it is never a completion receipt.
     bool TryConsumeEffect(const ExperimentEffect& effect);
     void InvalidatePendingEffects() noexcept;
+    bool EndForTechnicalFault(ExperimentMoment at);
     bool NotifyWorldReady(const WorldReadyFact& fact) noexcept;
     bool NotifyThreatDiscovered(const ThreatDiscoveredFact& fact);
     bool NotifyActionUsed(const ActionUsedFact& fact);
@@ -164,11 +166,17 @@ public:
     // B12 calls after it has verified the committed envelope and closed all host
     // admissions. A terminal checkpoint restores only the result.
     bool CommitCheckpointRestore(const ExperimentSessionCheckpoint& value, SessionRestoreKey key);
+    // The persistence host calls these only while its run lease proves the
+    // durable head is still playable and the in-memory ending was unpublished.
+    [[nodiscard]] bool ValidateUnpublishedTerminalRecovery(const ExperimentSessionCheckpoint& value, SessionRestoreKey key) const;
+    bool CommitUnpublishedTerminalRecovery(const ExperimentSessionCheckpoint& value, SessionRestoreKey key);
     // The coordinator supplies this receipt only after local readiness AND its
     // durable recovery continuation have been verified for this operation.
     ExperimentStepEffects ActivateRecoveredCheckpoint(SessionRestoreKey committedAndReady);
     [[nodiscard]] std::uint64_t RecoveryGeneration() const noexcept { return recoveryGeneration_; }
 private:
+    bool ValidateRestoreSource(const ExperimentSessionCheckpoint& value, SessionRestoreKey key) const;
+    void InstallCheckpoint(const ExperimentSessionCheckpoint& value, SessionRestoreKey key);
     bool AcceptContext(const FactContext& context);
     void RefreshUsage() noexcept;
     ExperimentRunState state_;

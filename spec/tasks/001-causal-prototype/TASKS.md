@@ -51,8 +51,8 @@
 | B00 | 工具链和构建契约 | 工具链/集成 | 初始化规范可读；实际工具准备按后续实施安排 | Integrated：安装与隔离工具链smoke证据经PR #3集成，canonical复核通过 |
 | B01 | 最小纵向骨架与核心流程 | 核心/集成 | B00 | Integrated。[PR #56](https://github.com/nilesthump/UEgame/pull/56) 将产品候选 `f0a7d2a` 合入 main（`091c901`），集成复核完成，共享检查入口已[移交 B14](../../progress/CURRENT.md)。见 [B01 交接](B01-HANDOFF.md)。 |
 | B02 | 跨域接口基线 | 接口/集成 | B01；先固定契约再开放领域并行 | Integrated，[PR #58](https://github.com/nilesthump/UEgame/pull/58) 合入 `89f1ba1`，已完成主线[独立复核](../../evidence/evidence.md)。 |
-| B03 | 球面世界与小地图 | 世界/地图 | B02 | InProgress，复用已接收的 [#58 接口](https://github.com/nilesthump/UEgame/pull/58)，见[登记](../../progress/CURRENT.md)。 |
-| B04 | 球面导航与共用移动 | 导航/移动 | B02、B03 | 已分配角色；未启动 |
+| B03 | 球面世界与小地图 | 世界/地图 | B02 | InProgress。[#60](https://github.com/nilesthump/UEgame/pull/60) 的地表、碰撞和小地图已在主线复核。B04 移动、导航与 B06 弹道消费同一空间后补跨域验收。 |
+| B04 | 球面导航与共用移动 | 导航/移动 | B02、B03 | InProgress。B03 空间与碰撞已在 [#60](https://github.com/nilesthump/UEgame/pull/60) 合入，见[分工](../../progress/CURRENT.md)。 |
 | B05 | 玩家输入、相机与闪避 | 玩家控制 | B02、B03、B04 的共用移动接口 | 已分配角色；未启动 |
 | B06 | 战斗、弹道与有序结算 | 战斗 | B02、B03、B05 的输入/瞄准/落地接口 | 已分配角色；未启动 |
 | B07 | 哥布林与遭遇行为 | AI/遭遇 | B02、B04、B06 | 已分配角色；未启动 |
@@ -62,7 +62,7 @@
 | B11 | 音频运行时与语音实例 | 音频运行时 | B02；最终绑定依赖 B10 的文本清单、B13 资源 | InProgress，接入 B02 媒体身份，见[登记](../../progress/CURRENT.md)。 |
 | B12 | 完整快照、文件提交与恢复 | 持久化/恢复 | B02；各领域装入接入随 B03–B11 交付 | InProgress，Session 恢复入口在主线复核通过，见[登记](../../progress/CURRENT.md)。 |
 | B13 | 独立声音素材准备 | 素材 agent | B02；对白须 B10 的准确文本/版本；B11 资源需求 | InProgress，已收到[世界音效请求](../../contracts/art/REQUEST-0.1.0.md)，对白等待定稿。 |
-| B14 | 四层验收工具、共享检查与证据 | 验证集成 | B00、B01；随各领域加入用例 | InProgress，已接管共享检查入口，见[启动登记](../../progress/CURRENT.md)。 |
+| B14 | 四层验收工具、共享检查与证据 | 验证集成 | B00、B01；随各领域加入用例 | Integrated。[#59](https://github.com/nilesthump/UEgame/pull/59) 合入，主线工具验收见 [PROD-B14](../../evidence/evidence.md)。后续领域用例继续由此入口注册。 |
 | B15 | 全场集成、性能及交付验收 | 总集成/验证 | B00–B14 所需交付；实际本人反馈另行取得 | 已分配角色；未启动 |
 
 “某接口依赖”必须有可审查且已合入的契约/里程碑，不以聊天中的口头承诺解锁。B02、B14 可先交最小可用基线，后续集成修改串行进入；领域完成不等于四层验收完成。
