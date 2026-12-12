@@ -4,9 +4,9 @@
 
 ## 工作包状态
 
-B00、B01、B02 已集成。[PR #58](https://github.com/nilesthump/UEgame/pull/58) 以 merge commit `89f1ba1` 接收了 B02 候选 `a1d37b3` 和 B14 的 Linux、进程及 UE 场景里程碑。主线已在干净源码上完成复核。B03、B11、B12、B13 和 B14 正在进行，分工见下表。其余依赖见[任务表](../tasks/001-causal-prototype/TASKS.md)，验收结果见 [evidence.md](../evidence/evidence.md)。
+B00、B01、B02、B14 已集成。当前主线是 [PR #60](https://github.com/nilesthump/UEgame/pull/60) 的 `0ebb9c5`。B03 地表与小地图已完成主线复核并解锁 B04，移动、导航、弹道共用空间的跨域验证随对应功能推进。B04、B11、B12、B13 正在开发。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
 
-两项任务共用已快进到上述基线的既有分支 `pipeline/maintenance` 和完整工作树 `.worktrees/pipelines/maintenance`。集成协调者独占进度、任务表及 Git 索引，按功能分开提交。
+当前任务共用既有分支 `pipeline/maintenance` 和完整工作树 `.worktrees/pipelines/maintenance`。集成协调者独占进度、任务表及 Git 索引，按功能分开提交。下列分工按集成基线记录。
 
 B02 首批媒体通知用例接入两个共享宿主。B14 指定集成协调者串行修改本批的 `Tests/Shared/CoreCaseCatalog.h` 和 `Source/UEgame/Private/Tests/Bootstrap/CoreChecks.cpp`，协调者同步维护根 `CMakeLists.txt` 的显式注册。
 
@@ -32,6 +32,24 @@ B02 首批媒体通知用例接入两个共享宿主。B14 指定集成协调者
 | B11，InProgress | 集成协调者兼音频负责人，维护 `Private/Audio/**`、`Private/UI/Audio/**` 和音频领域用例，接入 Subsystem 音量权威值及 Director 默认组件。B13 独立准备素材。 |
 | B12，InProgress | `integration_review` 转任持久化 owner，负责 `Private/Persistence/**`、Checkpoint 纯核心和对应领域用例。其实现由未参与 B12 编写的代理审查和验收。 |
 | B13，InProgress | `four_layers` 兼任独立素材负责人，按[音效批次](../contracts/art/REQUEST-0.1.0.md)检索、试听及制作，独占 `Assets/Audio/SFX/**`、`Assets/Provenance/Audio/**` 和 `Scripts/Materials/**`。对白待 B10 定稿，UE 二进制导入由集成另行指定。 |
+
+后续执行者交接为 B03 `sphere`、B12 `storage`、B14/B13 `delivery`，承接对应行的范围。B11 由集成协调者负责，在 `Content/UEgame/Audio/Runtime/` 串行创建 `DA_ExperimentAudio`、`SC_Effects`、`SC_Environment`、`SC_Voice`、`Mix_LocalLevels`、`Mix_VoiceDuck`、`Concurrency_Voice` 七个运行时资产。B12 的已提交来源恢复及章节时间映射由集成者在 Session/Subsystem 接入。
+
+本批 B11 的四项本地音量面板和用例由 `delivery` 独占 `Private/UI/Audio/**` 和 `Private/Tests/Audio/SettingsChecks.cpp`，协调者接入本地控制器。B03 的本地地图装配、B12 的 Director/Subsystem、Session 及对应宿主用例由协调者串行维护。
+
+[PR #59](https://github.com/nilesthump/UEgame/pull/59) 已以 merge commit `afbcd16` 接收候选 `44b841e`，包含 B03 空间数学、B13 首批源素材和 B14 四层入口。B03 正在独立候选上验证实际地表与地图，B14 在此 main 的干净源码快照上重新运行整条流程。B13 根据本人对首批声音的反馈继续修改，当前施法、飞行和九个动作声的源素材提交见本分支历史。
+
+B11 的 `Private/Audio/AudioCheckpointParticipant.{h,cpp}` 及 `Private/Tests/Audio/AudioCheckpointChecks.cpp` 由 `storage` 接入；协调者维护两侧组件、Session、共享注册和 `Tests/Shared/Checkpoint/CheckpointTerminalChecks.h`。B13 修订只在登记的制作范围内开展。集成者维护正常游戏启动、选择存档与领域装配。
+
+## 主线 `0ebb9c5` 的后续分工
+
+[PR #60](https://github.com/nilesthump/UEgame/pull/60) 已接收 B03 的球面活动地表、真实碰撞、出生点和小地图，B12 的两组共享规则，以及 B13 的九项动作音与火球修订。B03 的实际消费覆盖随 B04 移动、导航及 B06 弹道继续。B13 的后续七项动作修订见 `1b4cb8d`，当前玩家可按编号分别试听。
+
+B04 由 `sphere` 领取，基线 `0ebb9c5`，沿用 `pipeline/maintenance` 和 `.worktrees/pipelines/maintenance`。本批 `sphere` 编写 `Private/World/Movement/**`、`Private/Tests/Navigation/Movement*` 及共用移动绑定；`delivery` 编写 `Private/World/Navigation/**`、ExperimentCore 的 Navigation 头/源、`Tests/Shared/Navigation/**` 和 `Private/Tests/Navigation/Nav*`。共享构建、注册、目录内唯一的 UE 导入和 Director 接线由协调者串行维护。
+
+B11 的语音环境校验和播放用例交 `sphere` 完成本轮修正。恢复与音量两种菜单的焦点及相应实景回归交 `storage`，限 BootstrapPlayerController、RunEntry 的菜单代码、UI/Recovery 与 SettingsChecks。协调者维护世界音源及 WorldSourceChecks。B14 独立验收与 B03 主线复测结果已分别由 `sphere`、`delivery` 登记在 evidence。
+
+本轮协调者独占保存配置资产 `Content/UEgame/Persistence/DA_ExperimentCheckpoint.uasset`、对应 Cook 目录与 Subsystem 引用，按正常运行入口加载。
 
 ## B01 集成记录
 
