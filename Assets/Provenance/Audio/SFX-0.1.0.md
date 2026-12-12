@@ -1,6 +1,6 @@
 # 0.1.0 世界音效源素材
 
-2026-12-12，按本人复听反馈将施法、弹体飞行修为无风铃的火球，并降低音量。九个动作音沿用 `5d98c20`，森林步声及火、雨、森林、小镇四个环境循环沿用 `d326aa7`。16 项均为无对白声音，文本 revision 不适用。[请求](../../../spec/contracts/art/REQUEST-0.1.0.md) · [逐层原料与参数](SFX-0.1.0-layers.csv) · [逐项源文件、导入目标和测量](SFX-0.1.0-import.csv)
+2026-12-12，根据本人复听及动作拟音制作参考重做 02 起跳和 05 防反。火球沿用 `efe6fb3`，其余受首轮反馈的七项动作音沿用 `5d98c20`，森林步声与四个环境循环沿用 `d326aa7`。16 项均为无对白声音，文本 revision 不适用。[请求](../../../spec/contracts/art/REQUEST-0.1.0.md) · [逐层原料与参数](SFX-0.1.0-layers.csv) · [逐项源文件、导入目标和测量](SFX-0.1.0-import.csv)
 
 ## 开放资源和许可
 
@@ -31,10 +31,10 @@
 | 源文件 | 取舍依据及实际试听时需要确认的细节 |
 | --- | --- |
 | [SFX_FootstepForest](../../Audio/SFX/SFX_FootstepForest.wav) | 从草地、混凝土、地毯三组脚步中选草地。移动时检查短起音和重复步频。 |
-| [SFX_Jump](../../Audio/SFX/SFX_Jump.wav) | 首版起跳被听成上膛。修订版用蹬离干叶、短风声及轻掠空音。 |
+| [SFX_Jump](../../Audio/SFX/SFX_Jump.wav) | 首版被听成上膛，第二版复听意见为“应该更轻盈”。第三版用脚尖离开叶面和随后轻动的衣角，移除原风冲。 |
 | [SFX_Land](../../Audio/SFX/SFX_Land.wav) | 首版落地与 01 步声难分。修订版用前后相隔 52 ms 的两次软地负重冲击，接干叶压实和回落。 |
 | [SFX_SwordSwing](../../Audio/SFX/SFX_SwordSwing.wav) | 首版像磨刀。修订版以重、轻两个掠空原音构成一次快速挥动。 |
-| [SFX_Parry](../../Audio/SFX/SFX_Parry.wav) | 首版被听成“叮”，需要刚性。修订版选金属钝碰两条，分频保留攻击瞬态和短促低中频，截断持续鸣响。 |
+| [SFX_Parry](../../Audio/SFX/SFX_Parry.wav) | 首版被听成“叮”，第二版复听意见为“防反刚性碰撞不够强烈”。第三版在金属钝碰上叠钢体、金属板接触前沿并缩短余响。 |
 | [SFX_Hit](../../Audio/SFX/SFX_Hit.wav) | 首版缺肉感。修订版从实际湿布击打身体的两条录音分别取掌面接触和低频受力。 |
 | [SFX_Defeat](../../Audio/SFX/SFX_Defeat.wav) | 本人要求听见倒下的过程。修订版依次呈现脚步失衡、膝侧接地、身体侧落、衣料和叶层收尾。 |
 | [SFX_Cast](../../Audio/SFX/SFX_Cast.wav) | 项目本人要求火球无风铃、收小音量。用短燃起作起音，叠低频推气和衰减的余火碎响。长 0.611 秒，峰值 −14.44 dBFS、均方根 −28.70 dBFS。 |
@@ -46,6 +46,21 @@
 | [SFX_Rain](../../Audio/SFX/SFX_Rain.wav) | 选作者标明可循环的降雨录音，截取中段。作者提到音质限制，需检查编码底噪与接缝。 |
 | [SFX_ForestBed](../../Audio/SFX/SFX_ForestBed.wav) | 选户外鸟鸣实录，检查鸟鸣密度与对白空间。 |
 | [SFX_TownBed](../../Audio/SFX/SFX_TownBed.wav) | 户外录音叠远处门、门闩、石路脚步，与林地鸟鸣分开。检查事件距离、重复感及有无人声干扰。 |
+
+## 大型游戏的动作声音参考
+
+以下按可核查的制作人讲解、文字脚本、章节与官方演示列出参考。参考片段供本人直接比听，制作端核对了文字与发布信息。项目 WAV 使用上方授权原料，文中的毫秒与分贝均来自本项目文件。
+
+| 本项目动作 | 可核查的动作细节与本次取舍 |
+| --- | --- |
+| 01 森林步声、02 起跳 | 《镜之边缘》Movement Sounds 示范把脚掌着地、提脚和衣料区分为不同动画节点。01 保留草地接触，02 另选干叶短擦，61 ms 后只留轻衣角。与第二版相比，02 从 331 ms 缩为 176 ms，均方根低 5.22 dB。 [04:34 动作示范](https://www.youtube.com/watch?v=1u1hXoo_Brw&t=274s) · [创作过程及配套脚本](https://entropicdomain.net/formats/sound-design-in-games/sig-mirrorsedge/) |
+| 03 落地 | 《最后生还者 第二部》系统拟音人员记录双脚各自所处的表面。项目的接地是连续受力事件，沿用两次错开 52 ms 的软地冲击与干叶压实，供与 02 离地直接比较。 [Chris Walasek 的动作与地面拟音说明](https://www.chrissoundsrad.com/the-last-of-us-part-ii) |
+| 04 挥剑、05 防反 | 《对马岛之魂》录音组分别记录剑坯挥动、相撞与摩擦，提到用实物录制共鸣的不同方式。04 用空气掠过，05 将钢体接触、金属板短冲击和两条钝碰汇聚在起音。05 两版峰值均为 −8.00 dBFS，均方根 −24.00→−23.96 dBFS，峰值时刻 31.2→6.1 ms。前 12 ms 占全段能量从 2.4% 升到 39.2%。 [声音总监及资深声音设计师访谈的 Combat 段](https://www.asoundeffect.com/ghost-of-tsushima-sound/) · [PlayStation 实机剑术片段](https://blog.playstation.com/2020/06/23/ghost-of-tsushima-mastering-the-katana/) |
+| 06 命中 | 《对马岛之魂》音频总监展示蔬果和布料拟音如何服务于不同接触材质，并说明其剑伤强调切感。本项目本人要求肉感，沿用实际湿布击打身体的录音和下方的低频受力层。 [音频总监的 Combat Impacts 原料与游戏内演示](https://bradleymeyer.com/wp-core/2022/09/10/test-3/) |
+| 07 倒下 | 《最后生还者 第二部》制作人说明系统拟音逐个标记小跳、死亡、从卧姿到跑动等动画。项目按失衡、膝侧接触、身体侧落、衣料收尾组织 1.42 秒事件。 [Systemic Foley 段](https://www.chrissoundsrad.com/the-last-of-us-part-ii) |
+| 08 火球施法、09 火球飞行 | 《暗黑破坏神 IV》声音主管在 Firebolt and Inferno 段将火焰发射原音剪成一次性施放，并单做弹体在途循环。项目的 0.611 秒短燃起与 2.44 秒循环已按两类触发制作，本次沿用。 [暴雪原文及火弹演示](https://news.blizzard.com/en-us/article/23731236/diablo-iv-quarterly-updateoctober-2021) |
+| 10 砍木 | 《新世界》官方说明明确提到伐木在林中回响。项目保留近处斧刃咬入木材和木身短共鸣，林间空间感留给场景混音，独立单声道原音保持干净。 [Amazon Games 幕后与音频总监介绍](https://www.newworld.com/en-us/news/articles/introducing-the-new-world-soundtrack) |
+| 11 树断、12 树干触地 | 《战神》开场的砍树动作可按直立、受力倒向、落地分段看；约 00:56 为导演讲述砍树意义的定位点。项目在 11 分三次铺开木裂，在 12 让叶层先接触地面、之后折枝和叶冠散落。 [PlayStation 开场导演讲解](https://www.youtube.com/watch?v=AIloJ4JlZEE&t=56s) |
 
 ## 复现和测量
 
@@ -60,5 +75,7 @@
 同日本人反馈的 02–07、10–12 首版问题、实际修订内容见上表。九个新版音效可[按编号分别听](G:/UEgame/.worktrees/pipelines/maintenance/.build/B13-listening-actions-v2/)或[连续听](G:/UEgame/.worktrees/pipelines/maintenance/.build/B13-listening-actions-v2/九项动作音合辑.wav)。修订项均待本人复听，另五项的逐条听辨与设备记录待补。
 
 本人对 `8ca0f92` 的复听原话为“火球施法不应该有风铃声，去查无职转生第二季第一集17:55-18:25这段视频，提取其中的大火球音效，削弱一点小声一点就是这里的魔法火球”。该时间段登记为听感参考，当前未取得原声分轨或游戏使用许可，未提取动画录音。第三版从上述 CC0 火焰与气流独立制作，去除风铃，施法均方根比第二版低 5.0 dB，飞行低 7.9 dB。新版已准备[施法与两圈飞行](G:/UEgame/.worktrees/pipelines/maintenance/.build/B13-listening-fireball-v3/火球施法与飞行.wav)和[六条等混音增益分层](G:/UEgame/.worktrees/pipelines/maintenance/.build/B13-listening-fireball-v3/分层/)，待本人复听。
+
+02、05 第三版各提供一段 A/B，每段依次播放第二版、第三版，再重复一轮。录入的本人意见见逐项表，第三版待复听。 [02 起跳 A/B](<G:/UEgame/.worktrees/pipelines/maintenance/.build/B13-listening-jump-parry-v3/02 起跳 A-B对听.wav>) · [05 防反 A/B](<G:/UEgame/.worktrees/pipelines/maintenance/.build/B13-listening-jump-parry-v3/05 防反 A-B对听.wav>) · [六条等增益分层](G:/UEgame/.worktrees/pipelines/maintenance/.build/B13-listening-jump-parry-v3/分层/)
 
 听辨记录写明 CueId、源文件 Git 提交、听辨人、时间、耳机或扬声器，检查起音、尾部、相对响度、异常噪声和爆音。对五个循环连续播放至少两遍，记录接缝处的漏拍、音色突变、重复感。实际听辨通过后由指定导入者按清单导入 SoundWave，保留单声道 48 kHz 和全长，按 Loop 列设置循环。B11 按已提交事件与播放预算处理重叠。应逐项核对 `ObjectPath` 和 Cook 中的引用，再由 B15 在归属明确的独立包内取证。

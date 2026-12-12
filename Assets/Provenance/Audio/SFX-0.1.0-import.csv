@@ -1,9 +1,9 @@
 CueId,SourceFile,ObjectPath,ContentFile,Format,Hz,Channels,Frames,Seconds,Loop,PeakDBFS,RmsDBFS,ClippedSamples,LoopJoinDeltaPCM
 SFX_FootstepForest,Assets/Audio/SFX/SFX_FootstepForest.wav,/Game/UEgame/Audio/SFX/SFX_FootstepForest,Content/UEgame/Audio/SFX/SFX_FootstepForest.uasset,PCM_S16LE,48000,1,8757,0.182438,false,-8.00,-28.77,0,
-SFX_Jump,Assets/Audio/SFX/SFX_Jump.wav,/Game/UEgame/Audio/SFX/SFX_Jump,Content/UEgame/Audio/SFX/SFX_Jump.uasset,PCM_S16LE,48000,1,15880,0.330833,false,-8.00,-22.37,0,
+SFX_Jump,Assets/Audio/SFX/SFX_Jump.wav,/Game/UEgame/Audio/SFX/SFX_Jump,Content/UEgame/Audio/SFX/SFX_Jump.uasset,PCM_S16LE,48000,1,8448,0.176000,false,-12.00,-27.59,0,
 SFX_Land,Assets/Audio/SFX/SFX_Land.wav,/Game/UEgame/Audio/SFX/SFX_Land,Content/UEgame/Audio/SFX/SFX_Land.uasset,PCM_S16LE,48000,1,21876,0.455750,false,-8.00,-24.53,0,
 SFX_SwordSwing,Assets/Audio/SFX/SFX_SwordSwing.wav,/Game/UEgame/Audio/SFX/SFX_SwordSwing,Content/UEgame/Audio/SFX/SFX_SwordSwing.uasset,PCM_S16LE,48000,1,8117,0.169104,false,-8.00,-22.69,0,
-SFX_Parry,Assets/Audio/SFX/SFX_Parry.wav,/Game/UEgame/Audio/SFX/SFX_Parry,Content/UEgame/Audio/SFX/SFX_Parry.uasset,PCM_S16LE,48000,1,7968,0.166000,false,-8.00,-24.00,0,
+SFX_Parry,Assets/Audio/SFX/SFX_Parry.wav,/Game/UEgame/Audio/SFX/SFX_Parry,Content/UEgame/Audio/SFX/SFX_Parry.uasset,PCM_S16LE,48000,1,5712,0.119000,false,-8.00,-23.96,0,
 SFX_Hit,Assets/Audio/SFX/SFX_Hit.wav,/Game/UEgame/Audio/SFX/SFX_Hit,Content/UEgame/Audio/SFX/SFX_Hit.uasset,PCM_S16LE,48000,1,12000,0.250000,false,-8.00,-29.18,0,
 SFX_Defeat,Assets/Audio/SFX/SFX_Defeat.wav,/Game/UEgame/Audio/SFX/SFX_Defeat,Content/UEgame/Audio/SFX/SFX_Defeat.uasset,PCM_S16LE,48000,1,68023,1.417146,false,-8.00,-35.13,0,
 SFX_Cast,Assets/Audio/SFX/SFX_Cast.wav,/Game/UEgame/Audio/SFX/SFX_Cast,Content/UEgame/Audio/SFX/SFX_Cast.uasset,PCM_S16LE,48000,1,29348,0.611417,false,-14.44,-28.70,0,

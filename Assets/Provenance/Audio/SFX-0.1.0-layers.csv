@@ -1,16 +1,17 @@
 CueId,Source,Input,Start,Duration,Offset,Gain,HighPassHz,LowPassHz,FadeInSeconds,FadeOutSeconds
 SFX_FootstepForest,impact-sounds,footstep_grass_002.ogg,0,,0,1,65,11000,,
-SFX_Jump,20-rustles-dry-leaves,rustle05.flac,0.025,0.14,0,1.1,135,4700,0.007,0.06
-SFX_Jump,wind-whoosh-loop,wind woosh loop.ogg,3.05,0.28,0.052,1.8,140,2900,0.056,0.16
-SFX_Jump,swishes-sound-pack,swish-13.wav,0,0.071,0.112,0.085,270,4100,,0.032
+SFX_Jump,20-rustles-dry-leaves,rustle20.flac,0.16,0.112,0,0.83,470,5500,0.009,0.057
+SFX_Jump,rpg-audio,cloth2.ogg,0.175,0.115,0.061,0.26,610,4900,0.016,0.071
 SFX_Land,impact-sounds,impactSoft_heavy_001.ogg,0,0.33,0,1.15,44,690,,0.17
 SFX_Land,impact-sounds,impactSoft_medium_004.ogg,0,0.26,0.052,0.62,65,1150,,0.14
 SFX_Land,20-rustles-dry-leaves,rustle09.flac,0,0.45,0.012,1.45,155,5800,,0.16
 SFX_Land,20-rustles-dry-leaves,rustle17.flac,0.20,0.27,0.2,0.52,300,4700,0.014,0.13
 SFX_SwordSwing,swishes-sound-pack,swish-9.wav,0,0.197,0,1,140,11600,,
 SFX_SwordSwing,swishes-sound-pack,swish-3.wav,0.02,0.11,0.039,0.22,75,1150,0.009,0.038
-SFX_Parry,metal-impact-sounds,thud3.wav,0.008,0.105,0,1.48,150,6800,,0.051
-SFX_Parry,metal-impact-sounds,thud2.wav,0.012,0.16,0.006,1.06,88,1950,,0.095
+SFX_Parry,impact-sounds,impactMetal_heavy_003.ogg,0,0.026,0,1.43,1250,8900,,0.017
+SFX_Parry,metal-impact-sounds,thud3.wav,0.025,0.115,0.004,1.17,100,2600,,0.064
+SFX_Parry,impact-sounds,impactPlate_heavy_003.ogg,0,0.046,0.002,0.80,125,1000,,0.027
+SFX_Parry,metal-impact-sounds,thud2.wav,0.034,0.102,0.008,0.89,210,2100,,0.070
 SFX_Hit,40-wet-towel-clubpoundhitattack-sounds,wet_towel_on_body-09.flac,0.018,0.25,0,0.95,50,5500,,0.11
 SFX_Hit,40-wet-towel-clubpoundhitattack-sounds,wet_towel_on_body-25.flac,0.005,0.20,0.013,1.18,45,510,,0.08
 SFX_Defeat,20-rustles-dry-leaves,rustle05.flac,0.016,0.39,0,0.85,120,5400,,0.12
