@@ -178,7 +178,7 @@ function Invoke-UnrealValidationStage {
         [Parameter(Mandatory)] [string] $Root, [Parameter(Mandatory)] [ValidatePattern('^[0-9a-f]{32}$')] [string] $RunId,
         [Parameter(Mandatory)] [string] $OutputDirectory, [Parameter(Mandatory)] [string] $EngineRoot,
         [Parameter(Mandatory)] [ValidatePattern('^B\d\d\.[A-Za-z0-9.]+$')] [string] $CaseId,
-        [Parameter(Mandatory)] [ValidateSet('Core','World')] [string] $Kind, [ValidateRange(0,65535)] [int] $DeviceId=0,
+        [Parameter(Mandatory)] [ValidateSet('Core','World','Checkpoint')] [string] $Kind, [ValidateRange(0,65535)] [int] $DeviceId=0,
         [string[]] $CoreCases=@())
     $receipts = [ordered]@{}
     $stage = [ordered]@{ Status='Failed'; Reason=''; Receipt=$receipts; Result=$null }
@@ -194,13 +194,17 @@ function Invoke-UnrealValidationStage {
             throw 'Missing the specified Unreal Build Tool or Win64 Editor.'
         }
         Import-Module (Join-Path $PSScriptRoot 'ValidationProcessRunner.psm1')
-        $native = if ($Kind -eq 'World') { "UEgame.WorldScenario.$CaseId" } else { "UEgame.CoreContract.$CaseId" }
+        $native = switch ($Kind) {
+            World { "UEgame.WorldScenario.$CaseId" }
+            Core { "UEgame.CoreContract.$CaseId" }
+            Checkpoint { "UEgame.$CaseId" }
+        }
         if ($CoreCases.Count) {
             if ($Kind -ne 'Core' -or ($CoreCases | Where-Object { $_ -cnotmatch '^B\d\d\.[A-Za-z0-9.]+$' }) -or
                 @($CoreCases | Sort-Object -Unique).Count -ne $CoreCases.Count) { throw 'Invalid core case selection.' }
             $native = ($CoreCases | ForEach-Object { "UEgame.CoreContract.$_" }) -join '+'
         }
-        $testRun = [guid]::NewGuid().ToString('N')
+        $testRun = if ($Kind -eq 'Checkpoint') { $RunId } else { [guid]::NewGuid().ToString('N') }
         $plan = [ordered]@{ Directory=$dir; ValidationRunId=$RunId; TestRunId=$testRun; Kind=$Kind; CaseId=$CaseId;
             NativeCase=$native; CoreCases=$CoreCases; Project=$project; BuildProgram=$ubt; HostPath=$hostPath; DeviceId=$DeviceId
             Source=(Get-UnrealSourceIdentity $Root); Artifacts=[ordered]@{} }
@@ -219,7 +223,7 @@ function Invoke-UnrealValidationStage {
         foreach ($artifact in $targetFile,$module,$hostPath) { $plan.Artifacts[$artifact] = (Get-FileHash -LiteralPath $artifact).Hash }
         $plan | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $dir 'bound-build.json')
         $common = @($project,'-unattended','-nop4','-nosplash','-ini:Engine:[SystemSettings]:EnhancedInput.bEnableAutoUpgrade=0','-Multiprocess',"-ExperimentTestRun=$testRun",'-TestExit=Automation Test Queue Empty')
-        if ($Kind -eq 'Core') { $common += @('-nullrhi','-nosound') }
+        if ($Kind -ne 'World') { $common += @('-nullrhi','-nosound') }
         else {
             $scenario = Join-Path $dir 'scenario.ini'
             @('[Scenario]',"TestRunId=$testRun","CaseId=$CaseId",'Map=B01Bootstrap',"DeviceId=$DeviceId") |
@@ -227,6 +231,9 @@ function Invoke-UnrealValidationStage {
             $common = @($project,'/Game/UEgame/Maps/B01Bootstrap','-game','-dx12','-windowed') + $common[1..($common.Count-1)]
             $common += "-ExperimentTestRequest=$scenario"
             if ($CaseId -ceq 'B14.BootstrapViewportInput') { $common += '-B01AftermathGraybox' }
+        }
+        if ($Kind -eq 'Checkpoint') {
+            $common += @("-UserDir=$(Join-Path $dir 'user')",'-DDC=NoZenLocalFallback')
         }
         $listArgs = $common + @('-ExecCmds=Automation List;Quit',"-abslog=$(Join-Path $dir 'discovery.log')")
         $receipts.Discovery = Wait-ValidationProcess (Start-ValidationProcess $hostPath $listArgs $Root $dir 300)
@@ -241,4 +248,50 @@ function Invoke-UnrealValidationStage {
     if ($receipts.Count) { $receipts | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $dir 'processes.json') }
     [pscustomobject]$stage
 }
-Export-ModuleMember -Function Invoke-UnrealValidationStage, Read-UnrealStageEvidence, Get-UnrealSourceIdentity
+function Invoke-CheckpointRestartStage {
+    param([string]$Root, [ValidatePattern('^[0-9a-f]{32}$')][string]$RunId, [string]$EngineRoot)
+    $runDir = Get-ValidationPath (Join-Path $Root ".build/validation/$RunId")
+    $dir = Get-ValidationPath (Join-Path $runDir 'checkpoint-process')
+    $steps = [ordered]@{}
+    $status = 'Failed'
+    $reason = ''
+    try {
+        [void](New-Item -ItemType Directory -Path $dir -ErrorAction Stop)
+        $request = [ordered]@{SchemaVersion=1; ValidationRunId=$RunId
+            WriteCase='UEgame.B12.Checkpoint.ProcessWrite'; ResumeCase='UEgame.B12.Checkpoint.ProcessResume'}
+        $request | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dir 'request.json') -Encoding utf8NoBOM
+        $records = @{}
+        foreach ($phase in 'Write','Resume') {
+            $native = $request["${phase}Case"]
+            $case = $native.Substring('UEgame.'.Length)
+            $step = Invoke-UnrealValidationStage $Root $RunId $runDir $EngineRoot $case Checkpoint
+            $steps[$phase] = $step
+            if ($step.Status -cne 'Passed') { $status=$step.Status; throw $step.Reason }
+            $file = Join-Path $dir ($phase.ToLowerInvariant()+'.json')
+            $record = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable
+            if ($record.CaseId -cne $native -or $record.ValidationRunId -cne $RunId -or
+                $record.ProcessId -isnot [long] -or $record.ProcessId -ne $step.Receipt.Execution.ProcessId -or
+                $record.RunId -isnot [string] -or $record.RunId -cnotmatch '^[1-9][0-9]*$' -or
+                $record.ReservedGeneration -isnot [string] -or $record.ReservedGeneration -cnotmatch '^[1-9][0-9]*$' -or
+                $record.SourceCommitId -cnotmatch '^(?!0{32}$)[a-fA-F0-9]{32}$') {
+                throw "Invalid checkpoint $phase receipt."
+            }
+            $records[$phase]=$record
+        }
+        $first=$records.Write
+        $second=$records.Resume
+        if ($first.ProcessId -eq $second.ProcessId -or $second.WriterProcessId -ne $first.ProcessId -or
+            $second.RunId -cne $first.RunId -or $second.SourceCommitId -cne $first.SourceCommitId -or
+            $second.ReservedGeneration -cne $first.ReservedGeneration -or $second.ActiveGeneration -isnot [string] -or
+            $second.ActiveGeneration -cnotmatch '^[1-9][0-9]*$' -or [uint64]$second.ActiveGeneration -le [uint64]$first.ReservedGeneration -or
+            $second.ContinuationCommitId -cnotmatch '^(?!0{32}$)[a-fA-F0-9]{32}$' -or $second.ContinuationCommitId -ieq $first.SourceCommitId -or
+            $second.Activated -isnot [bool] -or !$second.Activated -or $second.TimingIncomplete -isnot [bool] -or !$second.TimingIncomplete -or
+            ($steps.Write.Result.Artifacts | ConvertTo-Json -Compress) -cne ($steps.Resume.Result.Artifacts | ConvertTo-Json -Compress)) {
+            throw 'Restart receipts do not prove continuation of the same run on a new process and generation.'
+        }
+        $status='Passed'
+        $reason='Two native processes verified the durable source, fresh generation and committed continuation before activation.'
+    } catch { $reason=$_.Exception.Message }
+    [pscustomobject]@{CaseId='B12.Checkpoint.ProcessRestart'; Status=$status; Reason=$reason; Steps=$steps; Directory=$dir}
+}
+Export-ModuleMember -Function Invoke-UnrealValidationStage, Invoke-CheckpointRestartStage, Read-UnrealStageEvidence, Get-UnrealSourceIdentity

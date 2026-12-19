@@ -25,11 +25,11 @@ After executing the same request on Linux, use -Mode ResumeFull -RunId <run> -Bu
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('RunLinux','RequestLinux','ImportLinux','RunFull','ImportManual','PlayCandidate','RequestFull','ResumeFull')] [string] $Mode='RunLinux',
+    [ValidateSet('RunLinux','RequestLinux','ImportLinux','RunFull','ImportManual','PlayCandidate','RequestFull','ResumeFull','CheckpointRestart')] [string] $Mode='RunLinux',
     [string] $CasePlan=(Join-Path $PSScriptRoot '../../Validation/Cases/Core.json'),
     [string] $EngineRoot,
     [string] $GameMap='/Game/UEgame/Maps/B01Bootstrap',
-    [string[]] $WorldCases=@('B14.IsolatedFileFailure','B14.BootstrapViewportInput'),
+    [string[]] $WorldCases=@('B14.IsolatedFileFailure','B14.BootstrapViewportInput','B12.Checkpoint.ProcessRestart'),
     [string] $RecordsPath,
     [string] $RunId,
     [string] $Bundle
@@ -37,6 +37,14 @@ param(
 $ErrorActionPreference='Stop'
 Import-Module (Join-Path $PSScriptRoot 'ValidationOrchestrator.psm1')
 $repo=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+if ($Mode -eq 'CheckpointRestart') {
+    if (!$EngineRoot -or $RunId -or $RecordsPath -or $Bundle) { throw 'CheckpointRestart needs an engine root and a fresh validation directory.' }
+    Import-Module (Join-Path $PSScriptRoot 'ValidationUnrealEvidence.psm1')
+    $result=Invoke-CheckpointRestartStage $repo ([guid]::NewGuid().ToString('N')) $EngineRoot
+    $result | ConvertTo-Json -Depth 14
+    if ($result.Status -cne 'Passed') { exit 1 }
+    return
+}
 if ($Mode -in 'RunFull','ImportManual','PlayCandidate','RequestFull','ResumeFull') {
     Import-Module (Join-Path $PSScriptRoot 'ValidationDelivery.psm1')
     if ($Mode -eq 'PlayCandidate') {
