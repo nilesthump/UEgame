@@ -27,5 +27,9 @@
   "B06.Combat.AttackDirection",
   "B06.Combat.ContactGroup",
   "B06.Combat.DamageAndLanding",
-  "B06.Combat.ProjectileOrder"
+  "B06.Combat.ProjectileOrder",
+  "B10.Revisit.BranchSelection",
+  "B10.Revisit.ApproachAndNudge",
+  "B10.Revisit.MediaDelivery",
+  "B10.Revisit.ReadContinuity"
 ]

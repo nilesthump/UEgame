@@ -8,6 +8,7 @@
 #include "Spherical/SphericalMathChecks.h"
 #include "Navigation/NavChartChecks.h"
 #include "Player/DodgeRuleChecks.h"
+#include "Revisit/RevisitRuleChecks.h"
 #include "Combat/CombatRuleChecks.h"
 #include "Combat/TrajectoryChecks.h"
 #include "Checkpoint/CheckpointCommitChecks.h"
@@ -23,7 +24,7 @@
 #include <string_view>
 namespace experiment::checks {
 struct CoreCase { std::string_view id; bool (*run)(); };
-inline constexpr std::array<CoreCase, 29> Catalog{{
+inline constexpr std::array<CoreCase, 33> Catalog{{
     {"B01.Session.WorldReady", &WorldReadyBoundary},
     {"B01.Session.IndependentStarts", &IndependentStarts},
     {"B01.Session.FactIdentityAndDelivery", &FactIdentityAndDelivery},
@@ -52,6 +53,10 @@ inline constexpr std::array<CoreCase, 29> Catalog{{
     {"B06.Combat.AttackDirection", &AttackDirection},
     {"B06.Combat.ContactGroup", &ContactGroup},
     {"B06.Combat.DamageAndLanding", &DamageAndLanding},
-    {"B06.Combat.ProjectileOrder", &ProjectileOrder}
+    {"B06.Combat.ProjectileOrder", &ProjectileOrder},
+    {"B10.Revisit.BranchSelection", &RevisitBranchSelection},
+    {"B10.Revisit.ApproachAndNudge", &RevisitApproachAndNudge},
+    {"B10.Revisit.MediaDelivery", &RevisitMediaDelivery},
+    {"B10.Revisit.ReadContinuity", &RevisitReadContinuity}
 }};
 }
