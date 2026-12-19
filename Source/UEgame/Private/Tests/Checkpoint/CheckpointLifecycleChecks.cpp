@@ -118,6 +118,17 @@ bool FCheckpointLifecycle::RunTest(const FString&)
     if (!TestTrue(TEXT("A fresh binding can reopen the same playable head"),Coordinator->RequestRecovery())) return false;
     Audio=Director->GetWorldAudio();
     const FWorldAudioBinding RestoredBinding{Run,2,2};
+    if (!TestTrue(TEXT("Restored owners are ready one tick before the continuation freeze"),
+        PumpTo(State::Capture) && Audio->IsCheckpointMediaFrozen(RestoredBinding))) return false;
+    Audio->ResumeMedia(RestoredBinding);
+    Adapter->PumpCheckpoint(Director);
+    if (!TestTrue(TEXT("A lost media gate must pause before a new freeze can hide the drift"),
+        Coordinator->GetState()==State::RecoveryPaused && !Coordinator->AllowsGameplay() &&
+        !Audio->IsCheckpointMediaFrozen(RestoredBinding) && !Coordinator->RequestRecovery())) return false;
+    Audio->FreezeMedia(RestoredBinding);
+    if (!TestTrue(TEXT("Repair admits a retry of the same continuation without reinstalling the world"),
+        Coordinator->RequestRecovery() && Coordinator->GetState()==State::Capture &&
+        Adapter->View()->recoveryGeneration==2)) return false;
     if (!TestTrue(TEXT("Before activation the real audio owner has rebuilt the saved epoch on its new branch"),
         PumpTo(State::Activate) && Audio->GetCheckpointBinding()==RestoredBinding)) return false;
     const uint64 RestoredSerial=Audio->GetCheckpointBindingSerial();

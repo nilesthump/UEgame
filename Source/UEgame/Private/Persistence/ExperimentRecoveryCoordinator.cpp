@@ -201,6 +201,13 @@ void UExperimentRecoveryCoordinator::PumpCapture(ExperimentMoment Now,double Pro
 {
     const auto View = Session->View();
     if (!View) { Pause(TEXT("轮次已卸载")); return; }
+    // A later tick (including a deferred freeze) must still describe the cut
+    // that was rebuilt. Freezing first could mask a lost binding or media gate.
+    if (CurrentPurpose == Purpose::RecoveryContinuation && !World->VerifyRestoredCut(true))
+    {
+        Pause(TEXT("续存前恢复状态发生变化，请重新验证世界绑定"));
+        return;
+    }
     if (!CaptureBarrier)
     {
         uint64 Id{};
