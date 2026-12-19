@@ -5,6 +5,10 @@
 #include "Audio/ExperimentAudioWorldComponent.h"
 #include "Combat/ExperimentCombatWorldComponent.h"
 #include "Combat/ExperimentCombatConfig.h"
+#include "Revisit/RevisitConfig.h"
+#include "Revisit/RevisitLayoutComponent.h"
+#include "Revisit/RevisitPresentationComponent.h"
+#include "Revisit/RevisitNarrativeComponent.h"
 #include "World/Spherical/SphericalWorldRoot.h"
 #include "World/Spherical/SphericalWorldConfig.h"
 #include "World/Navigation/SphericalNavigationComponent.h"
@@ -36,6 +40,8 @@ AExperimentWorldDirector::AExperimentWorldDirector()
     PrimaryActorTick.bCanEverTick = true;
     CombatConfig = TSoftObjectPtr<UExperimentCombatConfig>(FSoftObjectPath(
         TEXT("/Game/UEgame/Combat/DA_Combat.DA_Combat")));
+    RevisitConfig = TSoftObjectPtr<URevisitConfig>(FSoftObjectPath(
+        TEXT("/Game/UEgame/Revisit/DA_Revisit.DA_Revisit")));
     AudioConfig = TSoftObjectPtr<UExperimentAudioConfig>(FSoftObjectPath(
         TEXT("/Game/UEgame/Audio/Runtime/DA_ExperimentAudio.DA_ExperimentAudio")));
     SphericalConfig = TSoftObjectPtr<USphericalWorldConfig>(FSoftObjectPath(
@@ -44,6 +50,9 @@ AExperimentWorldDirector::AExperimentWorldDirector()
     StatusText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("BootstrapStatus"));
     VoiceComponent = CreateDefaultSubobject<URevisitVoiceComponent>(TEXT("RevisitVoice"));
     CombatWorld = CreateDefaultSubobject<UExperimentCombatWorldComponent>(TEXT("CombatWorld"));
+    RevisitLayout = CreateDefaultSubobject<URevisitLayoutComponent>(TEXT("RevisitLayout"));
+    Presentation = CreateDefaultSubobject<URevisitPresentationComponent>(TEXT("RevisitPresentation"));
+    Narrative = CreateDefaultSubobject<URevisitNarrativeComponent>(TEXT("RevisitNarrative"));
     WorldAudio = CreateDefaultSubobject<UExperimentAudioWorldComponent>(TEXT("WorldAudio"));
     Snapshot = CreateDefaultSubobject<UExperimentWorldSnapshotComponent>(TEXT("WorldSnapshot"));
     WorldNavigation = CreateDefaultSubobject<USphericalNavigationComponent>(TEXT("SphericalNavigation"));
@@ -169,7 +178,10 @@ void AExperimentWorldDirector::TryStartBootstrap()
 }
 void AExperimentWorldDirector::EndPlay(const EEndPlayReason::Type Reason)
 {
+    Narrative->ResetNarrative();
+    Presentation->CancelPresentation();
     CombatWorld->StopRun();
+    RevisitLayout->ResetLayout();
     ClearRecoveryPresentation();
     ReleaseSpatialWorld();
     VoiceComponent->ResetForBinding();

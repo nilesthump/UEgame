@@ -9,6 +9,13 @@
 #include "Persistence/ExperimentLogWriter.h"
 #include "Persistence/ExperimentRecoveryCoordinator.h"
 #include "Persistence/ExperimentWorldSnapshotComponent.h"
+#include "Revisit/RevisitConfig.h"
+#include "Revisit/RevisitLayoutComponent.h"
+#include "Revisit/RevisitNarrativeComponent.h"
+#include "Revisit/RevisitPresentationComponent.h"
+#include "Revisit/RevisitCheckpointParticipant.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "World/Spherical/SphericalWorldRoot.h"
 #include "World/Navigation/SphericalNavigationComponent.h"
 #include "World/Player/ExperimentCharacter.h"
@@ -47,6 +54,7 @@ experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDire
     using namespace experiment::checkpoint;
     TWeakObjectPtr<USphericalNavigationComponent> Navigation;
     TWeakObjectPtr<AExperimentCharacter> Player;
+    TWeakObjectPtr<URevisitNarrativeComponent> Revisit;
     if (!Recovery->CanRestoreTerminalWithoutWorld() && (!Root.IsValid() || !Snapshot->RegisterParticipant<FSphericalCheckpointValue>(Domain::Spherical, *Root.Get(),
         Root->GetCheckpointParticipant(), &FSphericalCheckpointValue::Encode, &FSphericalCheckpointValue::Decode)))
     {
@@ -58,6 +66,35 @@ experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDire
         if (Director->UsesPlayerPawn())
         {
             Navigation = Director->GetWorldNavigation();
+            bool bDraft = false;
+#if WITH_DEV_AUTOMATION_TESTS
+            FString TestRun;
+            FGuid TestId;
+            bDraft = FParse::Param(FCommandLine::Get(),TEXT("ExperimentRevisitDraft")) &&
+                FParse::Value(FCommandLine::Get(),TEXT("ExperimentTestRun="),TestRun) &&
+                FGuid::ParseExact(TestRun,EGuidFormats::Digits,TestId) && TestId.IsValid();
+#endif
+            // Import on an owned instance. A draft run must never populate the shared asset.
+            auto* Source = Director->RevisitConfig.LoadSynchronous();
+            auto* Content = Source ? DuplicateObject<URevisitConfig>(Source,Director) : nullptr;
+            Director->RevisitContent = Content && Content->ImportSource(bDraft) ? Content : nullptr;
+            if (Director->RevisitContent)
+            {
+                Revisit = Director->GetNarrative();
+                auto& Participant = Revisit->GetCheckpointParticipant();
+                if (!Participant.Configure(Run,Session->RecoveryGeneration(),*Root.Get(),*Content,
+                        *Director->GetRevisitLayout(),*Director->GetPresentation()) ||
+                    !Snapshot->RegisterParticipant<FRevisitCheckpointValue>(Domain::Revisit,*Revisit.Get(),Participant,
+                        &FRevisitCheckpointValue::Encode,&FRevisitCheckpointValue::Decode,
+                        [Revisit](const CaptureBarrier& Barrier)
+                        {
+                            if (Revisit.IsValid()) Revisit->GetCheckpointParticipant().AbandonFreeze(Barrier);
+                        }))
+                {
+                    UnbindWorld(Director);
+                    return 0;
+                }
+            }
             auto* Controller = Director->GetWorld()->GetFirstPlayerController();
             if (Controller && Controller->IsLocalController())
                 Player = Cast<AExperimentCharacter>(Controller->GetPawn());
@@ -71,6 +108,24 @@ experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDire
                 UnbindWorld(Director);
                 return 0;
             }
+            if (Revisit.IsValid())
+            {
+                TWeakObjectPtr<URevisitLayoutComponent> Layout(Director->GetRevisitLayout());
+                Navigation->GetCheckpointParticipant().SetGeometryResolver(
+                    [Layout](const experiment::material::GeometryKey& Key,FSphericalObstacleUpdate& Out)
+                    {
+                        TArray<FSphericalObstacleUpdate> Obstacles;
+                        if (!Layout.IsValid() || !Layout->AppendObstacles(Obstacles)) return StepResult::Fault;
+                        for (const auto& Live : Obstacles)
+                            if (Live.Entity==Key.entity && Live.Generation==Key.generation &&
+                                Live.GeometryRevision==Key.geometryRevision && Live.PoseRevision==Key.poseRevision)
+                            {
+                                Out=Live;
+                                return StepResult::Done;
+                            }
+                        return StepResult::Fault;
+                    });
+            }
         }
         AudioCheckpoint = MakeShared<FAudioCheckpointParticipant>(*Director->GetWorldAudio(), *Director->GetVoiceComponent());
         AudioCheckpoint->BindForRun(Director->AudioConfig.LoadSynchronous());
@@ -83,7 +138,8 @@ experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDire
         }
     }
     const bool bRequiresPlayer = Director->UsesPlayerPawn();
-    Snapshot->SetInventoryResolver([Root, Navigation, Player, bRequiresPlayer, Audio = AudioCheckpoint](experiment::ExperimentPhase, const FCheckpointEnvelope*, FCheckpointWorldInventory& Out)
+    Snapshot->SetInventoryResolver([Root, Navigation, Player, Revisit, bRequiresPlayer, Audio = AudioCheckpoint]
+        (experiment::ExperimentPhase Phase, const FCheckpointEnvelope* Saved, FCheckpointWorldInventory& Out)
     {
         if (!Root.IsValid() || !Root->GetResolvedFrame() || !Audio) return false;
         Out.SpatialRevision = Root->GetSpatialRevision();
@@ -92,6 +148,11 @@ experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDire
         {
             if (!Navigation.IsValid() || !Player.IsValid() || !Player->IsLocallyControlled() ||
                 !Player->GetController() || Player->GetController()->GetPawn() != Player.Get()) return false;
+            if (Revisit.IsValid())
+            {
+                if (!Revisit->GetCheckpointParticipant().AppendInventory(Phase,Saved,Out)) return false;
+            }
+            else if (Phase==experiment::ExperimentPhase::Revisit) return false;
             Out.Domains.Add(Navigation->GetCheckpointParticipant().GetVersion());
             Out.Domains.Add(Player->GetCheckpointParticipant().GetVersion());
             Out.Entities.Add(FPlayerCheckpointParticipant::GetEntityVersion());
@@ -101,6 +162,23 @@ experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDire
     });
     Recovery->ActivateVerifiedCut = [this, Director](experiment::SessionRestoreKey Key, experiment::ExperimentMoment)
     {
+        if (auto* Content=Director->GetRevisitContent())
+        {
+            auto* Layout=Director->GetRevisitLayout();
+            const auto Current=View();
+            if (!Current || !Director->GetSpatialRoot()) return false;
+            const auto* Scene=Layout->CapturePreparedLayout();
+            const bool bNoRestoredTown=Current->phase==experiment::ExperimentPhase::TimeSkip &&
+                (!Scene || Scene->Job.Recovery!=Key.generation);
+            if (Current->phase==experiment::ExperimentPhase::Rescue ||
+                Current->phase==experiment::ExperimentPhase::Preparing || bNoRestoredTown)
+            {
+                Director->GetNarrative()->ResetNarrative();
+                Layout->ResetLayout();
+            }
+            if (!Director->GetNarrative()->GetCheckpointParticipant().Configure(Key.source.run,Key.generation,
+                    *Director->GetSpatialRoot(),*Content,*Layout,*Director->GetPresentation())) return false;
+        }
         auto Effects = ActivateInstalledCheckpoint(Director, Key);
         if (!Effects.accepted) return false;
         for (const auto& Effect : Effects.commands)
