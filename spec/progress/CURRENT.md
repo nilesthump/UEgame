@@ -61,6 +61,8 @@ B05 在 `Content/UEgame/Player` 的 `DA_ExperimentPlayer` 由 `sphere` 唯一写
 
 以 `e53a29d` 为基线，继续使用 `pipeline/maintenance` 与 `.worktrees/pipelines/maintenance`。B05 的 `review_restore` 负责 World/Player 与 Tests/Player 的快照和重绑。协调者负责续存复核、视口遮罩和测试中的遮罩断言。B06 由 `combat` 接手，独占 Combat 的 UE、核心、测试和配置类。B10 由 `revisit` 接手，独占 Revisit 的 UE、UI、核心、测试和配置类。本批 `revisit` 是剧情文本唯一写入者，只改 `spec/contracts/narrative` 下的 `TEXT.csv`、`REVISION-0.1.0.md` 和 `TEXT-SOURCE.md`。协调者把现有 B02 媒体值定义移到 CoreH/Session，保留旧包含入口，负责救援方向读取、角色和 Director 装配、Combat 与 Revisit 的 DA 和 Cook 清单、共享用例注册、证据和 Git 操作。
 
+当前 `85910bf` 后续批次继续使用上述工作树和写入范围。B02 空闲批次、B06 会话连接与 B10 共享装配由协调者负责，`review_restore` 和 `review_adapter` 分别复核。七条回访文本按 `7002840` 定稿，B13 的[对白请求](../contracts/art/REQUEST-0.1.0.md#文本与绑定)不包含旁白。现版 16 个世界音效不再调整。集成后复核 B06 的接触、武器、批次和恢复接口，随后并行接入 B07、B08、B09。正式救援到回访的跳时由协调者与 B09 共同接线。
+
 ## B01 集成记录
 
 核心/集成负责人从 `.worktrees/pipelines/ops` 的 `pipeline/ops@47485c8` 接手，main 基线为 [PR #55](https://github.com/nilesthump/UEgame/pull/55) 的 `f24f8ce`。原产品候选 `b58e07d` 和独立验收 `df15b96` 均已保留。`3720433` 同步基线及验收记录，`6f90dd2` 处理竞争 Director 的装配和输入，`f0a7d2a` 处理灰盒参与者和输入延迟就绪。两项修复分别提交并在提交前通过实景用例和独立审查。
