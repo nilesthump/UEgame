@@ -10,6 +10,7 @@ public class UEgame : ModuleRules
         PCHUsage = PCHUsageMode.NoPCHs;
         bUseUnity = false;
         PrivateDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "Slate", "SlateCore", "Json", "UMG", "AIModule", "NavigationSystem", "PhysicsCore", "EnhancedInput" });
+        PrivateDependencyModuleNames.AddRange(new[] { "GeometryCore", "GeometryFramework", "Chaos", "Niagara" });
         RuntimeDependencies.Add(Path.Combine(ModuleDirectory, "../../spec/contracts/narrative/TEXT.csv"), StagedFileType.UFS);
         if (Target.Type == TargetType.Game && Target.Configuration == UnrealTargetConfiguration.Development)
         {
