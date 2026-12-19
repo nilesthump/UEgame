@@ -101,6 +101,10 @@ public:
         else if (Step==3)
         {
             if (Coordinator->GetState()!=State::Activate) return false;
+            const uint64 Generation=Coordinator->GetCoverGeneration();
+            if (!Test.TestTrue(TEXT("Only the current player viewport and restored generation cover activation"),
+                Generation && Generation==Key.RecoveryGeneration && Director->CanAdvanceUnderCover(Generation) &&
+                !Director->CanAdvanceUnderCover(Generation+1))) return true;
             const auto Protection=Move->CaptureDodgeProtection(Key,{Saved.LogicalSeconds,Saved.LastOccurrence+1});
             if (!Test.TestTrue(TEXT("New real input and view binding, same interrupted motion and logical branch"),
                 Key.Run==StartKey.Run && Key.Entity==1 && Key.RecoveryGeneration>StartKey.RecoveryGeneration &&
@@ -117,6 +121,8 @@ public:
         }
         else if (Step==4)
         {
+            if (Coordinator->AllowsGameplay() && !Test.TestTrue(TEXT("Activation retires the recovery cover"),
+                !Coordinator->GetCoverGeneration() && !Director->CanAdvanceUnderCover(Key.RecoveryGeneration))) return true;
             if (!C->CanPlay()) return false;
             FireKey(false);
             if (!Test.TestTrue(TEXT("Occurrence order resumes on the restored branch"),
@@ -268,7 +274,16 @@ private:
         Surface->SetCollisionResponseToChannel(ECC_Pawn,ECR_Overlap);
         Host.PumpCheckpoint(Director.Get());
         Surface->SetCollisionResponseToChannel(ECC_Pawn,Before);
-        return Recovery.GetState()==State::RecoveryPaused && Recovery.RequestRecovery();
+        if (Recovery.GetState()!=State::RecoveryPaused || !Recovery.RequestRecovery()) return false;
+        const auto BeforeGeneration=Host.View()->recoveryGeneration;
+        Host.PumpCheckpoint(Director.Get());
+        const auto Cover=Recovery.GetCoverGeneration();
+        // Pump twice in this frame. The preceding generation's paint cannot authorize installation.
+        Host.PumpCheckpoint(Director.Get());
+        return Test.TestTrue(TEXT("Without a fresh opaque paint the prior branch stays installed and closed"),
+            Cover>BeforeGeneration && !Director->CanAdvanceUnderCover(Cover) &&
+            Recovery.GetState()==State::Restore && !Recovery.AllowsGameplay() &&
+            Host.View()->recoveryGeneration==BeforeGeneration);
     }
     void FireKey(bool bPressed)
     {

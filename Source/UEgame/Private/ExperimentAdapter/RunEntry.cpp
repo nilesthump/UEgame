@@ -34,6 +34,16 @@ bool AExperimentWorldDirector::PrepareRunSelection()
     return true;
 }
 
+bool AExperimentWorldDirector::CanAdvanceUnderCover(uint64 Generation) const
+{
+    // The standalone persistence harness owns no player, viewport or display.
+    if (!UsesPlayerPawn() && GetWorld() && !GetWorld()->GetGameViewport()) return true;
+    return Generation && Adapter.IsValid() && IsValid(RecoveryPanel) && RecoveryController.IsValid() &&
+        RecoveryController.Get()==GetWorld()->GetFirstPlayerController() &&
+        RecoveryPanel->GetOwningPlayer()==RecoveryController.Get() &&
+        RecoveryPanel->HasCurrentCover(Adapter->GetRecoveryCoordinator(),Generation);
+}
+
 void AExperimentWorldDirector::UpdateRecoveryPresentation()
 {
     auto* Coordinator = Adapter.IsValid() ? Adapter->GetRecoveryCoordinator() : nullptr;
@@ -45,8 +55,10 @@ void AExperimentWorldDirector::UpdateRecoveryPresentation()
         ClearRecoveryPresentation();
         RecoveryController = PC;
     }
+    if (RecoveryPanel && !RecoveryPanel->IsInViewport()) ClearRecoveryPresentation();
     if (!RecoveryPanel)
     {
+        RecoveryController = PC;
         RecoveryPanel = CreateWidget<UExperimentRecoveryWidget>(PC);
         if (!RecoveryPanel || !RecoveryPanel->AddToPlayerScreen(60)) { RecoveryPanel = nullptr; return; }
         if (bChoosingRun)

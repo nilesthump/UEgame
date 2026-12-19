@@ -165,6 +165,10 @@ void UExperimentRecoveryCoordinator::PumpOperation(ExperimentMoment Now,double P
         BeginRecovery(false,ProcessNow,Now);
         return;
     }
+    // A resumed world stays closed from the first install through activation.
+    // Recheck on every pump: resizing or replacing the local viewport revokes its paint.
+    const uint64 Cover = GetCoverGeneration();
+    if (Cover && !Director->CanAdvanceUnderCover(Cover)) return;
     switch (State)
     {
     case StateType::Idle:

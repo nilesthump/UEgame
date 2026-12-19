@@ -43,6 +43,7 @@ public:
     int32 GetConsumedRainEvents() const { return ConsumedRainEvents; }
     double GetOldEraSeconds() const { return OldEraSeconds; }
     bool IsTownCovered() const;
+    bool CanAdvanceUnderCover(uint64 Generation) const;
     FString GetActiveTownTextId() const;
     virtual void Tick(float DeltaSeconds) override;
 protected:

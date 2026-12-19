@@ -3,6 +3,7 @@
 #include "Persistence/ExperimentCheckpointStore.h"
 #include "ExperimentRecoveryWidget.generated.h"
 class UExperimentRecoveryCoordinator;
+class SRecoveryBackdrop;
 
 UCLASS()
 class UExperimentRecoveryWidget final : public UUserWidget
@@ -10,6 +11,7 @@ class UExperimentRecoveryWidget final : public UUserWidget
     GENERATED_BODY()
 public:
     void Bind(UExperimentRecoveryCoordinator* Owner);
+    bool HasCurrentCover(const UExperimentRecoveryCoordinator* Owner,uint64 Generation) const;
     using FRefreshRuns=TFunction<bool(TArray<FCheckpointRunEntry>&)>;
     void ShowRunSelection(TArray<FCheckpointRunEntry> Inventory,TFunction<bool(uint64)> Select,FRefreshRuns Refresh);
     void ReportRunOpenFailure() { bRunOpenFailed = true; }
@@ -23,6 +25,7 @@ private:
     FRefreshRuns RefreshRuns;
     TArray<FCheckpointRunEntry> Runs;
     TSharedPtr<class SVerticalBox> RunList;
+    TSharedPtr<SRecoveryBackdrop> Backdrop;
     TSharedPtr<class SButton> FirstChoice, ContinueButton, ExportButton, NextButton;
     bool bConfirmEnd{}, bRunOpenFailed{};
     void RebuildRunList();
