@@ -23,6 +23,7 @@ public:
         FCombatWorldBindings In);
     void StopRun();
     bool IsCombatReady() const;
+    bool IsAdvancingCombat() const { return bProcessing; }
     FCombatCheckpointParticipant& GetCheckpointParticipant() { return Checkpoint; }
     bool EnqueueIntent(const FPlayerAttackIntent& Intent);
     FPlayerCombatSnapshot CaptureThreats(const FSphericalMotionKey& Key) const;

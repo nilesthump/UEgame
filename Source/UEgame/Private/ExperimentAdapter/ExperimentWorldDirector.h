@@ -13,6 +13,7 @@ class USphericalNavigationComponent;
 class USphericalNavigationConfig;
 class URevisitVoiceComponent;
 class UExperimentCombatWorldComponent;
+struct FCombatWorldBindings;
 class UExperimentCombatConfig;
 class UExperimentAudioWorldComponent;
 class UExperimentAudioConfig;
@@ -35,6 +36,7 @@ public:
     bool HasObservableAftermath() const;
     URevisitVoiceComponent* GetVoiceComponent() const { return VoiceComponent; }
     UExperimentCombatWorldComponent* GetCombatWorld() const { return CombatWorld; }
+    bool BindRescueCombat(FCombatWorldBindings In);
     UExperimentAudioWorldComponent* GetWorldAudio() const { return WorldAudio; }
     ASphericalWorldRoot* GetSpatialRoot() const;
     USphericalNavigationComponent* GetWorldNavigation() const { return WorldNavigation; }
