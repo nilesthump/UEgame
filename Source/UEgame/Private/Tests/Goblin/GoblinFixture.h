@@ -80,7 +80,7 @@ struct FGoblinFixture
         return Hero && Bind(0);
     }
 
-    bool Bind(uint64 Generation)
+    bool Bind(uint64 Generation,uint64 Run=87)
     {
         auto* NavData=LoadObject<USphericalNavigationConfig>(nullptr,TEXT("/Game/UEgame/World/Navigation/DA_SphericalNavigation.DA_SphericalNavigation"));
         auto* Player=LoadObject<UExperimentPlayerConfig>(nullptr,TEXT("/Game/UEgame/Player/DA_ExperimentPlayer.DA_ExperimentPlayer"));
@@ -89,10 +89,10 @@ struct FGoblinFixture
         {
             Navigation=NewObject<USphericalNavigationComponent>(Root);
             Navigation->RegisterComponent();
-            if (!Navigation->PrepareNavigation(87,Generation,*Root,*NavData)) return false;
         }
+        if (Navigation->GetBinding().Run!=Run && !Navigation->PrepareNavigation(Run,Generation,*Root,*NavData)) return false;
         if (Navigation->GetBinding().WorldGeneration!=Generation) return false;
-        const FSphericalMotionKey Key{87,1,Generation+1,Root->GetSpatialRevision(),Generation};
+        const FSphericalMotionKey Key{Run,1,Generation+1,Root->GetSpatialRevision(),Generation};
         const auto Gameplay=[this](){return bPlay;};
         auto* Vital=Hero->FindComponentByClass<UExperimentCombatantComponent>();
         if (!Hero->ResetForRun(Key,*Root,*Player,Gameplay,[this](){return double(World->GetTimeSeconds());}) ||
@@ -125,7 +125,7 @@ struct FGoblinFixture
         const FVector Aim=(Target.GetActorLocation()-Hero->GetActorLocation()).GetSafeNormal();
         ++Input;
         const FPlayerAimFrame View{K,1,Input,GFrameCounter,double(World->GetTimeSeconds()),Start,Aim,false};
-        if (!Hero->ConsumeAttack.Execute({EPlayerAttack::Horizontal,{87,K.RecoveryGeneration,1,Input},Input,1,View}))
+        if (!Hero->ConsumeAttack.Execute({EPlayerAttack::Horizontal,{K.Run,K.RecoveryGeneration,1,Input},Input,1,View}))
             return false;
         Combat->TickComponent(.001f,LEVELTICK_All,&Combat->PrimaryComponentTick);
         return Combat->IsCombatReady() && Executions==Input;

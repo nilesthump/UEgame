@@ -8,6 +8,18 @@
 
 using namespace experiment::checkpoint;
 
+void FGoblinCheckpointParticipant::BeginBinding(FSphericalMotionKey Key)
+{
+    // The Director keeps this component while replacing the actors. A
+    // staged restore survives its own rebind, never the following run.
+    if (Target && !ReadySerial && Target->run==Key.Run &&
+        Target->recoveryGeneration==Key.RecoveryGeneration) return;
+    Frozen.reset();
+    Target.reset();
+    Installed.reset();
+    ReadySerial=0;
+}
+
 StepResult FGoblinCheckpointParticipant::CancelAndDrain(const RestoreKey& K)
 {
     if (Target==K) return StepResult::Done;

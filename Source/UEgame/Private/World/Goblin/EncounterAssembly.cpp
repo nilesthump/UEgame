@@ -82,6 +82,7 @@ bool UEncounterBehaviorComponent::BindRun(AExperimentCharacter& Player,ASpherica
     Revision=uint64(Config.Revision);
     PlayerKey=Key;
     if (!Spawn(Root,CombatConfig)) { StopRun(); return false; }
+    Checkpoint.BeginBinding(Key);
     Bindings.Participants.Add({Child->Life->GetBinding(),Child.Get(),0});
     for (const auto& Agent:Goblins)
     {

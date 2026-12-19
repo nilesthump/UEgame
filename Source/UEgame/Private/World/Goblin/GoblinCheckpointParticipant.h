@@ -37,6 +37,7 @@ class FGoblinCheckpointParticipant final : public experiment::checkpoint::Checkp
     using FStep=experiment::checkpoint::StepResult;
 public:
     explicit FGoblinCheckpointParticipant(UEncounterBehaviorComponent& Owner): Encounter(Owner) {}
+    void BeginBinding(FSphericalMotionKey Key);
     bool AppendInventory(experiment::ExperimentPhase Phase,const FCheckpointEnvelope* Saved,
         FCheckpointWorldInventory& Out) const;
     experiment::checkpoint::DomainVersion GetVersion() const;

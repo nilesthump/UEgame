@@ -91,6 +91,17 @@ public:
         Test.TestTrue(TEXT("A fresh Recast request replaces the restored intent"),
             NewGoal>Goal && !F.Navigation->GetRestoredGoal(Initial.Entity) &&
             Agent->Motion()->GetMotionKey().RecoveryGeneration==1 && F.Executions==1);
+        F.bPlay=false;
+        F.Combat->StopRun();
+        F.Encounter->StopRun();
+        F.Root->SetMotionAdmission({});
+        F.Root->BindCheckpointRun(88,0);
+        auto& AI=F.Encounter->GetCheckpointParticipant();
+        auto Other=K;
+        Other.run=88;
+        Test.TestTrue(TEXT("An independent run refuses the old operation but may reuse its numeric generation"),
+            F.Bind(0,88) && !AI.CaptureReadiness(K) && AI.CancelAndDrain(K)==FStep::Fault &&
+            AI.CancelAndDrain(Other)==FStep::Done && AI.CancelAndDrain(Other)==FStep::Done);
         return true;
     }
 private:
