@@ -8,6 +8,7 @@
 #include "Spherical/SphericalMathChecks.h"
 #include "Navigation/NavChartChecks.h"
 #include "Player/DodgeRuleChecks.h"
+#include "Goblin/GoblinRuleChecks.h"
 #include "Revisit/RevisitRuleChecks.h"
 #include "Combat/CombatRuleChecks.h"
 #include "Combat/TrajectoryChecks.h"
@@ -24,7 +25,7 @@
 #include <string_view>
 namespace experiment::checks {
 struct CoreCase { std::string_view id; bool (*run)(); };
-inline constexpr std::array<CoreCase, 33> Catalog{{
+inline constexpr std::array<CoreCase, 37> Catalog{{
     {"B01.Session.WorldReady", &WorldReadyBoundary},
     {"B01.Session.IndependentStarts", &IndependentStarts},
     {"B01.Session.FactIdentityAndDelivery", &FactIdentityAndDelivery},
@@ -57,6 +58,10 @@ inline constexpr std::array<CoreCase, 33> Catalog{{
     {"B10.Revisit.BranchSelection", &RevisitBranchSelection},
     {"B10.Revisit.ApproachAndNudge", &RevisitApproachAndNudge},
     {"B10.Revisit.MediaDelivery", &RevisitMediaDelivery},
-    {"B10.Revisit.ReadContinuity", &RevisitReadContinuity}
+    {"B10.Revisit.ReadContinuity", &RevisitReadContinuity},
+    {"B07.Goblin.SharedTarget", &GoblinSharedTarget},
+    {"B07.Goblin.ActionCadence", &GoblinActionCadence},
+    {"B07.Goblin.PickupProgress", &GoblinPickupProgress},
+    {"B07.Goblin.RouteIdentity", &GoblinRouteIdentity}
 }};
 }

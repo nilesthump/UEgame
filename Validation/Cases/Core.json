@@ -31,5 +31,9 @@
   "B10.Revisit.BranchSelection",
   "B10.Revisit.ApproachAndNudge",
   "B10.Revisit.MediaDelivery",
-  "B10.Revisit.ReadContinuity"
+  "B10.Revisit.ReadContinuity",
+  "B07.Goblin.SharedTarget",
+  "B07.Goblin.ActionCadence",
+  "B07.Goblin.PickupProgress",
+  "B07.Goblin.RouteIdentity"
 ]

@@ -17,6 +17,7 @@ set(CORE_SOURCES ${CORE_ROOT}/src/Session/ExperimentSession.cpp ${CORE_ROOT}/src
     ${CORE_ROOT}/src/Spherical/SphericalMath.cpp ${CORE_ROOT}/src/Navigation/NavChartMath.cpp
     ${CORE_ROOT}/src/Combat/AttackDirectionRules.cpp ${CORE_ROOT}/src/Combat/LatitudeTrajectory.cpp
     ${CORE_ROOT}/src/Combat/CombatRules.cpp
+    ${CORE_ROOT}/src/Goblin/GoblinRules.cpp
     ${CORE_ROOT}/src/Revisit/RevisitRules.cpp)
 # UBT discovers all module cpp files: reject omissions in this explicit list.
 file(GLOB_RECURSE DISCOVERED_CORE CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CORE_ROOT}/src/*.cpp)
@@ -78,6 +79,11 @@ add_test(NAME B10.Revisit.ReadContinuity COMMAND experiment_core_checks B10.Revi
 set_tests_properties(B10.Revisit.BranchSelection B10.Revisit.ApproachAndNudge B10.Revisit.MediaDelivery B10.Revisit.ReadContinuity PROPERTIES TIMEOUT 10)
 set_tests_properties(B03.Spherical.SpatialProjection PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.InputFeedbackCorrelation PROPERTIES TIMEOUT 10)
+add_test(NAME B07.Goblin.SharedTarget COMMAND experiment_core_checks B07.Goblin.SharedTarget)
+add_test(NAME B07.Goblin.ActionCadence COMMAND experiment_core_checks B07.Goblin.ActionCadence)
+add_test(NAME B07.Goblin.PickupProgress COMMAND experiment_core_checks B07.Goblin.PickupProgress)
+add_test(NAME B07.Goblin.RouteIdentity COMMAND experiment_core_checks B07.Goblin.RouteIdentity)
+set_tests_properties(B07.Goblin.SharedTarget B07.Goblin.ActionCadence B07.Goblin.PickupProgress B07.Goblin.RouteIdentity PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.MediaPresentation PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.CheckpointParticipant PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.MaterialTransaction PROPERTIES TIMEOUT 10)
