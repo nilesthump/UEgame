@@ -72,6 +72,11 @@ bool FBootstrapRescueSuccessChecks::RunTest(const FString&)
             TestEqual(TEXT("attack clock starts on first strike"), View.firstAttackAt.has_value(), Step > 0);
             TestEqual(TEXT("sword use counted after discovery"), View.swordUsed, Step > 0);
             TestFalse(TEXT("no magic actions"), View.magicUsed);
+            const auto Locked = Adapter->LockedRescueMethod(Director.Get(), Run);
+            TestTrue(TEXT("Revisit direction is published only after rescue succeeds"),
+                Step == 5 ? Locked == experiment::RescueMethod::Sword : !Locked);
+            TestFalse(TEXT("An old run cannot acquire the current direction"),
+                Adapter->LockedRescueMethod(Director.Get(), Run + 1).has_value());
             TestTrue(TEXT("only final strike starts TimeSkip"), View.phase == (Step == 5 ?
                 experiment::ExperimentPhase::TimeSkip : experiment::ExperimentPhase::Rescue));
             if (Step == 5)
