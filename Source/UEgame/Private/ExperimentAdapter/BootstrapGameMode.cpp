@@ -1,6 +1,9 @@
 #include "BootstrapGameMode.h"
 #include "ExperimentWorldDirector.h"
 #include "BootstrapPlayerController.h"
+#include "World/Player/ExperimentCharacter.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "GameFramework/DefaultPawn.h"
 #include "GameFramework/PlayerStart.h"
 #include "Components/PrimitiveComponent.h"
@@ -13,12 +16,15 @@
 
 ABootstrapGameMode::ABootstrapGameMode()
 {
-    DefaultPawnClass = ADefaultPawn::StaticClass();
+    DefaultPawnClass = AExperimentCharacter::StaticClass();
     PlayerControllerClass = ABootstrapPlayerController::StaticClass();
 }
 
 void ABootstrapGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
+    if (FParse::Param(FCommandLine::Get(), TEXT("B01RescueGraybox")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("B01AftermathGraybox")))
+        DefaultPawnClass = ADefaultPawn::StaticClass();
     Super::InitGame(MapName, Options, ErrorMessage);
     UWorld* World = GetWorld();
     if (!World || TActorIterator<APlayerStart>(World)) return;
@@ -41,6 +47,7 @@ void ABootstrapGameMode::StartPlay()
     UWorld* World = GetWorld();
     World->SpawnActor<ADirectionalLight>(FVector::ZeroVector, FRotator(0, 180, 0));
     World->SpawnActor<AExperimentWorldDirector>(FVector(0, 0, 100), FRotator::ZeroRotator);
+    if (DefaultPawnClass != ADefaultPawn::StaticClass()) return;
     ACameraActor* Camera = World->SpawnActor<ACameraActor>(FVector(600, 0, 100), FRotator(0, 180, 0));
     if (APlayerController* Controller = World->GetFirstPlayerController(); Controller && Camera)
     {

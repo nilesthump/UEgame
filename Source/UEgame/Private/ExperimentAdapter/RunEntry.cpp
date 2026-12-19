@@ -69,6 +69,7 @@ void AExperimentWorldDirector::UpdateRecoveryPresentation()
     const bool Block = bChoosingRun || !Coordinator->AllowsGameplay();
     if (Block != bRecoveryBlocksControls)
     {
+        if (auto* Local = Cast<ABootstrapPlayerController>(PC)) Local->SetRecoveryControlsBlocked(Block);
         PC->SetIgnoreMoveInput(Block);
         PC->SetIgnoreLookInput(Block);
         bRecoveryBlocksControls = Block;
@@ -101,7 +102,12 @@ void AExperimentWorldDirector::ClearRecoveryPresentation()
 {
     if (auto* PC = RecoveryController.Get())
     {
-        if (bRecoveryBlocksControls) { PC->SetIgnoreMoveInput(false); PC->SetIgnoreLookInput(false); }
+        if (bRecoveryBlocksControls)
+        {
+            if (auto* Local = Cast<ABootstrapPlayerController>(PC)) Local->SetRecoveryControlsBlocked(false);
+            PC->SetIgnoreMoveInput(false);
+            PC->SetIgnoreLookInput(false);
+        }
         if (bRecoveryMenuFocused)
         {
             if (auto* LocalController = Cast<ABootstrapPlayerController>(PC))

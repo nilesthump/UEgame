@@ -7,6 +7,10 @@
 class ABootstrapMarker;
 class UTextRenderComponent;
 class UExperimentSubsystem;
+class AExperimentCharacter;
+class UExperimentPlayerConfig;
+class USphericalNavigationComponent;
+class USphericalNavigationConfig;
 class URevisitVoiceComponent;
 class UExperimentAudioWorldComponent;
 class UExperimentAudioConfig;
@@ -30,6 +34,7 @@ public:
     URevisitVoiceComponent* GetVoiceComponent() const { return VoiceComponent; }
     UExperimentAudioWorldComponent* GetWorldAudio() const { return WorldAudio; }
     ASphericalWorldRoot* GetSpatialRoot() const;
+    USphericalNavigationComponent* GetWorldNavigation() const { return WorldNavigation; }
     USphericalWorldConfig* LoadSpatialConfig() const;
     UExperimentWorldSnapshotComponent* GetSnapshotComponent() const { return Snapshot; }
     experiment::EncounterSnapshot SampleBootstrapEncounter(experiment::RunId Run, experiment::BatchId Batch) const;
@@ -96,10 +101,19 @@ private:
     friend class UExperimentSubsystem;
     void CreateSpatialWorld();
     void ReleaseSpatialWorld();
+    bool UsesPlayerPawn() const;
+    void RefreshPlayerAssembly();
+    void ReleasePlayerAssembly();
+    TWeakObjectPtr<AExperimentCharacter> PlayerCharacter;
+    UPROPERTY(Transient) TObjectPtr<UExperimentPlayerConfig> PlayerConfig;
+    uint64 PlayerBindingRevision = 0;
     void BindWorldAudio(uint64 Run, uint64 Generation);
     UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<UExperimentAudioConfig> AudioConfig;
     UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<USphericalWorldConfig> SphericalConfig;
     TWeakObjectPtr<ASphericalWorldRoot> SpatialRoot;
+    UPROPERTY() TObjectPtr<USphericalNavigationComponent> WorldNavigation;
+    UPROPERTY(Transient) TObjectPtr<USphericalNavigationConfig> NavigationConfig;
+    bool PrepareWorldNavigation(uint64 Run, uint64 Generation);
     bool ExecuteBootstrapEffect(const experiment::ExperimentEffect& Effect);
     UPROPERTY()
     TObjectPtr<UTextRenderComponent> StatusText;

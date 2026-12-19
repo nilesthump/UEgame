@@ -8,7 +8,9 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "Camera/CameraActor.h"
+#include "World/Player/ExperimentCharacter.h"
+#include "World/Player/ExperimentPlayerCameraManager.h"
+#include "World/Navigation/SphericalNavigationComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Tests/AutomationCommon.h"
 #include "UnrealClient.h"
@@ -30,6 +32,9 @@ bool FBootstrapGameChecks::RunTest(const FString&)
     {
         ++Directors;
         TestTrue(TEXT("world assembly registered"), It->IsBootstrapAssembled());
+        const auto* Navigation = It->GetWorldNavigation();
+        TestTrue(TEXT("The actual map has a built navigation domain for the active run"), Navigation &&
+            Navigation->GetBuildStatus() == ESphericalNavResult::Ready && Navigation->GetBinding().Run != 0);
         const auto* Text = It->FindComponentByClass<UTextRenderComponent>();
         if (TestNotNull(TEXT("feedback component"), Text))
         {
@@ -52,12 +57,16 @@ bool FBootstrapGameChecks::RunTest(const FString&)
     const APlayerController* Controller = World->GetFirstPlayerController();
     if (TestNotNull(TEXT("local controller"), Controller))
     {
-        TestTrue(TEXT("camera assigned"), IsValid(Cast<ACameraActor>(Controller->GetViewTarget())));
+        const auto* Character = Cast<AExperimentCharacter>(Controller->GetPawn());
+        const auto* Camera = Cast<AExperimentPlayerCameraManager>(Controller->PlayerCameraManager);
+        TestTrue(TEXT("Local player owns the camera"), Character && Controller->GetViewTarget() == Character && Camera);
         FVector Location;
         FRotator Rotation;
         Controller->GetPlayerViewPoint(Location, Rotation);
         AddInfo(FString::Printf(TEXT("Actual camera location=%s rotation=%s"), *Location.ToString(), *Rotation.ToString()));
-        TestTrue(TEXT("camera faces feedback"), FVector::DotProduct(Rotation.Vector(), (FVector(0, 0, 100) - Location).GetSafeNormal()) > 0.99f);
+        const auto* Aim = Camera && Camera->GetFinalAim() ? &Camera->GetFinalAim().GetValue() : nullptr;
+        TestTrue(TEXT("Aim is sampled from the actual player view"), Aim && View && Aim->Binding.Run == View->runId &&
+            Aim->Origin.Equals(Location, .1) && Aim->Direction.Equals(Rotation.Vector(), .001));
     }
     // Rendered text and end-to-end latency still require separate observation.
     ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));

@@ -32,6 +32,7 @@ void ABootstrapPlayerController::ToggleAudioSettings()
     if (!IsLocalController() || !GetLocalPlayer()) return;
     AudioPanel = CreateWidget<UExperimentAudioSettingsWidget>(this);
     if (!AudioPanel || !AudioPanel->AddToPlayerScreen(40)) { AudioPanel = nullptr; return; }
+    SetPlayerInputBlocked(true);
     AudioPanel->OnCloseRequested.AddUObject(this, &ABootstrapPlayerController::CloseAudioSettings);
     bCursorBeforeAudio = bShowMouseCursor;
     bShowMouseCursor = true;
@@ -47,12 +48,19 @@ void ABootstrapPlayerController::SetRecoveryMenuActive(bool bActive)
     if (bActive) CloseAudioSettings();
 }
 
+void ABootstrapPlayerController::SetRecoveryControlsBlocked(bool bBlocked)
+{
+    bRecoveryControlsBlocked = bBlocked;
+    SetPlayerInputBlocked(bRecoveryControlsBlocked || AudioPanel != nullptr);
+}
+
 void ABootstrapPlayerController::CloseAudioSettings()
 {
     if (!AudioPanel) return;
     AudioPanel->OnCloseRequested.RemoveAll(this);
     AudioPanel->RemoveFromParent();
     AudioPanel = nullptr;
+    SetPlayerInputBlocked(bRecoveryControlsBlocked);
     bShowMouseCursor = bCursorBeforeAudio;
     SetInputMode(FInputModeGameOnly{});
 }

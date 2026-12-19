@@ -1,0 +1,66 @@
+#include "ExperimentAdapter/ExperimentWorldDirector.h"
+#include "ExperimentAdapter/BootstrapGameMode.h"
+#include "ExperimentAdapter/BootstrapPlayerController.h"
+#include "ExperimentAdapter/ExperimentSubsystem.h"
+#include "Engine/World.h"
+#include "World/Player/ExperimentCharacter.h"
+#include "World/Player/ExperimentMovementComponent.h"
+#include "World/Player/ExperimentPlayerConfig.h"
+#include "World/Spherical/SphericalWorldRoot.h"
+
+bool AExperimentWorldDirector::UsesPlayerPawn() const
+{
+    return !bEncounterFixture && GetWorld() && GetWorld()->GetAuthGameMode<ABootstrapGameMode>();
+}
+
+void AExperimentWorldDirector::RefreshPlayerAssembly()
+{
+    if (!UsesPlayerPawn() || !Adapter.IsValid() || !Adapter->IsCurrentBinding(this, BindingRun)) return;
+    auto* PC = Cast<ABootstrapPlayerController>(GetWorld()->GetFirstPlayerController());
+    auto* Character = PC && PC->IsLocalController() ? Cast<AExperimentCharacter>(PC->GetPawn()) : nullptr;
+    if (PlayerCharacter.Get() != Character) ReleasePlayerAssembly();
+    const auto View = Adapter->View();
+    auto* Root = GetSpatialRoot();
+    if (!Character || !Root || !View || View->phase == experiment::ExperimentPhase::Ended ||
+        !Root->GetResolvedFrameForRun(BindingRun, View->recoveryGeneration, Root->GetSpatialRevision())) return;
+    const auto Current = Character->PlayerMovement()->GetMotionKey();
+    if (PlayerCharacter.Get() == Character && Character->IsBoundToRoot(Root) && Current.Run == BindingRun &&
+        Current.RecoveryGeneration == View->recoveryGeneration && Current.SpatialRevision == Root->GetSpatialRevision())
+    {
+        if (!PC->IsPlayerControlReady()) PC->RefreshPlayerBindings();
+        return;
+    }
+    if (!PlayerConfig)
+        PlayerConfig = LoadObject<UExperimentPlayerConfig>(nullptr,
+            TEXT("/Game/UEgame/Player/DA_ExperimentPlayer.DA_ExperimentPlayer"));
+    if (!PlayerConfig || PlayerBindingRevision == MAX_uint64) return;
+    constexpr uint64 LocalPlayerEntity = 1;
+    const FSphericalMotionKey Key{BindingRun, LocalPlayerEntity, ++PlayerBindingRevision,
+        Root->GetSpatialRevision(), View->recoveryGeneration};
+    const TWeakObjectPtr<AExperimentWorldDirector> DirectorRef(this);
+    const TWeakObjectPtr<UExperimentSubsystem> Host = Adapter;
+    auto Gameplay = [DirectorRef, Host, Key]() {
+        if (!DirectorRef.IsValid() || !Host.IsValid() || !Host->IsCurrentBinding(DirectorRef.Get(), Key.Run) ||
+            !Host->AllowsGameplay()) return false;
+        const auto State = Host->View();
+        using Phase = experiment::ExperimentPhase;
+        return State && State->recoveryGeneration == Key.RecoveryGeneration &&
+            (State->phase == Phase::Rescue || State->phase == Phase::Revisit);
+    };
+    auto Clock = [DirectorRef, Host, Key]() -> std::optional<double> {
+        if (!DirectorRef.IsValid() || !Host.IsValid() || !Host->IsCurrentBinding(DirectorRef.Get(), Key.Run)) return {};
+        const auto Time = Host->SampleBranchClock();
+        return Time ? std::optional<double>(Time->engineWorldSeconds) : std::nullopt;
+    };
+    if (Character->ResetForRun(Key, *Root, *PlayerConfig, MoveTemp(Gameplay), MoveTemp(Clock)))
+    {
+        PlayerCharacter = Character;
+        PC->SetViewTarget(Character);
+    }
+}
+
+void AExperimentWorldDirector::ReleasePlayerAssembly()
+{
+    if (auto* Character = PlayerCharacter.Get()) Character->ReleasePlayerBinding();
+    PlayerCharacter.Reset();
+}

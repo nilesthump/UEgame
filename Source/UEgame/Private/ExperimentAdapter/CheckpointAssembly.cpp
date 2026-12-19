@@ -10,6 +10,7 @@
 #include "Persistence/ExperimentRecoveryCoordinator.h"
 #include "Persistence/ExperimentWorldSnapshotComponent.h"
 #include "World/Spherical/SphericalWorldRoot.h"
+#include "World/Navigation/SphericalNavigationComponent.h"
 
 experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDirector* Director,
     const FString& ExperimentRoot, uint64 ResumeRun)
@@ -41,6 +42,7 @@ experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDire
         });
     }
     using namespace experiment::checkpoint;
+    TWeakObjectPtr<USphericalNavigationComponent> Navigation;
     if (!Recovery->CanRestoreTerminalWithoutWorld() && (!Root.IsValid() || !Snapshot->RegisterParticipant<FSphericalCheckpointValue>(Domain::Spherical, *Root.Get(),
         Root->GetCheckpointParticipant(), &FSphericalCheckpointValue::Encode, &FSphericalCheckpointValue::Decode)))
     {
@@ -49,6 +51,17 @@ experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDire
     }
     if (!Recovery->CanRestoreTerminalWithoutWorld())
     {
+        if (Director->UsesPlayerPawn())
+        {
+            Navigation = Director->GetWorldNavigation();
+            if (!Navigation.IsValid() || !Director->PrepareWorldNavigation(Run, Session->RecoveryGeneration()) ||
+                !Snapshot->RegisterParticipant<FSphericalNavCheckpointValue>(Domain::Navigation, *Navigation.Get(),
+                    Navigation->GetCheckpointParticipant(), &FSphericalNavCheckpointValue::Encode, &FSphericalNavCheckpointValue::Decode))
+            {
+                UnbindWorld(Director);
+                return 0;
+            }
+        }
         AudioCheckpoint = MakeShared<FAudioCheckpointParticipant>(*Director->GetWorldAudio(), *Director->GetVoiceComponent());
         AudioCheckpoint->BindForRun(Director->AudioConfig.LoadSynchronous());
         if (!Snapshot->RegisterParticipant<FAudioCheckpointValue>(Domain::Audio, *Director->GetWorldAudio(),
@@ -59,11 +72,17 @@ experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDire
             return 0;
         }
     }
-    Snapshot->SetInventoryResolver([Root, Audio = AudioCheckpoint](experiment::ExperimentPhase, const FCheckpointEnvelope*, FCheckpointWorldInventory& Out)
+    const bool bRequiresNavigation = Navigation.IsValid();
+    Snapshot->SetInventoryResolver([Root, Navigation, bRequiresNavigation, Audio = AudioCheckpoint](experiment::ExperimentPhase, const FCheckpointEnvelope*, FCheckpointWorldInventory& Out)
     {
         if (!Root.IsValid() || !Root->GetResolvedFrame() || !Audio) return false;
         Out.SpatialRevision = Root->GetSpatialRevision();
         Out.Domains.Add(Root->GetCheckpointParticipant().GetVersion());
+        if (bRequiresNavigation)
+        {
+            if (!Navigation.IsValid()) return false;
+            Out.Domains.Add(Navigation->GetCheckpointParticipant().GetVersion());
+        }
         Out.Domains.Add(Audio->GetVersion());
         return true;
     });
@@ -106,7 +125,14 @@ void UExperimentSubsystem::PumpCheckpoint(AExperimentWorldDirector* Director)
 {
     if (!Recovery || !Session || !IsCurrentBinding(Director, Session->View().runId)) return;
     if (!Recovery->HasInitialBaseline() && Recovery->GetState() == EExperimentRecoveryState::Capture &&
-        !Director->IsBootstrapAssembled()) return;
+        !Director->IsBootstrapAssembled())
+    {
+        if (!Director->UsesPlayerPawn()) return;
+        const auto NavState = Director->GetWorldNavigation()->GetBuildStatus();
+        if (NavState == ESphericalNavResult::PendingBuild || NavState == ESphericalNavResult::Ready) return;
+        // A failed navigation domain must reach the capture coordinator so that
+        // the player can see the fault instead of waiting on preparation forever.
+    }
     const auto Now = SampleBranchClock();
     if (Now) Recovery->PumpOperation(*Now, FPlatformTime::Seconds());
 }

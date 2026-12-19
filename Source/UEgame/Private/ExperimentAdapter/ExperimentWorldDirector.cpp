@@ -5,12 +5,15 @@
 #include "Audio/ExperimentAudioWorldComponent.h"
 #include "World/Spherical/SphericalWorldRoot.h"
 #include "World/Spherical/SphericalWorldConfig.h"
+#include "World/Navigation/SphericalNavigationComponent.h"
+#include "World/Player/ExperimentCharacter.h"
 #include "Persistence/ExperimentWorldSnapshotComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "BootstrapMarker.h"
 #include "BootstrapGameMode.h"
+#include "BootstrapPlayerController.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerInput.h"
 #include "Components/InputComponent.h"
@@ -38,6 +41,7 @@ AExperimentWorldDirector::AExperimentWorldDirector()
     VoiceComponent = CreateDefaultSubobject<URevisitVoiceComponent>(TEXT("RevisitVoice"));
     WorldAudio = CreateDefaultSubobject<UExperimentAudioWorldComponent>(TEXT("WorldAudio"));
     Snapshot = CreateDefaultSubobject<UExperimentWorldSnapshotComponent>(TEXT("WorldSnapshot"));
+    WorldNavigation = CreateDefaultSubobject<USphericalNavigationComponent>(TEXT("SphericalNavigation"));
     SetRootComponent(StatusText);
     StatusText->SetText(FText::FromString(TEXT("B01: preparing bootstrap")));
     StatusText->SetWorldSize(40.f);
@@ -54,6 +58,11 @@ bool AExperimentWorldDirector::IsBootstrapAssembled() const
 {
     if (IsActorBeingDestroyed() || !IsValid(StatusText) || !StatusText->IsRegistered() ||
         StatusText->GetWorld() != GetWorld() || !SpatialRoot.IsValid() || !SpatialRoot->GetResolvedFrame()) return false;
+    if (UsesPlayerPawn())
+    {
+        const auto* Local = Cast<ABootstrapPlayerController>(GetWorld()->GetFirstPlayerController());
+        return WorldNavigation->GetBuildStatus() == ESphericalNavResult::Ready && Local && Local->IsPlayerControlReady();
+    }
     if (!bEncounterFixture) return true;
     const auto* Controller = GetWorld()->GetFirstPlayerController();
     return HasReadyEncounterMarkers() && Controller && Controller->IsLocalController() &&
@@ -110,6 +119,7 @@ bool AExperimentWorldDirector::StartRun(uint64 SelectedRun, bool bPersistentChoi
 }
 void AExperimentWorldDirector::TryStartBootstrap()
 {
+    RefreshPlayerAssembly();
     if (bEncounterFixture)
     {
         for (int32 Index = 0; Index < Markers.Num(); ++Index)
@@ -225,6 +235,7 @@ bool AExperimentWorldDirector::ExecuteBootstrapEffect(const experiment::Experime
     if (!Adapter.IsValid() || !Adapter->IsCurrentBinding(this, Effect.runId)) return false;
     if (Effect.kind == experiment::EffectKind::StopRescue)
     {
+        if (auto* Player = PlayerCharacter.Get()) Player->StopPlayerActions(EPlayerInterruption::Phase);
         bGrayboxStopped = true;
         DisableInput(GetWorld()->GetFirstPlayerController());
         return true;
@@ -233,6 +244,7 @@ bool AExperimentWorldDirector::ExecuteBootstrapEffect(const experiment::Experime
     {
         const auto View = Adapter->View();
         if (!View.IsSet() || View->phase != experiment::ExperimentPhase::Ended) return false;
+        if (auto* Player = PlayerCharacter.Get()) Player->StopPlayerActions(EPlayerInterruption::Phase);
         VoiceComponent->ResetForBinding();
         if (Adapter->GetRecoveryCoordinator())
             WorldAudio->FreezeMedia(WorldAudio->GetCheckpointBinding());
