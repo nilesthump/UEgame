@@ -5,11 +5,45 @@
 #include "ExperimentWorldDirector.h"
 #include "BootstrapMarker.h"
 #include "BootstrapPlayerController.h"
+#include "BootstrapGameMode.h"
+#include "Misc/Paths.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "World/Spherical/SphericalMinimapComponent.h"
 #include "World/Spherical/SphericalWorldRoot.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
+#include "Persistence/ExperimentCheckpointStore.h"
+#include "Persistence/ExperimentRecoveryCoordinator.h"
+#include "Persistence/ExperimentSnapshotCodec.h"
+
+namespace
+{
+experiment::ExperimentMoment ReadProcessClock(const UWorld& World)
+{
+    return {World.GetTimeSeconds(), FPlatformTime::Seconds()};
+}
+
+bool ReadRestoreSource(const FExperimentCheckpointStore& Store, FGuid DesiredCommit,
+    experiment::SessionRestoreKey Key, bool bAtUnpublishedEnd, FCheckpointEnvelope& Out)
+{
+    TOptional<FVerifiedCommittedCheckpoint> Verified;
+    // At an unpublished ending only the durable head can authorize rollback.
+    const auto Status = Store.LoadVerified(bAtUnpublishedEnd ? FGuid{} : DesiredCommit, Verified);
+    return DesiredCommit.IsValid() && Status == ECheckpointHistory::Verified && Verified.IsSet() &&
+        Verified->Get().GetCommitId() == DesiredCommit && (!bAtUnpublishedEnd || !Verified->Get().IsTerminal()) &&
+        FExperimentSnapshotCodec::DecodeVerified(*Verified, Out) && Out.Session.source == Key.source &&
+        Out.Session.latestFactSequence != MAX_uint64 && Out.Session.lastSettledBatch != MAX_uint64;
+}
+}
+
+std::optional<experiment::ExperimentMoment> UExperimentSubsystem::SampleBranchClock() const
+{
+    if (!Session || !BoundDirector.IsValid() || !BoundDirector->GetWorld()) return std::nullopt;
+    if (FrozenBranchClock) return FrozenBranchClock;
+    return ClockMapping.Map(ReadProcessClock(*BoundDirector->GetWorld()));
+}
 
 bool UExperimentSubsystem::ApplyAudioSettingsIntent(const ULocalPlayer* Player, const FLocalAudioSettings& Requested)
 {
@@ -26,21 +60,33 @@ bool UExperimentSubsystem::ApplyAudioSettingsIntent(const ULocalPlayer* Player, 
     return true;
 }
 
-bool UExperimentSubsystem::AllowsGameplay() const
-{
-    return Session && BoundDirector.IsValid();
-}
-
 experiment::RunId UExperimentSubsystem::BindWorld(AExperimentWorldDirector* Director)
 {
     check(IsInGameThread());
-    if (!IsValid(Director) || Director->IsActorBeingDestroyed() || !Director->GetWorld() || !Director->GetWorld()->IsGameWorld() ||
-        Director->GetWorld()->GetGameInstance() != GetGameInstance() ||
-        Director->GetWorld() != GetGameInstance()->GetWorld() || BoundDirector.IsValid())
-        return 0;
+    if (!CanBindWorld(Director)) return 0;
+    if (Director->GetWorld()->GetAuthGameMode<ABootstrapGameMode>() &&
+        !FParse::Param(FCommandLine::Get(), TEXT("B01RescueGraybox")) &&
+        !FParse::Param(FCommandLine::Get(), TEXT("B01AftermathGraybox")))
+        return BindPersistentWorld(Director, FPaths::ProjectSavedDir() / TEXT("Experiment/001"), 0);
+    return FinishWorldBinding(Director, NextRunId++);
+}
+bool UExperimentSubsystem::CanBindWorld(const AExperimentWorldDirector* Director) const
+{
+    return IsValid(Director) && !Director->IsActorBeingDestroyed() && Director->GetWorld() &&
+        Director->GetWorld()->IsGameWorld() && Director->GetWorld()->GetGameInstance() == GetGameInstance() &&
+        Director->GetWorld() == GetGameInstance()->GetWorld() && !BoundDirector.IsValid() &&
+        (!PendingRunSelection.IsValid() || PendingRunSelection.Get() == Director);
+}
+experiment::RunId UExperimentSubsystem::FinishWorldBinding(AExperimentWorldDirector* Director, experiment::RunId Run)
+{
     if (Session) Session->InvalidatePendingEffects();
-    Session = MakeUnique<experiment::ExperimentSession>(NextRunId++);
+    Session = MakeUnique<experiment::ExperimentSession>(Run);
+    PendingRunSelection.Reset();
     BoundDirector = Director;
+    Director->Adapter = this;
+    Director->BindingRun = Run;
+    ClockMapping = {};
+    FrozenBranchClock.reset();
     Director->CreateSpatialWorld();
     Director->BindWorldAudio(Session->View().runId, Session->RecoveryGeneration());
     if (auto* Root = Director->GetSpatialRoot()) Root->BindCheckpointRun(Session->View().runId, 0);
@@ -65,10 +111,13 @@ bool UExperimentSubsystem::IsCurrentBinding(const AExperimentWorldDirector* Dire
 void UExperimentSubsystem::UnbindWorld(AExperimentWorldDirector* Director)
 {
     check(IsInGameThread());
+    if (PendingRunSelection.Get() == Director) PendingRunSelection.Reset();
     if (BoundDirector.Get() != Director) return;
+    ReleaseRecovery();
     // Unbinding can precede EndPlay while another run takes over the same viewport.
     if (IsValid(Director))
     {
+        Director->ClearRecoveryPresentation();
         if (auto* Player = Cast<ABootstrapPlayerController>(Director->GetWorld()->GetFirstPlayerController()))
             Player->GetMinimap()->BindSpatial(nullptr, nullptr);
         Director->GetVoiceComponent()->ResetForBinding();
@@ -82,10 +131,14 @@ void UExperimentSubsystem::UnbindWorld(AExperimentWorldDirector* Director)
 }
 bool UExperimentSubsystem::NotifyBootstrapReady(AExperimentWorldDirector* Director, experiment::RunId Run)
 {
+    return NotifyReadyForGeneration(Director, Run, 0);
+}
+bool UExperimentSubsystem::NotifyReadyForGeneration(AExperimentWorldDirector* Director, experiment::RunId Run, uint64 Generation)
+{
     check(IsInGameThread());
-    if (!IsCurrentBinding(Director, Run) || !Director->IsBootstrapAssembled()) return false;
-    return Session->NotifyWorldReady({Run,
-        {Director->GetWorld()->GetTimeSeconds(), FPlatformTime::Seconds()}});
+    if (!IsCurrentBinding(Director, Run) || !Director->IsBootstrapAssembled() || !AllowsGameplay()) return false;
+    const auto Now = SampleBranchClock();
+    return Now && Session->NotifyWorldReady({Run, *Now, Generation});
 }
 TOptional<experiment::ExperimentViewProjection> UExperimentSubsystem::View() const
 {
@@ -94,11 +147,12 @@ TOptional<experiment::ExperimentViewProjection> UExperimentSubsystem::View() con
 }
 void UExperimentSubsystem::Deinitialize()
 {
+    ReleaseRecovery();
     if (BoundDirector.IsValid())
     {
+        BoundDirector->ReleaseSpatialWorld();
         BoundDirector->GetVoiceComponent()->ResetForBinding();
         BoundDirector->GetWorldAudio()->ResetForBinding();
-        BoundDirector->ReleaseSpatialWorld();
         BoundDirector->RemoveTransitionCover();
         BoundDirector->RemoveTownDialogue();
     }
@@ -120,7 +174,7 @@ bool UExperimentSubsystem::ValidateSessionRestore(const AExperimentWorldDirector
     const experiment::ExperimentSessionCheckpoint& Value, experiment::SessionRestoreKey Key) const
 {
     check(IsInGameThread());
-    return IsCurrentBinding(Director, Key.source.run) && Value.latestFactSequence != MAX_uint64 &&
+    return !Recovery && IsCurrentBinding(Director, Key.source.run) && Value.latestFactSequence != MAX_uint64 &&
         Value.lastSettledBatch != MAX_uint64 && Session->ValidateCheckpoint(Value, Key);
 }
 
@@ -128,21 +182,74 @@ bool UExperimentSubsystem::InstallSessionRestore(const AExperimentWorldDirector*
     const experiment::ExperimentSessionCheckpoint& Value, experiment::SessionRestoreKey Key)
 {
     if (!ValidateSessionRestore(Director, Value, Key) || !Session->CommitCheckpointRestore(Value, Key)) return false;
-    Director->GetVoiceComponent()->ResetForBinding();
-    Director->GetWorldAudio()->ResetForBinding();
+    FinishRestoreInstall(Director, Value);
+    return true;
+}
+
+bool UExperimentSubsystem::ValidateVerifiedSessionRestore(const AExperimentWorldDirector* Director,
+    const FExperimentCheckpointStore& Store, FGuid DesiredCommit, experiment::SessionRestoreKey Key) const
+{
+    check(IsInGameThread());
+    if (!IsCurrentBinding(Director, Key.source.run) || !Recovery || !Recovery->OwnsRunStore(Store)) return false;
+    const bool bAtEnd = Session->View().phase == experiment::ExperimentPhase::Ended;
+    FCheckpointEnvelope Source;
+    if (!ReadRestoreSource(Store, DesiredCommit, Key, bAtEnd, Source)) return false;
+    return bAtEnd ? Session->ValidateUnpublishedTerminalRecovery(Source.Session, Key)
+                  : Session->ValidateCheckpoint(Source.Session, Key);
+}
+
+bool UExperimentSubsystem::InstallVerifiedSessionRestore(AExperimentWorldDirector* Director,
+    const FExperimentCheckpointStore& Store, FGuid DesiredCommit, experiment::SessionRestoreKey Key)
+{
+    check(IsInGameThread());
+    if (!IsCurrentBinding(Director, Key.source.run) || !Recovery || !Recovery->OwnsRunStore(Store)) return false;
+    const bool bAtEnd = Session->View().phase == experiment::ExperimentPhase::Ended;
+    FCheckpointEnvelope Source;
+    if (!ReadRestoreSource(Store, DesiredCommit, Key, bAtEnd, Source)) return false;
+    const bool bInstalled = bAtEnd ? Session->CommitUnpublishedTerminalRecovery(Source.Session, Key)
+                                   : Session->CommitCheckpointRestore(Source.Session, Key);
+    if (!bInstalled) return false;
+    FrozenBranchClock = Source.BranchClock;
+    FinishRestoreInstall(Director, Source.Session);
+    return true;
+}
+
+void UExperimentSubsystem::FinishRestoreInstall(const AExperimentWorldDirector* Director,
+    const experiment::ExperimentSessionCheckpoint& Value)
+{
+    if (!Recovery || Value.state.phase == experiment::ExperimentPhase::Ended)
+    {
+        Director->GetVoiceComponent()->ResetForBinding();
+        Director->GetWorldAudio()->ResetForBinding();
+    }
     NextSequence = FMath::Max<uint64>(NextSequence, Value.latestFactSequence + 1);
     NextBatch = FMath::Max<experiment::BatchId>(NextBatch, Value.lastSettledBatch + 1);
-    return true;
 }
 
 experiment::ExperimentStepEffects UExperimentSubsystem::ActivateSessionRestore(
     const AExperimentWorldDirector* Director, experiment::SessionRestoreKey CommittedAndReady)
 {
+    if (Recovery) return {};
+    return ActivateInstalledCheckpoint(Director, CommittedAndReady);
+}
+
+experiment::ExperimentStepEffects UExperimentSubsystem::ActivateInstalledCheckpoint(
+    const AExperimentWorldDirector* Director, experiment::SessionRestoreKey CommittedAndReady)
+{
     check(IsInGameThread());
     if (!IsCurrentBinding(Director, CommittedAndReady.source.run)) return {};
     auto Result = Session->ActivateRecoveredCheckpoint(CommittedAndReady);
-    if (Result.accepted && BoundDirector.IsValid())
-        BoundDirector->BindWorldAudio(CommittedAndReady.source.run, CommittedAndReady.generation);
+    if (Result.accepted && FrozenBranchClock)
+    {
+        ClockMapping = {ReadProcessClock(*Director->GetWorld()), *FrozenBranchClock};
+        FrozenBranchClock.reset();
+    }
+    if (Result.accepted && !Recovery && BoundDirector.IsValid())
+    {
+        const auto LiveAudio = BoundDirector->GetWorldAudio()->GetCheckpointBinding();
+        if (LiveAudio.Run != CommittedAndReady.source.run || LiveAudio.RecoveryGeneration != CommittedAndReady.generation)
+            BoundDirector->BindWorldAudio(CommittedAndReady.source.run, CommittedAndReady.generation);
+    }
     return Result;
 }
 
@@ -151,7 +258,7 @@ experiment::ExperimentStepEffects UExperimentSubsystem::SubmitWorldReceipt(
 {
     using namespace experiment;
     check(IsInGameThread());
-    if (!Session || !IsCurrentBinding(Director, Session->View().runId)) return {};
+    if (!Session || !IsCurrentBinding(Director, Session->View().runId) || !AllowsGameplay()) return {};
     return std::visit([&](const auto& Value) -> ExperimentStepEffects
     {
         using T = std::decay_t<decltype(Value)>;
@@ -183,9 +290,17 @@ bool UExperimentSubsystem::ConsumeWorldEffect(const AExperimentWorldDirector* Di
     return IsCurrentBinding(Director, Effect.runId) && Session->TryConsumeEffect(Effect);
 }
 
+bool UExperimentSubsystem::DispatchWorldEffect(AExperimentWorldDirector* Director,
+    const experiment::ExperimentEffect& Effect)
+{
+    return ConsumeWorldEffect(Director, Effect) && Director->ExecuteBootstrapEffect(Effect);
+}
+
 experiment::FactContext UExperimentSubsystem::NextContext(experiment::RunId Run)
 {
-    return {Run, NextSequence++, {GetGameInstance()->GetWorld()->GetTimeSeconds(), FPlatformTime::Seconds()}};
+    const auto Now = SampleBranchClock();
+    if (!Now) return {};
+    return {Run, NextSequence++, *Now, Session->RecoveryGeneration()};
 }
 bool UExperimentSubsystem::ObserveBootstrapAftermath(AExperimentWorldDirector* Director, experiment::RunId Run)
 {
@@ -217,8 +332,7 @@ bool UExperimentSubsystem::ApplySettlement(AExperimentWorldDirector* Director,
     if (!Settled.accepted) return false;
     for (const auto& Effect : Settled.commands)
     {
-        if (!IsCurrentBinding(Director, Effect.runId) || !Session->TryConsumeEffect(Effect) ||
-            !Director->ExecuteBootstrapEffect(Effect)) return false;
+        if (!DispatchWorldEffect(Director, Effect)) return false;
     }
     return true;
 }
@@ -249,7 +363,7 @@ bool UExperimentSubsystem::ReportTownContent(AExperimentWorldDirector* Director,
     const auto Delivered = Session->NotifyRevisitContentDelivered(NextContext(Run), Id, Generation);
     for (const auto& Effect : Delivered.commands)
     {
-        if (!Session->TryConsumeEffect(Effect) || !Director->ExecuteBootstrapEffect(Effect)) return false;
+        if (!DispatchWorldEffect(Director, Effect)) return false;
     }
     return Delivered.accepted;
 }
@@ -261,7 +375,7 @@ bool UExperimentSubsystem::ReportSkipReady(AExperimentWorldDirector* Director, e
     const auto Ready = Session->NotifySkipReady(NextContext(Run), Token, Milestone);
     for (const auto& Effect : Ready.commands)
     {
-        if (!Session->TryConsumeEffect(Effect) || !Director->ExecuteBootstrapEffect(Effect)) return false;
+        if (!DispatchWorldEffect(Director, Effect)) return false;
     }
     return Ready.accepted;
 }

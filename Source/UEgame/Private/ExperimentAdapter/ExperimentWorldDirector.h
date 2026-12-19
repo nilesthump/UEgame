@@ -12,6 +12,8 @@ class UExperimentAudioWorldComponent;
 class UExperimentAudioConfig;
 class ASphericalWorldRoot;
 class USphericalWorldConfig;
+class UExperimentWorldSnapshotComponent;
+class UExperimentRecoveryWidget;
 class SWidget;
 class SBootstrapTransitionCover;
 class SBootstrapDialogueText;
@@ -29,6 +31,7 @@ public:
     UExperimentAudioWorldComponent* GetWorldAudio() const { return WorldAudio; }
     ASphericalWorldRoot* GetSpatialRoot() const;
     USphericalWorldConfig* LoadSpatialConfig() const;
+    UExperimentWorldSnapshotComponent* GetSnapshotComponent() const { return Snapshot; }
     experiment::EncounterSnapshot SampleBootstrapEncounter(experiment::RunId Run, experiment::BatchId Batch) const;
 
     void ObserveBootstrapAftermath();
@@ -103,6 +106,15 @@ private:
     UPROPERTY() TArray<TObjectPtr<ABootstrapMarker>> Markers;
     UPROPERTY() TObjectPtr<URevisitVoiceComponent> VoiceComponent;
     UPROPERTY() TObjectPtr<UExperimentAudioWorldComponent> WorldAudio;
+    UPROPERTY() TObjectPtr<UExperimentWorldSnapshotComponent> Snapshot;
+    UPROPERTY(Transient) TObjectPtr<UExperimentRecoveryWidget> RecoveryPanel;
+    bool bChoosingRun = false, bRecoveryMenuFocused = false, bRecoveryHadCursor = false, bRecoveryBlocksControls = false;
+    bool bRunOpenFailed = false;
+    bool PrepareRunSelection();
+    bool StartRun(uint64 SelectedRun, bool bPersistentChoice);
+    void UpdateRecoveryPresentation();
+    void ClearRecoveryPresentation();
+    TWeakObjectPtr<APlayerController> RecoveryController;
     bool bGrayboxStopped = false;
     TWeakObjectPtr<UExperimentSubsystem> Adapter;
     experiment::RunId BindingRun = 0;

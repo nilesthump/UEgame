@@ -27,6 +27,7 @@ void ABootstrapPlayerController::SetupInputComponent()
 
 void ABootstrapPlayerController::ToggleAudioSettings()
 {
+    if (bRecoveryMenuActive) return;
     if (AudioPanel) { CloseAudioSettings(); return; }
     if (!IsLocalController() || !GetLocalPlayer()) return;
     AudioPanel = CreateWidget<UExperimentAudioSettingsWidget>(this);
@@ -38,6 +39,12 @@ void ABootstrapPlayerController::ToggleAudioSettings()
     Mode.SetWidgetToFocus(AudioPanel->TakeWidget());
     SetInputMode(Mode);
     AudioPanel->SetUserFocus(this);
+}
+
+void ABootstrapPlayerController::SetRecoveryMenuActive(bool bActive)
+{
+    bRecoveryMenuActive = bActive;
+    if (bActive) CloseAudioSettings();
 }
 
 void ABootstrapPlayerController::CloseAudioSettings()

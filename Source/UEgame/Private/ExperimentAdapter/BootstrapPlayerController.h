@@ -12,6 +12,7 @@ class ABootstrapPlayerController final : public APlayerController
 public:
     ABootstrapPlayerController();
     USphericalMinimapComponent* GetMinimap() const { return Minimap; }
+    void SetRecoveryMenuActive(bool bActive);
 protected:
     virtual void BeginPlay() override;
     virtual void SetupInputComponent() override;
@@ -22,4 +23,5 @@ private:
     void ToggleAudioSettings();
     void CloseAudioSettings();
     bool bCursorBeforeAudio = false;
+    bool bRecoveryMenuActive = false;
 };
