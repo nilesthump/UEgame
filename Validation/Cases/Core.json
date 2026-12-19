@@ -24,5 +24,8 @@
   "B05.Player.DodgeEligibility",
   "B06.Combat.LatitudePath",
   "B06.Combat.LaunchDomain",
-  "B06.Combat.AttackDirection"
+  "B06.Combat.AttackDirection",
+  "B06.Combat.ContactGroup",
+  "B06.Combat.DamageAndLanding",
+  "B06.Combat.ProjectileOrder"
 ]
