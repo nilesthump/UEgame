@@ -152,6 +152,10 @@ public:
     bool NotifyActionUsed(const ActionUsedFact& fact);
     bool NotifyAttackAtGoblin(const AttackDirectedAtGoblinFact& fact);
     ExperimentStepEffects NotifyAftermathObserved(const AftermathObservedFact& fact);
+    // A complete step with no new executions can move the checkpoint cursor
+    // without allocating a fact identity. Other steps require NotifyBatchSettled.
+    [[nodiscard]] std::optional<RescueDecision> TryAdvanceQuietBatch(
+        const EncounterSnapshot& snapshot, ExperimentMoment at) noexcept;
     ExperimentStepEffects NotifyBatchSettled(const SettlementCompletedFact& fact,
         const EncounterSnapshot& snapshot);
     ExperimentStepEffects NotifySkipReady(const FactContext& context, std::uint64_t token, SkipMilestone milestone);
