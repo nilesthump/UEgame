@@ -9,6 +9,7 @@
 #include "Navigation/NavChartChecks.h"
 #include "Player/DodgeRuleChecks.h"
 #include "Goblin/GoblinRuleChecks.h"
+#include "Trees/TreeCutChecks.h"
 #include "Revisit/RevisitRuleChecks.h"
 #include "Combat/CombatRuleChecks.h"
 #include "Combat/TrajectoryChecks.h"
@@ -25,7 +26,7 @@
 #include <string_view>
 namespace experiment::checks {
 struct CoreCase { std::string_view id; bool (*run)(); };
-inline constexpr std::array<CoreCase, 37> Catalog{{
+inline constexpr std::array<CoreCase, 41> Catalog{{
     {"B01.Session.WorldReady", &WorldReadyBoundary},
     {"B01.Session.IndependentStarts", &IndependentStarts},
     {"B01.Session.FactIdentityAndDelivery", &FactIdentityAndDelivery},
@@ -62,6 +63,10 @@ inline constexpr std::array<CoreCase, 37> Catalog{{
     {"B07.Goblin.SharedTarget", &GoblinSharedTarget},
     {"B07.Goblin.ActionCadence", &GoblinActionCadence},
     {"B07.Goblin.PickupProgress", &GoblinPickupProgress},
-    {"B07.Goblin.RouteIdentity", &GoblinRouteIdentity}
+    {"B07.Goblin.RouteIdentity", &GoblinRouteIdentity},
+    {"B08.Trees.Projection", &TreeCutProjection},
+    {"B08.Trees.CutBudget", &TreeCutBudget},
+    {"B08.Trees.Connection", &TreeCutConnection},
+    {"B08.Trees.Lineage", &TreeCutLineage}
 }};
 }

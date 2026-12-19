@@ -35,5 +35,9 @@
   "B07.Goblin.SharedTarget",
   "B07.Goblin.ActionCadence",
   "B07.Goblin.PickupProgress",
-  "B07.Goblin.RouteIdentity"
+  "B07.Goblin.RouteIdentity",
+  "B08.Trees.Projection",
+  "B08.Trees.CutBudget",
+  "B08.Trees.Connection",
+  "B08.Trees.Lineage"
 ]
