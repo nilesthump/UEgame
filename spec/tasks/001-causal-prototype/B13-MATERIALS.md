@@ -1,6 +1,6 @@
 # B13 声音素材与导入清单
 
-目标版本 `0.1.0`。领取制作前核对[素材请求](../../contracts/art/REQUEST-0.1.0.md)、[素材回复](../../contracts/art/RESPONSE-0.1.0.md)、[文本状态](../../contracts/narrative/TEXT.csv)及[正式样本验收条件](B10-DISPLAY.md)。七条文本均为草稿，尚无定稿声音批次。候选 `b58e07d` 的草稿显示范围见 [DISPLAY-01](https://github.com/nilesthump/UEgame/blob/df15b967fea68f4585d7b0a3d4434104859acb37/spec/evidence/evidence.md)。
+目标版本 `0.1.0`。领取制作前核对[素材请求](../../contracts/art/REQUEST-0.1.0.md)、[素材回复](../../contracts/art/RESPONSE-0.1.0.md)、[文本状态](../../contracts/narrative/TEXT.csv)及[正式样本验收条件](B10-DISPLAY.md)。七条回访对白的制作范围见 `7002840` 和[修订清单](../../contracts/narrative/REVISION-0.1.0.md)。NAR-0004 仍是草稿。
 
 ## 逐项检查
 
@@ -65,4 +65,4 @@
 1. 独立验收负责人登记对应条目的显示与字幕验证，文本负责人逐条定稿并给出 revision。
 2. 集成负责人确认稳定 CueId/SegmentId、目标资源路径、导入规格和验收方式。
 3. B13 根据请求交付源素材、来源与加工记录、听辨结果及导入清单。写入范围见[任务表](TASKS.md)。
-4. 指定的唯一写入者按清单导入 UE 二进制资产，B15 在实际包中试听。当前没有已制作、导入或试听的声音。
+4. 指定的唯一写入者按清单导入 UE 二进制资产，B15 在实际包中试听。
