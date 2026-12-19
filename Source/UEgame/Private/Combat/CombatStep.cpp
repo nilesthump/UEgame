@@ -12,6 +12,35 @@
 #include "World/Spherical/SphericalWorldRoot.h"
 #include "Combat/CombatSpan.h"
 
+bool FCombatSpan::SampleBodies(TConstArrayView<FCombatMember> Members,TArray<FCombatSupportSample>& Out) const
+{
+    Out.Reset(Members.Num());
+    for (const auto& M:Members)
+    {
+        if (M.bStory) continue;
+        if (!M.Character.IsValid() || !M.Vital.IsValid()) return false;
+        if (!M.Vital->IsAlive()) continue;
+        const auto* Movement=M.Character->GetCharacterMovement();
+        if (!IsValid(Movement) || !Movement->IsRegistered()) return false;
+        UPrimitiveComponent* Support=nullptr;
+        if (Movement->IsMovingOnGround() || Movement->MovementMode==MOVE_Custom)
+        {
+            // An old walkable floor may now be outside standing range.
+            // Only a current supporting surface can veto a change in the wood.
+            FFindFloorResult Floor;
+            Movement->FindFloor(M.Character->GetActorLocation(),Floor,false);
+            if (Floor.IsWalkableFloor() && Floor.GetDistanceToFloor()<=UCharacterMovementComponent::MAX_FLOOR_DIST)
+            {
+                Support=Floor.HitResult.GetComponent();
+                if (!IsValid(Support) || !Support->IsRegistered() || !Support->IsQueryCollisionEnabled() ||
+                    Support->GetWorld()!=M.Character->GetWorld()) return false;
+            }
+        }
+        Out.Add({M.Key,Body(M,0.),Body(M,1.),Support});
+    }
+    return true;
+}
+
 bool UExperimentCombatWorldComponent::PrepareCommonSpan(FCombatSpan& Span,TArray<FCombatEvent>& Events,double& Travel)
 {
     auto& Environment=Bindings.Environment;
@@ -41,9 +70,12 @@ bool UExperimentCombatWorldComponent::PrepareCommonSpan(FCombatSpan& Span,TArray
         }
         auto& Weapon=*Members[0].Weapon;
         auto& Swing=Weapon.Runtime.Swing;
+        const bool bBlade=Swing && Weapon.Phase()==ECombatAttackPhase::Active && Members[0].Vital->IsAlive();
         FCombatEnvironmentSpan Request{Bindings.PlayerKey.Run,Bindings.PlayerKey.RecoveryGeneration,Step,Group+1,
             Span.Seconds,Weapon.SampleMotion(Span.Center(Members[0],0),0),
-            Weapon.SampleMotion(Span.Center(Members[0],1),Span.Seconds),Swing ? &Swing->Cut : nullptr,{}};
+            Weapon.SampleMotion(Span.Center(Members[0],1),Span.Seconds),bBlade ? &Swing->Cut : nullptr,{},
+            bBlade && Swing->bVertical,bBlade ? Swing->Aim : FVector::ZeroVector,{}};
+        if (!Span.SampleBodies(Members,Request.Bodies)) return false;
         for (const auto& P:Flights)
         {
             const auto& Flight=P->ReadFlight();
@@ -73,6 +105,13 @@ bool UExperimentCombatWorldComponent::PrepareCommonSpan(FCombatSpan& Span,TArray
         if (!Accepted || *Accepted!=Span.Seconds)
         {
             Environment.AbortPrefix();
+            if (Accepted && *Accepted==0. && bBlade && Span.Seconds>0.)
+            {
+                // No interval has been committed. Removing the active swing
+                // guarantees that the same blocker cannot retry indefinitely.
+                Swing.Reset();
+                continue;
+            }
             if (!Accepted || !Shorten(*Accepted)) return false;
             continue;
         }

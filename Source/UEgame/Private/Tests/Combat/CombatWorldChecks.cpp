@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Tests/Combat/CombatWorldFixture.h"
 #include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 
@@ -217,6 +218,7 @@ bool FCombatPrefixCheck::RunTest(const FString&)
     FCombatEnvironmentPort Port;
     Port.CutLimitCm=5;
     Port.QueryWood=[](const FCombatWoodQuery& Q,TArray<FCombatWoodHit>& Hits){
+        if (Q.Bodies.Num()!=7 || Q.Bodies[0].Key.Entity!=1 || Q.Bodies[0].Begin.Radius<=0) return false;
         if (Q.StartMeters<2 && Q.EndMeters>=2)
             Hits.Add({{600,1,1,1},2,2.});
         return true;
@@ -250,6 +252,65 @@ bool FCombatPrefixCheck::RunTest(const FString&)
         F.Queue(EPlayerAttack::Fireball) && F.Step(.01f) && F.Step(.5f) && F.Step(.1f) &&
         Aborted==1 && bShortened && bCommittedShort && Ignitions==1 && F.Vital[2]->IsAlive() &&
         F.Batches[0].Executions.Num()==1 && F.Batches.Last().Executions.IsEmpty());
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatObstructionCheck,"UEgame.B06.World.BladeObstruction",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FCombatObstructionCheck::RunTest(const FString&)
+{
+    FCombatWorldFixture F;
+    int32 Rejected=0,Aborted=0;
+    double Elapsed=0.;
+    FCombatEnvironmentPort Port;
+    Port.CutLimitCm=5.;
+    Port.PreparePrefix=[&](const FCombatEnvironmentSpan& Span)->TOptional<double>{
+        if (Span.Bodies.Num()!=7 || Span.Bodies[0].Key!=F.Keys[0] || Span.Bodies[0].End.Radius<=0.) return {};
+        if (Span.Bodies[1].Support.IsValid() || Span.Bodies[3].Support.Get()!=F.Root->GetSurface())
+        {
+            AddError(FString::Printf(TEXT("Unexpected support in air %s or on floor %s"),
+                *GetNameSafe(Span.Bodies[1].Support.Get()),*GetNameSafe(Span.Bodies[3].Support.Get())));
+            return {};
+        }
+        if (!Span.Cut) return Span.Seconds;
+        if (!Span.bVertical || !Span.LockedForward.Equals(FVector::ForwardVector,.001) ||
+            Span.Cut->LimitCm!=5. || !Span.Cut->Entries.empty()) return {};
+        ++Rejected;
+        return 0.;
+    };
+    Port.AbortPrefix=[&]{++Aborted;};
+    Port.CommitPrefix=[&](const FCombatEnvironmentSpan& Span){
+        if (Span.Cut || Span.bVertical || !Span.LockedForward.IsZero()) return false;
+        Elapsed+=Span.Seconds;
+        return true;
+    };
+    if (!F.Open({750,0,0},{900,130,0},{1200,650,0},{},MoveTemp(Port))) return false;
+    // The capsule is above standing distance. Even a previously walkable
+    // cached surface is not evidence that the body still rests on it.
+    auto* Movement=F.Characters[1]->GetCharacterMovement();
+    Movement->SetMovementMode(MOVE_Walking);
+    F.Characters[1]->AddActorWorldOffset(FVector::UpVector*100.,false,nullptr,ETeleportType::TeleportPhysics);
+    Movement->CurrentFloor.bBlockingHit=true;
+    Movement->CurrentFloor.bWalkableFloor=true;
+    Movement->CurrentFloor.bLineTrace=false;
+    Movement->CurrentFloor.FloorDist=1.f;
+    Movement->CurrentFloor.HitResult.Component=F.Characters[2]->GetCapsuleComponent();
+    auto* Standing=F.Characters[3];
+    auto* Landing=Standing->GetCharacterMovement();
+    Landing->bRunPhysicsWithNoController=true;
+    Landing->SetMovementMode(MOVE_Falling);
+    for (int32 I=0;I<60 && Landing->IsFalling();++I) Landing->StartNewPhysics(.016f,0);
+    FFindFloorResult Actual;
+    Standing->GetCharacterMovement()->FindFloor(Standing->GetActorLocation(),Actual,false);
+    if (!TestTrue(FString::Printf(TEXT("Standing capsule has a physical floor, distance %.3f mode %d blocker %s"),
+        Actual.GetDistanceToFloor(),int32(Landing->MovementMode.GetValue()),
+        *GetNameSafe(Actual.HitResult.GetComponent())),Actual.IsWalkableFloor() &&
+        Actual.GetDistanceToFloor()<=UCharacterMovementComponent::MAX_FLOOR_DIST)) return false;
+    if (!TestTrue(TEXT("A vertical execution starts once before meeting the obstruction"),
+        F.Queue(EPlayerAttack::Vertical) && F.Step(.01f) && F.Batches[0].Executions.Num()==1 &&
+        F.Driver->FindWeapon(F.Keys[0])->ReadWeapon().Swing.IsSet())) return false;
+    return TestTrue(TEXT("Blocking at zero distance aborts only the blade and commits elapsed time once"),
+        F.Step(.04f) && F.Step(.01f) && Rejected==1 && Aborted==1 && FMath::IsNearlyEqual(Elapsed,.06,1.e-6) &&
+        !F.Driver->FindWeapon(F.Keys[0])->ReadWeapon().Swing && F.Batches.Last().Executions.IsEmpty());
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatStoryCheck,"UEgame.B06.World.StoryContact",
