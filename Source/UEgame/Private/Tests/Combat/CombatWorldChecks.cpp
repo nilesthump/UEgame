@@ -1,0 +1,289 @@
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Tests/Combat/CombatWorldFixture.h"
+#include "Components/BoxComponent.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatRelativeCheck,"UEgame.B06.World.RelativeContactAndCut",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FCombatRelativeCheck::RunTest(const FString&)
+{
+    auto Blade=[](double T){
+        const auto Axis=FVector::ForwardVector.RotateAngleAxis(160*T-80,FVector::UpVector);
+        return FCombatSegment{Axis*10,Axis*110,2};
+    };
+    auto Club=[](double T){
+        const double X=110.-100.*T;
+        return FCombatSegment{{X,0,-50},{X,0,50},2};
+    };
+    const auto Hit=FCombatContactSampler::RefineFirstContact(Blade,Club,410,.01);
+    if (!TestTrue(TEXT("Rotating mid-blade and moving club cross between disjoint endpoints"),
+        Hit && *Hit>.4 && *Hit<.5 && FCombatContactSampler::Separation(Blade(*Hit),Club(*Hit))<=0)) return false;
+    auto Miss=[](double){return FCombatSegment{{55,0,4.01},{55,0,50},2};};
+    TestFalse(TEXT("A broad candidate is not a verified hit"),
+        FCombatContactSampler::RefineFirstContact(Blade,Miss,310,.01).IsSet());
+
+    using namespace experiment::material;
+    FWeaponCutProgress Cut;
+    Cut.Action={{81,1,1},3};
+    Cut.LimitCm=5;
+    const ContactPrefix Prefix{81,0,1,1,4,2,1,1.,1.1};
+    CutBudgetDelta Deltas[]{{1,1,3,1,11,7,3},{1,1,3,1,11,7,2.1}};
+    MaterialTransfer Transfer{{Prefix,5},1,{},Deltas,{}};
+    TestFalse(TEXT("Split pieces sharing a cut cannot exceed the blade depth"),Cut.ValidateCutBudget(Transfer));
+    Deltas[1].additionalDepthCm=1;
+    if (!TestTrue(TEXT("Combined depth remains within the same swing"),Cut.ValidateCutBudget(Transfer))) return false;
+    Cut.PublishCutBudgetNoFail(Transfer);
+    TestFalse(TEXT("Duplicate material prefix is rejected"),Cut.ValidateCutBudget(Transfer));
+    TestEqual(TEXT("Depth remains with lineage through the split"),Cut.UsedDepth(11,7),4.);
+    const auto BehindWall=[](double Distance,bool bClub){
+        FCombatWorldFixture F;
+        if (!F.Open({Distance,0,0},{900,350,0})) return false;
+        auto* Wall=NewObject<UBoxComponent>(F.Root);
+        Wall->SetBoxExtent(FVector(3,180,180));
+        Wall->SetWorldLocation(F.Origin+FVector(75,0,0));
+        Wall->SetCollisionProfileName(TEXT("BlockAll"));
+        Wall->RegisterComponent();
+        if (bClub && !F.Driver->RequestNpcAttack(F.Keys[2],-FVector::ForwardVector,
+            experiment::DodgeThreatKind::Horizontal)) return false;
+        return F.Queue(EPlayerAttack::Horizontal) && F.Step(.01f) && F.Step(.4f) &&
+            F.Vital[2]->IsAlive() && F.Vital[2]->CaptureState().LaunchSerial==0 &&
+            F.Vital[0]->CaptureState().StaggerUntil==0 && F.Vital[0]->CaptureState().State.health==F.Data->PlayerHealth;
+    };
+    TestTrue(TEXT("A blocking box clips the blade before a body"),BehindWall(168,false));
+    TestTrue(TEXT("A blocking box also prevents a geometric crossing from parrying through it"),BehindWall(216,true));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatProjectileCheck,"UEgame.B06.World.ProjectileBatch",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FCombatProjectileCheck::RunTest(const FString&)
+{
+    FCombatWorldFixture F;
+    if (!TestTrue(TEXT("Bound the actual spherical collision and six NPC capsules"),
+        F.Open({420,0,0},{820,105,0},{820,0,0}))) return false;
+    auto* Obstacle=NewObject<UBoxComponent>(F.Root);
+    Obstacle->SetBoxExtent(FVector(2,30,50));
+    Obstacle->SetWorldLocation(F.Origin+FVector(42,0,20));
+    Obstacle->SetCollisionProfileName(TEXT("BlockAll"));
+    Obstacle->RegisterComponent();
+    if (!TestTrue(TEXT("Obstructed third-person muzzle rejects creation and use"),
+        F.Queue(EPlayerAttack::Rock) && F.Step(.02f) && F.Batches.Last().Executions.IsEmpty())) return false;
+    Obstacle->DestroyComponent();
+    if (!TestTrue(TEXT("Release commits one directed magic use before impact"),
+        F.Queue(EPlayerAttack::Rock) && F.Step(.02f) && F.Batches.Last().Executions.Num()==1 &&
+        F.Batches.Last().Executions[0].bDirected && F.Batches.Last().Executions[0].Kind==experiment::ActionKind::Magic &&
+        F.Vital[2]->IsAlive())) return false;
+    if (!TestTrue(TEXT("Coarse frame rock stops on the first body and never pierces"),
+        F.Step(.5f) && !F.Vital[2]->IsAlive() && F.Vital[3]->IsAlive() && F.Vital[1]->IsAlive() &&
+        F.Batches.Last().Executions.IsEmpty())) return false;
+    if (!TestTrue(TEXT("A new fireball launches through the retired combat target"),
+        F.Queue(EPlayerAttack::Fireball) && F.Step(.02f) && F.Batches.Last().Executions.Num()==1)) return false;
+    if (!TestTrue(TEXT("Only one stable result reports both explosion victims and an unharmed caster"),
+        F.Step(.5f) && !F.Vital[3]->IsAlive() && !F.Vital[1]->IsAlive() &&
+        !F.Batches.Last().Encounter.childAlive && F.Batches.Last().Encounter.playerAlive &&
+        F.Batches.Last().Executions.IsEmpty())) return false;
+    F.Characters[4]->Destroy();
+    TestFalse(TEXT("A missing required actor invalidates the encounter"),F.Driver->IsCombatReady());
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatParryCheck,"UEgame.B06.World.ParryAndLanding",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FCombatParryCheck::RunTest(const FString&)
+{
+    FCombatWorldFixture F;
+    if (!F.Open({216,0,0},{900,350,0})) return false;
+    const auto Goblin=F.Keys[2];
+    auto* GoblinActor=F.Characters[2];
+    auto* Motion=GoblinActor->GetCharacterMovement();
+    Motion->SetMovementMode(MOVE_None);
+    if (!TestFalse(TEXT("A movement component rejecting launch cannot accept a parry plan"),
+        F.Vital[2]->CanReceiveLaunch())) return false;
+    // Both characters must settle on the same physical surface before their
+    // horizontal swing planes are sampled. The player starts in Falling.
+    auto* PlayerMotion=F.Hero->GetCharacterMovement();
+    for (auto* Move:{PlayerMotion,Motion})
+    {
+        Move->bRunPhysicsWithNoController=true;
+        Move->SetMovementMode(MOVE_Falling);
+        for (int32 I=0;I<60 && Move->IsFalling();++I) Move->StartNewPhysics(.016f,0);
+    }
+    const auto HeightGap=FMath::Abs(GoblinActor->GetActorLocation().Z-F.Hero->GetActorLocation().Z);
+    const double CombinedRadius=F.Data->SwordRadiusCm+F.Data->ClubRadiusCm;
+    if (!TestTrue(FString::Printf(TEXT("Both fighters reached the floor within swing height: player=%s (mode %d), goblin=%s (mode %d), gap=%.3f cm, reach=%.3f cm"),
+        *F.Hero->GetActorLocation().ToString(),int32(PlayerMotion->MovementMode.GetValue()),
+        *GoblinActor->GetActorLocation().ToString(),int32(Motion->MovementMode.GetValue()),HeightGap,CombinedRadius),
+        PlayerMotion->IsMovingOnGround() && Motion->IsMovingOnGround() && HeightGap<CombinedRadius)) return false;
+    if (!TestTrue(TEXT("A live movement binding can accept a launch"),F.Vital[2]->CanReceiveLaunch())) return false;
+    if (!TestTrue(TEXT("Existing club and sword are both active on the next common span"),
+        F.Driver->RequestNpcAttack(Goblin,-FVector::ForwardVector,experiment::DodgeThreatKind::Horizontal) &&
+        F.Queue(EPlayerAttack::Horizontal) && F.Step(.02f) && F.Driver->FindWeapon(Goblin)->ReadWeapon().Swing &&
+        F.Driver->FindWeapon(F.Keys[0])->ReadWeapon().Swing)) return false;
+    const auto& Player=F.Vital[0]->CaptureState();
+    const auto& Victim=F.Vital[2]->CaptureState();
+    const auto* Sword=F.Driver->FindWeapon(F.Keys[0]);
+    const auto* Club=F.Driver->FindWeapon(Goblin);
+    const double Midpoint=(F.Data->SwordSeconds+F.Data->ClubWindupSeconds)*.5;
+    const auto BladePose=Sword->SampleMotion(F.Hero->GetActorLocation(),Midpoint);
+    const auto ClubPose=Club->SampleMotion(GoblinActor->GetActorLocation(),Midpoint);
+    const double Gap=FCombatContactSampler::Separation(BladePose,ClubPose);
+    if (!TestTrue(FString::Printf(TEXT("The committed swings cross at %.3f s: surface gap %.3f cm, blade %s to %s, club %s to %s"),
+        Midpoint,Gap,*BladePose.A.ToString(),*BladePose.B.ToString(),*ClubPose.A.ToString(),*ClubPose.B.ToString()),
+        Gap<=0)) return false;
+    const bool bAdvanced=F.Step(.2f);
+    if (!TestTrue(FString::Printf(TEXT("Verified blade crossing drops the club and staggers the player without damage: step=%d hp=%.2f/%.2f stagger=%.3f now=%.3f dropped=%d sword=%d launch=%llu consumed=%llu"),
+        int32(bAdvanced),Player.State.health,Victim.State.health,Player.StaggerUntil,F.Now,
+        int32(Club->ReadWeapon().bDropped),int32(Sword->ReadWeapon().Swing.IsSet()),Victim.LaunchSerial,Victim.ConsumedLaunch),
+        bAdvanced && Player.State.health==F.Data->PlayerHealth && Player.StaggerUntil>F.Now &&
+        Club->ReadWeapon().bDropped && !Sword->ReadWeapon().Swing &&
+        Victim.LaunchSerial==1 && Victim.ConsumedLaunch==0 && Victim.State.health==F.Data->GoblinHealth)) return false;
+    if (!TestTrue(TEXT("The committed launch is consumed by CharacterMovement"),
+        Motion->HandlePendingLaunch() && Motion->IsFalling() && Motion->Velocity.Z>0)) return false;
+    if (!TestTrue(TEXT("An intent pending at stagger has no execution"),
+        F.Queue(EPlayerAttack::Rock) && F.Step(.01f) && F.Batches.Last().Executions.IsEmpty())) return false;
+    const auto Start=GoblinActor->GetActorLocation();
+    double Apex=0;
+    for (int32 I=0;I<180 && !Victim.ConsumedLaunch;++I)
+    {
+        Motion->StartNewPhysics(.016f,0);
+        Apex=FMath::Max(Apex,GoblinActor->GetActorLocation().Z-Start.Z);
+        if (!F.Step(.016f)) return false;
+    }
+    if (!TestTrue(FString::Printf(TEXT("A real flight, floor sweep and first pre-impact speed produce one survivable landing: apex=%.2f deltaX=%.2f mode=%d consumed=%llu hp=%.2f resting=%d"),
+        Apex,GoblinActor->GetActorLocation().X-Start.X,int32(Motion->MovementMode.GetValue()),
+        Victim.ConsumedLaunch,Victim.State.health,int32(Club->ReadWeapon().bResting)),
+        Apex>150 && GoblinActor->GetActorLocation().X>Start.X+100 && Motion->IsMovingOnGround() &&
+        Victim.ConsumedLaunch==1 && Victim.State.health<F.Data->GoblinHealth && Victim.State.health>0 &&
+        F.Driver->FindWeapon(Goblin)->ReadWeapon().bResting)) return false;
+    FHitResult Floor;
+    Floor.bBlockingHit=true;
+    const auto Health=Victim.State.health;
+    GoblinActor->Landed(Floor);
+    return TestTrue(TEXT("Further callbacks cannot reapply that launch"),F.Step(.03f) && Victim.State.health==Health);
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatEncounterCheck,"UEgame.B06.World.EncounterTiming",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FCombatEncounterCheck::RunTest(const FString&)
+{
+    FCombatWorldFixture F;
+    FCombatTarget Target{};
+    TArray<bool> Decisions;
+    int32 Directed=0;
+    FCombatEncounterPort Port;
+    Port.Current=[&]{return Target;};
+    Port.OnDirected=[&](const FCombatExecution&){
+        ++Directed;
+        if (Target.Key!=F.Keys[0]) Target={F.Keys[0],Target.Revision+1};
+    };
+    Port.CanStart=[](FSphericalMotionKey,FCombatTarget,FVector,experiment::DodgeThreatKind){return true;};
+    Port.Resolved=[&](FSphericalMotionKey,FCombatTarget,experiment::DodgeThreatKind,bool bAccepted){
+        Decisions.Add(bAccepted);
+    };
+    // Keep the weapons outside one another's reach while isolating target
+    // revision from the independently tested parry interruption.
+    if (!F.Open({320,0,0},{470,0,0},{1000,320,0},MoveTemp(Port))) return false;
+    F.Characters[2]->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+    Target={F.Keys[1],1};
+    const auto Request=[&](){
+        return F.Driver->RequestNpcAttack(F.Keys[2],-FVector::ForwardVector,experiment::DodgeThreatKind::Vertical);
+    };
+    const auto Phase=[&](){return F.Driver->FindWeapon(F.Keys[2])->Phase();};
+    if (!Request()) return false;
+    ++Target.Revision;
+    if (!TestTrue(TEXT("A queued request must still refer to the current logical target"),
+        F.Step(.01f) && Decisions.Num()==1 && !Decisions[0] && Phase()==ECombatAttackPhase::Idle)) return false;
+    if (!TestTrue(TEXT("A directed player use cancels the old windup at that ordered point"),
+        Request() && F.Queue(EPlayerAttack::Vertical) && F.Step(.01f) && Decisions.Num()==2 && Decisions[1] &&
+        Directed==1 && Phase()==ECombatAttackPhase::Idle)) return false;
+    if (!TestTrue(TEXT("Repeated direction without an actual switch preserves the committed threat"),
+        Request() && F.Queue(EPlayerAttack::Vertical) && F.Step(.01f) && Decisions.Num()==3 && Decisions[2] &&
+        Directed==2 && Phase()==ECombatAttackPhase::Windup &&
+        !F.Driver->CaptureThreats(F.Keys[0]).ActiveSweeps.IsEmpty())) return false;
+    if (!F.Step(.04f) || Phase()!=ECombatAttackPhase::Active) return false;
+    Target={F.Keys[1],Target.Revision+1};
+    return TestTrue(TEXT("An active swing survives a switch, then leaves the threat list during recovery"),
+        F.Step(.02f) && Phase()==ECombatAttackPhase::Active && F.Step(.32f) &&
+        Phase()==ECombatAttackPhase::Recovery && F.Driver->CaptureThreats(F.Keys[0]).ActiveSweeps.IsEmpty());
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatPrefixCheck,"UEgame.B06.World.CommonPrefix",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FCombatPrefixCheck::RunTest(const FString&)
+{
+    bool bShortened=false,bCommittedShort=false;
+    int32 Aborted=0,Ignitions=0;
+    FCombatEnvironmentPort Port;
+    Port.CutLimitCm=5;
+    Port.QueryWood=[](const FCombatWoodQuery& Q,TArray<FCombatWoodHit>& Hits){
+        if (Q.StartMeters<2 && Q.EndMeters>=2)
+            Hits.Add({{600,1,1,1},2,2.});
+        return true;
+    };
+    Port.PreparePrefix=[&](const FCombatEnvironmentSpan& Span)->TOptional<double>{
+        if (!bShortened && !Span.Ignitions.IsEmpty())
+        {
+            bShortened=true;
+            return Span.Seconds*.5;
+        }
+        return Span.Seconds;
+    };
+    Port.AbortPrefix=[&]{++Aborted;};
+    Port.CommitPrefix=[&](const FCombatEnvironmentSpan& Span){
+        if (bShortened && !bCommittedShort)
+        {
+            if (!Span.Ignitions.IsEmpty()) return false;
+            bCommittedShort=true;
+        }
+        if (!Span.Ignitions.IsEmpty())
+        {
+            if (!bCommittedShort || Span.Ignitions.Num()!=1 || Span.Ignitions[0].ProjectileEntity!=101 ||
+                Span.Ignitions[0].Action.serial!=1 || Span.Ignitions[0].RadiusCm<=0) return false;
+            ++Ignitions;
+        }
+        return true;
+    };
+    FCombatWorldFixture F;
+    if (!F.Open({750,0,0},{900,130,0},{1200,650,0},{},MoveTemp(Port))) return false;
+    return TestTrue(TEXT("Shorter preparation discards its longer fire coverage; wood receives one final ignition"),
+        F.Queue(EPlayerAttack::Fireball) && F.Step(.01f) && F.Step(.5f) && F.Step(.1f) &&
+        Aborted==1 && bShortened && bCommittedShort && Ignitions==1 && F.Vital[2]->IsAlive() &&
+        F.Batches[0].Executions.Num()==1 && F.Batches.Last().Executions.IsEmpty());
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatStoryCheck,"UEgame.B06.World.StoryContact",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FCombatStoryCheck::RunTest(const FString&)
+{
+    FCombatWorldFixture F;
+    if (!F.Open({173,0,0},{950,350,0},{205,115,0})) return false;
+    auto* Story=F.World->SpawnActor<AActor>();
+    if (!Story) return false;
+    ON_SCOPE_EXIT { Story->Destroy(); };
+    Story->SetCanBeDamaged(false);
+    auto* Box=NewObject<UBoxComponent>(Story);
+    Story->SetRootComponent(Box);
+    Box->SetBoxExtent({28,33,90});
+    Box->SetCollisionObjectType(ECC_Pawn);
+    Box->SetCollisionResponseToAllChannels(ECR_Block);
+    Box->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+    Box->SetWorldLocation(F.Origin+FVector(125,0,0));
+    Box->RegisterComponent();
+    const FSphericalMotionKey Key{81,500,1,F.Root->GetSpatialRevision(),0};
+    if (!TestTrue(TEXT("A registered story box has no character health or motion requirement"),
+        F.Driver->RegisterStoryParticipant(Key,*Box) && !F.Driver->RegisterStoryParticipant(Key,*Box))) return false;
+    if (!TestTrue(TEXT("The first box stops a physical projectile without injuring the target behind it"),
+        F.Queue(EPlayerAttack::Rock) && F.Step(.01f) && F.Batches.Last().Executions.Num()==1 &&
+        F.Step(.25f) && F.Vital[2]->IsAlive() && F.Vital[3]->IsAlive())) return false;
+    if (!TestTrue(TEXT("The same box cannot truncate the blade before its next real target"),
+        F.Queue(EPlayerAttack::Horizontal) && F.Step(.01f) && F.Step(.36f) &&
+        !F.Vital[2]->IsAlive() && F.Vital[3]->IsAlive())) return false;
+    if (!TestTrue(TEXT("A fireball explodes at the box and reaches the second nearby target"),
+        F.Queue(EPlayerAttack::Fireball) && F.Step(.01f) && F.Step(.25f) && !F.Vital[3]->IsAlive() &&
+        IsValid(Story) && !Story->CanBeDamaged() && !Story->FindComponentByClass<UExperimentCombatantComponent>()))
+        return false;
+    Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    return TestFalse(TEXT("A retired story proxy cannot attest readiness"),F.Driver->IsCombatReady());
+}
+#endif

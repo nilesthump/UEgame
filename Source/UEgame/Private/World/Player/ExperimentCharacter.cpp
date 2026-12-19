@@ -1,4 +1,5 @@
 #include "World/Player/ExperimentCharacter.h"
+#include "Combat/ExperimentCombatantComponent.h"
 #include "World/Player/ExperimentMovementComponent.h"
 #include "World/Player/ExperimentPlayerCameraManager.h"
 #include "World/Player/ExperimentPlayerConfig.h"
@@ -13,6 +14,7 @@ AExperimentCharacter::AExperimentCharacter(const FObjectInitializer& Init)
 {
     bUseControllerRotationPitch = bUseControllerRotationYaw = bUseControllerRotationRoll = false;
     Eye = CreateDefaultSubobject<UCameraComponent>(TEXT("FirstPersonCamera"));
+    Combatant = CreateDefaultSubobject<UExperimentCombatantComponent>(TEXT("PlayerCombatant"));
     Eye->SetupAttachment(GetRootComponent());
     Eye->bUsePawnControlRotation = true;
     Eye->SetAutoActivate(false);
@@ -73,6 +75,7 @@ bool AExperimentCharacter::BindForRestore(FSphericalMotionKey Key,ASphericalWorl
 }
 void AExperimentCharacter::ReleasePlayerBinding()
 {
+    Combatant->StopRun();
     if (auto* PC=Cast<AExperimentPlayerController>(Controller)) PC->InterruptPlayerInput(EPlayerInterruption::World);
     PlayerMovement()->ClearDodge();
     PlayerMovement()->ResetMotionContext();

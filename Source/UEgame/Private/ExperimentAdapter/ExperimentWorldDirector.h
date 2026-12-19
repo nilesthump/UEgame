@@ -12,6 +12,8 @@ class UExperimentPlayerConfig;
 class USphericalNavigationComponent;
 class USphericalNavigationConfig;
 class URevisitVoiceComponent;
+class UExperimentCombatWorldComponent;
+class UExperimentCombatConfig;
 class UExperimentAudioWorldComponent;
 class UExperimentAudioConfig;
 class ASphericalWorldRoot;
@@ -32,6 +34,7 @@ public:
     bool IsBootstrapAssembled() const;
     bool HasObservableAftermath() const;
     URevisitVoiceComponent* GetVoiceComponent() const { return VoiceComponent; }
+    UExperimentCombatWorldComponent* GetCombatWorld() const { return CombatWorld; }
     UExperimentAudioWorldComponent* GetWorldAudio() const { return WorldAudio; }
     ASphericalWorldRoot* GetSpatialRoot() const;
     USphericalNavigationComponent* GetWorldNavigation() const { return WorldNavigation; }
@@ -110,6 +113,7 @@ private:
     uint64 PlayerBindingRevision = 0;
     void BindWorldAudio(uint64 Run, uint64 Generation);
     UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<UExperimentAudioConfig> AudioConfig;
+    UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<UExperimentCombatConfig> CombatConfig;
     UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<USphericalWorldConfig> SphericalConfig;
     TWeakObjectPtr<ASphericalWorldRoot> SpatialRoot;
     UPROPERTY() TObjectPtr<USphericalNavigationComponent> WorldNavigation;
@@ -120,6 +124,7 @@ private:
     TObjectPtr<UTextRenderComponent> StatusText;
     UPROPERTY() TArray<TObjectPtr<ABootstrapMarker>> Markers;
     UPROPERTY() TObjectPtr<URevisitVoiceComponent> VoiceComponent;
+    UPROPERTY() TObjectPtr<UExperimentCombatWorldComponent> CombatWorld;
     UPROPERTY() TObjectPtr<UExperimentAudioWorldComponent> WorldAudio;
     UPROPERTY() TObjectPtr<UExperimentWorldSnapshotComponent> Snapshot;
     UPROPERTY(Transient) TObjectPtr<UExperimentRecoveryWidget> RecoveryPanel;
