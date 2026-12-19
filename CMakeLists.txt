@@ -20,6 +20,9 @@ set(CORE_SOURCES ${CORE_ROOT}/src/Session/ExperimentSession.cpp ${CORE_ROOT}/src
     ${CORE_ROOT}/src/Goblin/GoblinRules.cpp
     ${CORE_ROOT}/src/Trees/TreeCutGeometry.cpp
     ${CORE_ROOT}/src/Trees/TreeCutRules.cpp
+    ${CORE_ROOT}/src/Environment/EnvironmentGeometry.cpp
+    ${CORE_ROOT}/src/Environment/EnvironmentRules.cpp
+    ${CORE_ROOT}/src/Environment/EnvironmentOutcomeRules.cpp
     ${CORE_ROOT}/src/Revisit/RevisitRules.cpp)
 # UBT discovers all module cpp files: reject omissions in this explicit list.
 file(GLOB_RECURSE DISCOVERED_CORE CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CORE_ROOT}/src/*.cpp)
@@ -91,6 +94,11 @@ add_test(NAME B08.Trees.CutBudget COMMAND experiment_core_checks B08.Trees.CutBu
 add_test(NAME B08.Trees.Connection COMMAND experiment_core_checks B08.Trees.Connection)
 add_test(NAME B08.Trees.Lineage COMMAND experiment_core_checks B08.Trees.Lineage)
 set_tests_properties(B08.Trees.Projection B08.Trees.CutBudget B08.Trees.Connection B08.Trees.Lineage PROPERTIES TIMEOUT 10)
+add_test(NAME B09.Environment.Contact COMMAND experiment_core_checks B09.Environment.Contact)
+add_test(NAME B09.Environment.RainAndDrying COMMAND experiment_core_checks B09.Environment.RainAndDrying)
+add_test(NAME B09.Environment.MaterialTransfer COMMAND experiment_core_checks B09.Environment.MaterialTransfer)
+add_test(NAME B09.Environment.EpochOutcome COMMAND experiment_core_checks B09.Environment.EpochOutcome)
+set_tests_properties(B09.Environment.Contact B09.Environment.RainAndDrying B09.Environment.MaterialTransfer B09.Environment.EpochOutcome PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.MediaPresentation PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.CheckpointParticipant PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.MaterialTransaction PROPERTIES TIMEOUT 10)

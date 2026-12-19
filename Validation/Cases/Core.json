@@ -39,5 +39,9 @@
   "B08.Trees.Projection",
   "B08.Trees.CutBudget",
   "B08.Trees.Connection",
-  "B08.Trees.Lineage"
+  "B08.Trees.Lineage",
+  "B09.Environment.Contact",
+  "B09.Environment.RainAndDrying",
+  "B09.Environment.MaterialTransfer",
+  "B09.Environment.EpochOutcome"
 ]
