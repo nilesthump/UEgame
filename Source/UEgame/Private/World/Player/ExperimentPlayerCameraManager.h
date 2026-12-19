@@ -17,6 +17,7 @@ public:
 protected:
     virtual void DoUpdateCamera(float DeltaTime) override;
 private:
+    friend class FPlayerCheckpointParticipant;
     bool bFirstPerson{};
     uint64 Revision{1}, Serial{};
     FVector TangentHeading{FVector::ForwardVector};

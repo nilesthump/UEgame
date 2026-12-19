@@ -165,6 +165,10 @@ void UExperimentRecoveryCoordinator::PumpOperation(ExperimentMoment Now,double P
         BeginRecovery(false,ProcessNow,Now);
         return;
     }
+    // A resumed world stays closed from the first install through activation.
+    // Recheck on every pump: resizing or replacing the local viewport revokes its paint.
+    const uint64 Cover = GetCoverGeneration();
+    if (Cover && !Director->CanAdvanceUnderCover(Cover)) return;
     switch (State)
     {
     case StateType::Idle:
@@ -201,6 +205,13 @@ void UExperimentRecoveryCoordinator::PumpCapture(ExperimentMoment Now,double Pro
 {
     const auto View = Session->View();
     if (!View) { Pause(TEXT("轮次已卸载")); return; }
+    // A later tick (including a deferred freeze) must still describe the cut
+    // that was rebuilt. Freezing first could mask a lost binding or media gate.
+    if (CurrentPurpose == Purpose::RecoveryContinuation && !World->VerifyRestoredCut(true))
+    {
+        Pause(TEXT("续存前恢复状态发生变化，请重新验证世界绑定"));
+        return;
+    }
     if (!CaptureBarrier)
     {
         uint64 Id{};

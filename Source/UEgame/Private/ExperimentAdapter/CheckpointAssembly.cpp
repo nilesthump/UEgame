@@ -11,6 +11,9 @@
 #include "Persistence/ExperimentWorldSnapshotComponent.h"
 #include "World/Spherical/SphericalWorldRoot.h"
 #include "World/Navigation/SphericalNavigationComponent.h"
+#include "World/Player/ExperimentCharacter.h"
+#include "World/Player/PlayerCheckpointParticipant.h"
+#include "GameFramework/PlayerController.h"
 
 experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDirector* Director,
     const FString& ExperimentRoot, uint64 ResumeRun)
@@ -43,6 +46,7 @@ experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDire
     }
     using namespace experiment::checkpoint;
     TWeakObjectPtr<USphericalNavigationComponent> Navigation;
+    TWeakObjectPtr<AExperimentCharacter> Player;
     if (!Recovery->CanRestoreTerminalWithoutWorld() && (!Root.IsValid() || !Snapshot->RegisterParticipant<FSphericalCheckpointValue>(Domain::Spherical, *Root.Get(),
         Root->GetCheckpointParticipant(), &FSphericalCheckpointValue::Encode, &FSphericalCheckpointValue::Decode)))
     {
@@ -54,9 +58,15 @@ experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDire
         if (Director->UsesPlayerPawn())
         {
             Navigation = Director->GetWorldNavigation();
-            if (!Navigation.IsValid() || !Director->PrepareWorldNavigation(Run, Session->RecoveryGeneration()) ||
+            auto* Controller = Director->GetWorld()->GetFirstPlayerController();
+            if (Controller && Controller->IsLocalController())
+                Player = Cast<AExperimentCharacter>(Controller->GetPawn());
+            if (!Player.IsValid() || Player->GetController() != Controller ||
+                !Navigation.IsValid() || !Director->PrepareWorldNavigation(Run, Session->RecoveryGeneration()) ||
                 !Snapshot->RegisterParticipant<FSphericalNavCheckpointValue>(Domain::Navigation, *Navigation.Get(),
-                    Navigation->GetCheckpointParticipant(), &FSphericalNavCheckpointValue::Encode, &FSphericalNavCheckpointValue::Decode))
+                    Navigation->GetCheckpointParticipant(), &FSphericalNavCheckpointValue::Encode, &FSphericalNavCheckpointValue::Decode) ||
+                !Snapshot->RegisterParticipant<FPlayerCheckpointValue>(Domain::Player, *Player.Get(),
+                    Player->GetCheckpointParticipant(), &FPlayerCheckpointValue::Encode, &FPlayerCheckpointValue::Decode))
             {
                 UnbindWorld(Director);
                 return 0;
@@ -72,16 +82,19 @@ experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDire
             return 0;
         }
     }
-    const bool bRequiresNavigation = Navigation.IsValid();
-    Snapshot->SetInventoryResolver([Root, Navigation, bRequiresNavigation, Audio = AudioCheckpoint](experiment::ExperimentPhase, const FCheckpointEnvelope*, FCheckpointWorldInventory& Out)
+    const bool bRequiresPlayer = Director->UsesPlayerPawn();
+    Snapshot->SetInventoryResolver([Root, Navigation, Player, bRequiresPlayer, Audio = AudioCheckpoint](experiment::ExperimentPhase, const FCheckpointEnvelope*, FCheckpointWorldInventory& Out)
     {
         if (!Root.IsValid() || !Root->GetResolvedFrame() || !Audio) return false;
         Out.SpatialRevision = Root->GetSpatialRevision();
         Out.Domains.Add(Root->GetCheckpointParticipant().GetVersion());
-        if (bRequiresNavigation)
+        if (bRequiresPlayer)
         {
-            if (!Navigation.IsValid()) return false;
+            if (!Navigation.IsValid() || !Player.IsValid() || !Player->IsLocallyControlled() ||
+                !Player->GetController() || Player->GetController()->GetPawn() != Player.Get()) return false;
             Out.Domains.Add(Navigation->GetCheckpointParticipant().GetVersion());
+            Out.Domains.Add(Player->GetCheckpointParticipant().GetVersion());
+            Out.Entities.Add(FPlayerCheckpointParticipant::GetEntityVersion());
         }
         Out.Domains.Add(Audio->GetVersion());
         return true;

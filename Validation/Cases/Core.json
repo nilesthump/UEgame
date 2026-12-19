@@ -21,5 +21,15 @@
   "B04.Navigation.ChartRoundTrip",
   "B04.Navigation.ChartScaleBounds",
   "B05.Player.DodgeThreatSelection",
-  "B05.Player.DodgeEligibility"
+  "B05.Player.DodgeEligibility",
+  "B06.Combat.LatitudePath",
+  "B06.Combat.LaunchDomain",
+  "B06.Combat.AttackDirection",
+  "B06.Combat.ContactGroup",
+  "B06.Combat.DamageAndLanding",
+  "B06.Combat.ProjectileOrder",
+  "B10.Revisit.BranchSelection",
+  "B10.Revisit.ApproachAndNudge",
+  "B10.Revisit.MediaDelivery",
+  "B10.Revisit.ReadContinuity"
 ]

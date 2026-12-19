@@ -1,6 +1,7 @@
 #pragma once
 #include "GameFramework/Character.h"
 #include "World/Player/PlayerCombatInput.h"
+#include "World/Player/PlayerCheckpointParticipant.h"
 #include "ExperimentCharacter.generated.h"
 
 class UCameraComponent;
@@ -17,6 +18,9 @@ public:
     explicit AExperimentCharacter(const FObjectInitializer& Init);
     bool ResetForRun(FSphericalMotionKey Key, ASphericalWorldRoot& Root, UExperimentPlayerConfig& Config,
         TFunction<bool()> InGameplay, TFunction<std::optional<double>()> InClock);
+    bool BindForRestore(FSphericalMotionKey Key, ASphericalWorldRoot& Root, UExperimentPlayerConfig& Config,
+        TFunction<bool()> InGameplay, TFunction<std::optional<double>()> InClock);
+    FPlayerCheckpointParticipant& GetCheckpointParticipant() { return Checkpoint; }
     void ReleasePlayerBinding();
     bool CanPlay() const;
     bool IsBoundToRoot(const ASphericalWorldRoot* Root) const;
@@ -38,6 +42,8 @@ public:
 protected:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
+    friend class FPlayerCheckpointParticipant;
+    FPlayerCheckpointParticipant Checkpoint{*this};
     UPROPERTY() TObjectPtr<UCameraComponent> Eye;
     UPROPERTY() TObjectPtr<USpringArmComponent> Arm;
     UPROPERTY() TObjectPtr<UCameraComponent> Chase;

@@ -1,5 +1,11 @@
 #include "UI/Recovery/ExperimentRecoveryWidget.h"
 #include "Persistence/ExperimentRecoveryCoordinator.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "Rendering/DrawElements.h"
+#include "Styling/CoreStyle.h"
+#include "UnrealClient.h"
+#include "Widgets/SWindow.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBox.h"
@@ -8,12 +14,73 @@
 #include "Widgets/Text/STextBlock.h"
 
 using Status = EExperimentRecoveryState;
+class SRecoveryBackdrop final : public SBox
+{
+public:
+    TWeakObjectPtr<UExperimentRecoveryCoordinator> Owner;
+
+    bool IsCurrent(const UExperimentRecoveryCoordinator* Active,uint64 Generation) const
+    {
+        if (!Active || Active!=Owner.Get() || !Generation || Generation!=PaintedGeneration ||
+            Active->GetCoverGeneration()!=Generation || !PaintedFrame || GFrameCounter>PaintedFrame+1) return false;
+        const auto* World=Active->GetWorld();
+        auto* Client=World ? World->GetGameViewport() : nullptr;
+        return Client && Client->Viewport && Client->Viewport==PaintedViewport &&
+            Client->GetWindow().Get()==PaintedWindow && Client->Viewport->GetSizeXY()==PaintedSize;
+    }
+
+    virtual int32 OnPaint(const FPaintArgs& Args,const FGeometry& Geometry,const FSlateRect& Clip,
+        FSlateWindowElementList& Elements,int32 Layer,const FWidgetStyle& Style,bool bEnabled) const override
+    {
+        PaintedGeneration=0;
+        const auto* Active=Owner.Get();
+        const uint64 Generation=Active ? Active->GetCoverGeneration() : 0;
+        if (Generation)
+        {
+            FSlateDrawElement::MakeBox(Elements,Layer++,Geometry.ToPaintGeometry(),
+                FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")),ESlateDrawEffect::None,FLinearColor::Black);
+            const auto* World=Active->GetWorld();
+            auto* Client=World ? World->GetGameViewport() : nullptr;
+            if (Client && Client->Viewport && bEnabled && Style.GetColorAndOpacityTint().A>=1.f &&
+                Client->GetWindow() && Client->GetWindow().Get()==Elements.GetRenderWindow())
+            {
+                const auto Bounds=Geometry.GetRenderBoundingRect();
+                const auto Size=Client->Viewport->GetSizeXY();
+                if (Size.X>0 && Size.Y>0 && FMath::Abs(Bounds.Right-Bounds.Left-Size.X)<=1.f &&
+                    FMath::Abs(Bounds.Bottom-Bounds.Top-Size.Y)<=1.f && Bounds.Left>=Clip.Left-.5f &&
+                    Bounds.Top>=Clip.Top-.5f && Bounds.Right<=Clip.Right+.5f && Bounds.Bottom<=Clip.Bottom+.5f)
+                {
+                    PaintedGeneration=Generation;
+                    PaintedFrame=GFrameCounter;
+                    PaintedWindow=Elements.GetRenderWindow();
+                    PaintedViewport=Client->Viewport;
+                    PaintedSize=Size;
+                }
+            }
+        }
+        return SBox::OnPaint(Args,Geometry,Clip,Elements,Layer,Style,bEnabled);
+    }
+private:
+    mutable uint64 PaintedGeneration{}, PaintedFrame{};
+    mutable const FViewport* PaintedViewport{};
+    mutable const SWindow* PaintedWindow{};
+    mutable FIntPoint PaintedSize{};
+};
+
+bool UExperimentRecoveryWidget::HasCurrentCover(const UExperimentRecoveryCoordinator* Active,uint64 Generation) const
+{
+    return Coordinator==Active && IsInViewport() && IsVisible() && GetRenderOpacity()>=1.f &&
+        Backdrop && Backdrop->IsCurrent(Active,Generation);
+}
+
 void UExperimentRecoveryWidget::Bind(UExperimentRecoveryCoordinator* Owner)
 {
+    if (Backdrop) Backdrop->Owner=Owner;
     Coordinator = Owner; Choose = {}; RefreshRuns = {}; Runs.Reset(); bConfirmEnd = false; bRunOpenFailed = false; RebuildRunList();
 }
 void UExperimentRecoveryWidget::ShowRunSelection(TArray<FCheckpointRunEntry> Inventory,TFunction<bool(uint64)> Select,FRefreshRuns Refresh)
 {
+    if (Backdrop) Backdrop->Owner.Reset();
     Coordinator = nullptr; Choose = MoveTemp(Select); RefreshRuns=MoveTemp(Refresh);
     Runs = MoveTemp(Inventory); bConfirmEnd = false; bRunOpenFailed = false;
     RebuildRunList();
@@ -64,6 +131,7 @@ FReply UExperimentRecoveryWidget::SelectRun(uint64 Run)
 void UExperimentRecoveryWidget::ReleaseSlateResources(bool bReleaseChildren)
 {
     Super::ReleaseSlateResources(bReleaseChildren);
+    Backdrop.Reset();
     RunList.Reset();
     FirstChoice.Reset(); ContinueButton.Reset(); ExportButton.Reset(); NextButton.Reset();
 }
@@ -146,7 +214,8 @@ TSharedRef<SWidget> UExperimentRecoveryWidget::RebuildWidget()
     SetIsFocusable(true);
     SAssignNew(RunList,SVerticalBox);
     RebuildRunList();
-    return SNew(SBox).HAlign(HAlign_Center).VAlign(VAlign_Center)
+    ForceVolatile(true);
+    SAssignNew(Backdrop,SRecoveryBackdrop).HAlign(HAlign_Center).VAlign(VAlign_Center)
         .Visibility_UObject(this,&UExperimentRecoveryWidget::PanelVisibility)
         [SNew(SBorder).Padding(16)
         [SNew(SVerticalBox)
@@ -170,4 +239,6 @@ TSharedRef<SWidget> UExperimentRecoveryWidget::RebuildWidget()
             [SNew(SButton).Text_UObject(this,&UExperimentRecoveryWidget::EndLabel)
                 .Visibility_UObject(this,&UExperimentRecoveryWidget::EndVisibility)
                 .OnClicked_UObject(this,&UExperimentRecoveryWidget::EndRun)]]];
+    Backdrop->Owner=Coordinator.Get();
+    return Backdrop.ToSharedRef();
 }

@@ -30,7 +30,8 @@ UExperimentMovementComponent* AExperimentCharacter::PlayerMovement() const
 bool AExperimentCharacter::ResetForRun(FSphericalMotionKey Key,ASphericalWorldRoot& Root,UExperimentPlayerConfig& Config,
     TFunction<bool()> InGameplay,TFunction<std::optional<double>()> InClock)
 {
-    if (!InGameplay || !InClock || !Config.IsConfigured() || GetWorld() != Root.GetWorld() ||
+    if (!InGameplay || !InClock || !Config.IsConfigured() || Config.CheckpointRevision<=0 ||
+        Checkpoint.IsFrozen() || Checkpoint.IsRestoring() || GetWorld() != Root.GetWorld() ||
         !Root.GetResolvedFrameForRun(Key.Run,Key.RecoveryGeneration,Key.SpatialRevision)) return false;
     const auto Current = PlayerMovement()->GetMotionKey();
     if (Current == Key && (SpatialRoot.Get() != &Root || PlayerConfig != &Config)) return false;
@@ -42,6 +43,8 @@ bool AExperimentCharacter::ResetForRun(FSphericalMotionKey Key,ASphericalWorldRo
         if (Current.Run || PlayerConfig) ReleasePlayerBinding();
         if (!PlayerMovement()->BindMotionContext(Key,Root,Config.Locomotion)) return false;
         PlayerMovement()->ClearDodge();
+        NextOccurrence = PlayerMovement()->NextDodge = 0;
+        Checkpoint.BeginBinding(Key,Root,Config);
         if (auto* PC=Cast<AExperimentPlayerController>(Controller)) PC->InterruptPlayerInput(EPlayerInterruption::World);
     }
     SpatialRoot = &Root;
@@ -52,6 +55,19 @@ bool AExperimentCharacter::ResetForRun(FSphericalMotionKey Key,ASphericalWorldRo
     Arm->TargetArmLength = Config.ArmLengthCm;
     Arm->ProbeSize = Config.EyeProbeCm;
     Arm->SetRelativeLocation(FVector(0,0,Config.EyeHeightCm));
+    if (auto* PC=Cast<AExperimentPlayerController>(Controller)) PC->RefreshPlayerBindings();
+    return true;
+}
+bool AExperimentCharacter::BindForRestore(FSphericalMotionKey Key,ASphericalWorldRoot& Root,UExperimentPlayerConfig& Config,
+    TFunction<bool()> InGameplay,TFunction<std::optional<double>()> InClock)
+{
+    if (!InGameplay || !InClock || !Checkpoint.CanRebind(Key,Root,Config) ||
+        !PlayerMovement()->BindMotionContext(Key,Root,Config.Locomotion)) return false;
+    SpatialRoot=&Root;
+    PlayerConfig=&Config;
+    Gameplay=MoveTemp(InGameplay);
+    Clock=MoveTemp(InClock);
+    Checkpoint.Binding=Key;
     if (auto* PC=Cast<AExperimentPlayerController>(Controller)) PC->RefreshPlayerBindings();
     return true;
 }
@@ -72,7 +88,8 @@ void AExperimentCharacter::ReleasePlayerBinding()
 bool AExperimentCharacter::CanPlay() const
 {
     const auto Key = PlayerMovement()->GetMotionKey();
-    return Key.Run && SpatialRoot.IsValid() && SpatialRoot->CanDriveMovement(Key.Run,Key.RecoveryGeneration) &&
+    return Key.Run && !Checkpoint.IsFrozen() && !Checkpoint.IsRestoring() &&
+        SpatialRoot.IsValid() && SpatialRoot->CanDriveMovement(Key.Run,Key.RecoveryGeneration) &&
         Gameplay && Gameplay();
 }
 bool AExperimentCharacter::IsBoundToRoot(const ASphericalWorldRoot* Root) const
@@ -92,6 +109,7 @@ FPlayerCombatStatus AExperimentCharacter::GetCombatStatus() const
 }
 FPlayerOccurrence AExperimentCharacter::OrderOccurrence()
 {
+    if (Checkpoint.IsFrozen() || Checkpoint.IsRestoring() || NextOccurrence==MAX_uint64) return {};
     const auto Time = SamplePlayerWorldSeconds();
     return Time ? FPlayerOccurrence{*Time,++NextOccurrence} : FPlayerOccurrence{};
 }

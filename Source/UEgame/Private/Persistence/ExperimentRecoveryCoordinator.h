@@ -33,6 +33,10 @@ public:
     void CancelForWorld();
 
     EExperimentRecoveryState GetState() const { return State; }
+    uint64 GetCoverGeneration() const
+    {
+        return RestoreSource && !bTerminal ? SessionKey.generation : 0;
+    }
     bool OwnsRunStore(const FExperimentCheckpointStore& Candidate) const
     {
         return State != EExperimentRecoveryState::Detached && &Candidate == &Store;

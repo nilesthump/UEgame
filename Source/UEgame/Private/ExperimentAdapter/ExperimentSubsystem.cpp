@@ -145,6 +145,13 @@ TOptional<experiment::ExperimentViewProjection> UExperimentSubsystem::View() con
     if (!Session) return {};
     return Session->View();
 }
+std::optional<experiment::RescueMethod> UExperimentSubsystem::LockedRescueMethod(
+    const AExperimentWorldDirector* Director, experiment::RunId Run) const
+{
+    if (!IsCurrentBinding(Director, Run)) return std::nullopt;
+    const auto Outcome = Session->RescueOutcome();
+    return Outcome && Outcome->succeeded ? Outcome->method : std::nullopt;
+}
 void UExperimentSubsystem::Deinitialize()
 {
     ReleaseRecovery();

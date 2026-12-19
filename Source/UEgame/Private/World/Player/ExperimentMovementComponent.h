@@ -17,6 +17,8 @@ public:
 protected:
     virtual void PhysCustom(float DeltaSeconds, int32 Iterations) override;
 private:
+    friend class FPlayerCheckpointParticipant;
+    friend class AExperimentCharacter;
     struct FDodgeRuntime
     {
         FSphericalMotionKey Key;

@@ -14,7 +14,10 @@ set(CMAKE_UNITY_BUILD OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CORE_ROOT Source/UEgame/Private/ExperimentCore)
 set(CORE_SOURCES ${CORE_ROOT}/src/Session/ExperimentSession.cpp ${CORE_ROOT}/src/Session/SessionCheckpoint.cpp
-    ${CORE_ROOT}/src/Spherical/SphericalMath.cpp ${CORE_ROOT}/src/Navigation/NavChartMath.cpp)
+    ${CORE_ROOT}/src/Spherical/SphericalMath.cpp ${CORE_ROOT}/src/Navigation/NavChartMath.cpp
+    ${CORE_ROOT}/src/Combat/AttackDirectionRules.cpp ${CORE_ROOT}/src/Combat/LatitudeTrajectory.cpp
+    ${CORE_ROOT}/src/Combat/CombatRules.cpp
+    ${CORE_ROOT}/src/Revisit/RevisitRules.cpp)
 # UBT discovers all module cpp files: reject omissions in this explicit list.
 file(GLOB_RECURSE DISCOVERED_CORE CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CORE_ROOT}/src/*.cpp)
 list(SORT CORE_SOURCES)
@@ -60,6 +63,19 @@ set_tests_properties(B04.Navigation.ChartRoundTrip B04.Navigation.ChartScaleBoun
 add_test(NAME B05.Player.DodgeThreatSelection COMMAND experiment_core_checks B05.Player.DodgeThreatSelection)
 add_test(NAME B05.Player.DodgeEligibility COMMAND experiment_core_checks B05.Player.DodgeEligibility)
 set_tests_properties(B05.Player.DodgeThreatSelection B05.Player.DodgeEligibility PROPERTIES TIMEOUT 10)
+add_test(NAME B06.Combat.LatitudePath COMMAND experiment_core_checks B06.Combat.LatitudePath)
+add_test(NAME B06.Combat.LaunchDomain COMMAND experiment_core_checks B06.Combat.LaunchDomain)
+add_test(NAME B06.Combat.AttackDirection COMMAND experiment_core_checks B06.Combat.AttackDirection)
+set_tests_properties(B06.Combat.LatitudePath B06.Combat.LaunchDomain B06.Combat.AttackDirection PROPERTIES TIMEOUT 10)
+add_test(NAME B06.Combat.ContactGroup COMMAND experiment_core_checks B06.Combat.ContactGroup)
+add_test(NAME B06.Combat.DamageAndLanding COMMAND experiment_core_checks B06.Combat.DamageAndLanding)
+add_test(NAME B06.Combat.ProjectileOrder COMMAND experiment_core_checks B06.Combat.ProjectileOrder)
+set_tests_properties(B06.Combat.ContactGroup B06.Combat.DamageAndLanding B06.Combat.ProjectileOrder PROPERTIES TIMEOUT 10)
+add_test(NAME B10.Revisit.BranchSelection COMMAND experiment_core_checks B10.Revisit.BranchSelection)
+add_test(NAME B10.Revisit.ApproachAndNudge COMMAND experiment_core_checks B10.Revisit.ApproachAndNudge)
+add_test(NAME B10.Revisit.MediaDelivery COMMAND experiment_core_checks B10.Revisit.MediaDelivery)
+add_test(NAME B10.Revisit.ReadContinuity COMMAND experiment_core_checks B10.Revisit.ReadContinuity)
+set_tests_properties(B10.Revisit.BranchSelection B10.Revisit.ApproachAndNudge B10.Revisit.MediaDelivery B10.Revisit.ReadContinuity PROPERTIES TIMEOUT 10)
 set_tests_properties(B03.Spherical.SpatialProjection PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.InputFeedbackCorrelation PROPERTIES TIMEOUT 10)
 set_tests_properties(B02.Contracts.MediaPresentation PROPERTIES TIMEOUT 10)

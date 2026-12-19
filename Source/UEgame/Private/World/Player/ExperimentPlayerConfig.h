@@ -11,6 +11,7 @@ class UExperimentPlayerConfig final : public UDataAsset
 {
     GENERATED_BODY()
 public:
+    UPROPERTY(EditAnywhere,meta=(ClampMin="1")) int64 CheckpointRevision = 1;
     UPROPERTY(EditAnywhere) TObjectPtr<UInputMappingContext> Gameplay;
     UPROPERTY(EditAnywhere) TObjectPtr<UInputMappingContext> MapInspect;
     UPROPERTY(EditAnywhere) TMap<FName,TObjectPtr<UInputAction>> Actions;

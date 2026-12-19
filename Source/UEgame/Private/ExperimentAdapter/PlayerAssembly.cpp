@@ -6,6 +6,7 @@
 #include "World/Player/ExperimentCharacter.h"
 #include "World/Player/ExperimentMovementComponent.h"
 #include "World/Player/ExperimentPlayerConfig.h"
+#include "World/Player/PlayerCheckpointParticipant.h"
 #include "World/Spherical/SphericalWorldRoot.h"
 
 bool AExperimentWorldDirector::UsesPlayerPawn() const
@@ -34,7 +35,7 @@ void AExperimentWorldDirector::RefreshPlayerAssembly()
         PlayerConfig = LoadObject<UExperimentPlayerConfig>(nullptr,
             TEXT("/Game/UEgame/Player/DA_ExperimentPlayer.DA_ExperimentPlayer"));
     if (!PlayerConfig || PlayerBindingRevision == MAX_uint64) return;
-    constexpr uint64 LocalPlayerEntity = 1;
+    const uint64 LocalPlayerEntity = FPlayerCheckpointParticipant::GetEntityVersion().entity;
     const FSphericalMotionKey Key{BindingRun, LocalPlayerEntity, ++PlayerBindingRevision,
         Root->GetSpatialRevision(), View->recoveryGeneration};
     const TWeakObjectPtr<AExperimentWorldDirector> DirectorRef(this);
@@ -52,7 +53,10 @@ void AExperimentWorldDirector::RefreshPlayerAssembly()
         const auto Time = Host->SampleBranchClock();
         return Time ? std::optional<double>(Time->engineWorldSeconds) : std::nullopt;
     };
-    if (Character->ResetForRun(Key, *Root, *PlayerConfig, MoveTemp(Gameplay), MoveTemp(Clock)))
+    const bool bBound = Character->GetCheckpointParticipant().IsRestoring()
+        ? Character->BindForRestore(Key, *Root, *PlayerConfig, MoveTemp(Gameplay), MoveTemp(Clock))
+        : Character->ResetForRun(Key, *Root, *PlayerConfig, MoveTemp(Gameplay), MoveTemp(Clock));
+    if (bBound)
     {
         PlayerCharacter = Character;
         PC->SetViewTarget(Character);

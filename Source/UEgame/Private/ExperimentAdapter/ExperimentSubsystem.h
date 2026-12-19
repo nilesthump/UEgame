@@ -35,6 +35,8 @@ public:
     bool NotifyBootstrapReady(AExperimentWorldDirector* Director, experiment::RunId Run);
     bool IsCurrentBinding(const AExperimentWorldDirector* Director, experiment::RunId Run) const;
     TOptional<experiment::ExperimentViewProjection> View() const;
+    std::optional<experiment::RescueMethod> LockedRescueMethod(
+        const AExperimentWorldDirector* Director, experiment::RunId Run) const;
     std::optional<experiment::ExperimentSessionCheckpoint> CaptureSession(
         const AExperimentWorldDirector* Director, experiment::SessionCaptureKey Key) const;
     bool ValidateSessionRestore(const AExperimentWorldDirector* Director,
