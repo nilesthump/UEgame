@@ -3,10 +3,12 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "experiment/Session/ExperimentSession.h"
 #include "Contracts/WorldReceipt.h"
+#include "Audio/LocalAudioSettings.h"
 #include "ExperimentSubsystem.generated.h"
 
 class AExperimentWorldDirector;
 class ABootstrapPlayerController;
+class ULocalPlayer;
 
 // Session outlives world actors; binding identity prevents late world callbacks.
 UCLASS()
@@ -14,6 +16,11 @@ class UExperimentSubsystem final : public UGameInstanceSubsystem
 {
     GENERATED_BODY()
 public:
+    const FLocalAudioSettings& GetAudioSettings() const { return AudioSettings; }
+    bool ApplyAudioSettingsIntent(const ULocalPlayer* Player, const FLocalAudioSettings& Requested);
+    DECLARE_MULTICAST_DELEGATE_TwoParams(FOnAudioSettingsChanged, const FLocalAudioSettings&, bool);
+    FOnAudioSettingsChanged OnAudioSettingsChanged;
+    bool AllowsGameplay() const;
     experiment::RunId BindWorld(AExperimentWorldDirector* Director);
     void BindPlayerPresentation(ABootstrapPlayerController* Player);
     void UnbindWorld(AExperimentWorldDirector* Director);
@@ -49,6 +56,7 @@ public:
     virtual void Deinitialize() override;
 private:
     TUniquePtr<experiment::ExperimentSession> Session;
+    FLocalAudioSettings AudioSettings;
     TWeakObjectPtr<AExperimentWorldDirector> BoundDirector;
     experiment::RunId NextRunId = 1;
 };

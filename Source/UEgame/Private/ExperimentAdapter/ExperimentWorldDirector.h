@@ -7,6 +7,9 @@
 class ABootstrapMarker;
 class UTextRenderComponent;
 class UExperimentSubsystem;
+class URevisitVoiceComponent;
+class UExperimentAudioWorldComponent;
+class UExperimentAudioConfig;
 class ASphericalWorldRoot;
 class USphericalWorldConfig;
 class SWidget;
@@ -22,6 +25,8 @@ public:
     AExperimentWorldDirector();
     bool IsBootstrapAssembled() const;
     bool HasObservableAftermath() const;
+    URevisitVoiceComponent* GetVoiceComponent() const { return VoiceComponent; }
+    UExperimentAudioWorldComponent* GetWorldAudio() const { return WorldAudio; }
     ASphericalWorldRoot* GetSpatialRoot() const;
     USphericalWorldConfig* LoadSpatialConfig() const;
     experiment::EncounterSnapshot SampleBootstrapEncounter(experiment::RunId Run, experiment::BatchId Batch) const;
@@ -88,12 +93,16 @@ private:
     friend class UExperimentSubsystem;
     void CreateSpatialWorld();
     void ReleaseSpatialWorld();
+    void BindWorldAudio(uint64 Run, uint64 Generation);
+    UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<UExperimentAudioConfig> AudioConfig;
     UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<USphericalWorldConfig> SphericalConfig;
     TWeakObjectPtr<ASphericalWorldRoot> SpatialRoot;
     bool ExecuteBootstrapEffect(const experiment::ExperimentEffect& Effect);
     UPROPERTY()
     TObjectPtr<UTextRenderComponent> StatusText;
     UPROPERTY() TArray<TObjectPtr<ABootstrapMarker>> Markers;
+    UPROPERTY() TObjectPtr<URevisitVoiceComponent> VoiceComponent;
+    UPROPERTY() TObjectPtr<UExperimentAudioWorldComponent> WorldAudio;
     bool bGrayboxStopped = false;
     TWeakObjectPtr<UExperimentSubsystem> Adapter;
     experiment::RunId BindingRun = 0;

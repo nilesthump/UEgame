@@ -1,4 +1,7 @@
 #include "ExperimentSubsystem.h"
+#include "Audio/RevisitVoiceComponent.h"
+#include "Audio/ExperimentAudioWorldComponent.h"
+#include "Engine/LocalPlayer.h"
 #include "ExperimentWorldDirector.h"
 #include "BootstrapMarker.h"
 #include "BootstrapPlayerController.h"
@@ -7,6 +10,26 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
+
+bool UExperimentSubsystem::ApplyAudioSettingsIntent(const ULocalPlayer* Player, const FLocalAudioSettings& Requested)
+{
+    check(IsInGameThread());
+    if (!Player || Player != GetGameInstance()->GetFirstGamePlayer() || !Requested.HasValidLevels() ||
+        Requested.Revision != AudioSettings.Revision) return false;
+    if (Requested.Master == AudioSettings.Master && Requested.Effects == AudioSettings.Effects &&
+        Requested.Environment == AudioSettings.Environment && Requested.Voice == AudioSettings.Voice) return true;
+    const bool bModeChanged = Requested.IsVoiceMuted() != AudioSettings.IsVoiceMuted();
+    AudioSettings = Requested;
+    ++AudioSettings.Revision;
+    if (BoundDirector.IsValid()) BoundDirector->GetWorldAudio()->ApplyLocalLevels(AudioSettings);
+    OnAudioSettingsChanged.Broadcast(AudioSettings, bModeChanged);
+    return true;
+}
+
+bool UExperimentSubsystem::AllowsGameplay() const
+{
+    return Session && BoundDirector.IsValid();
+}
 
 experiment::RunId UExperimentSubsystem::BindWorld(AExperimentWorldDirector* Director)
 {
@@ -19,6 +42,7 @@ experiment::RunId UExperimentSubsystem::BindWorld(AExperimentWorldDirector* Dire
     Session = MakeUnique<experiment::ExperimentSession>(NextRunId++);
     BoundDirector = Director;
     Director->CreateSpatialWorld();
+    Director->BindWorldAudio(Session->View().runId, Session->RecoveryGeneration());
     if (auto* Root = Director->GetSpatialRoot()) Root->BindCheckpointRun(Session->View().runId, 0);
     BindPlayerPresentation(Cast<ABootstrapPlayerController>(Director->GetWorld()->GetFirstPlayerController()));
     NextSequence = 1; NextBatch = 1;
@@ -47,6 +71,8 @@ void UExperimentSubsystem::UnbindWorld(AExperimentWorldDirector* Director)
     {
         if (auto* Player = Cast<ABootstrapPlayerController>(Director->GetWorld()->GetFirstPlayerController()))
             Player->GetMinimap()->BindSpatial(nullptr, nullptr);
+        Director->GetVoiceComponent()->ResetForBinding();
+        Director->GetWorldAudio()->ResetForBinding();
         Director->ReleaseSpatialWorld();
         Director->RemoveTransitionCover();
         Director->RemoveTownDialogue();
@@ -70,6 +96,8 @@ void UExperimentSubsystem::Deinitialize()
 {
     if (BoundDirector.IsValid())
     {
+        BoundDirector->GetVoiceComponent()->ResetForBinding();
+        BoundDirector->GetWorldAudio()->ResetForBinding();
         BoundDirector->ReleaseSpatialWorld();
         BoundDirector->RemoveTransitionCover();
         BoundDirector->RemoveTownDialogue();
@@ -100,6 +128,8 @@ bool UExperimentSubsystem::InstallSessionRestore(const AExperimentWorldDirector*
     const experiment::ExperimentSessionCheckpoint& Value, experiment::SessionRestoreKey Key)
 {
     if (!ValidateSessionRestore(Director, Value, Key) || !Session->CommitCheckpointRestore(Value, Key)) return false;
+    Director->GetVoiceComponent()->ResetForBinding();
+    Director->GetWorldAudio()->ResetForBinding();
     NextSequence = FMath::Max<uint64>(NextSequence, Value.latestFactSequence + 1);
     NextBatch = FMath::Max<experiment::BatchId>(NextBatch, Value.lastSettledBatch + 1);
     return true;
@@ -110,7 +140,10 @@ experiment::ExperimentStepEffects UExperimentSubsystem::ActivateSessionRestore(
 {
     check(IsInGameThread());
     if (!IsCurrentBinding(Director, CommittedAndReady.source.run)) return {};
-    return Session->ActivateRecoveredCheckpoint(CommittedAndReady);
+    auto Result = Session->ActivateRecoveredCheckpoint(CommittedAndReady);
+    if (Result.accepted && BoundDirector.IsValid())
+        BoundDirector->BindWorldAudio(CommittedAndReady.source.run, CommittedAndReady.generation);
+    return Result;
 }
 
 experiment::ExperimentStepEffects UExperimentSubsystem::SubmitWorldReceipt(

@@ -1,5 +1,8 @@
 #include "ExperimentWorldDirector.h"
 #include "ExperimentSubsystem.h"
+#include "Audio/RevisitVoiceComponent.h"
+#include "Audio/ExperimentAudioConfig.h"
+#include "Audio/ExperimentAudioWorldComponent.h"
 #include "World/Spherical/SphericalWorldRoot.h"
 #include "World/Spherical/SphericalWorldConfig.h"
 #include "Components/TextRenderComponent.h"
@@ -24,14 +27,25 @@
 AExperimentWorldDirector::AExperimentWorldDirector()
 {
     PrimaryActorTick.bCanEverTick = true;
+    AudioConfig = TSoftObjectPtr<UExperimentAudioConfig>(FSoftObjectPath(
+        TEXT("/Game/UEgame/Audio/Runtime/DA_ExperimentAudio.DA_ExperimentAudio")));
     SphericalConfig = TSoftObjectPtr<USphericalWorldConfig>(FSoftObjectPath(
         TEXT("/Game/UEgame/World/Spherical/DA_SphericalWorld.DA_SphericalWorld")));
     PrimaryActorTick.bStartWithTickEnabled = false;
     StatusText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("BootstrapStatus"));
+    VoiceComponent = CreateDefaultSubobject<URevisitVoiceComponent>(TEXT("RevisitVoice"));
+    WorldAudio = CreateDefaultSubobject<UExperimentAudioWorldComponent>(TEXT("WorldAudio"));
     SetRootComponent(StatusText);
     StatusText->SetText(FText::FromString(TEXT("B01: preparing bootstrap")));
     StatusText->SetWorldSize(40.f);
     StatusText->SetHorizontalAlignment(EHTA_Center);
+}
+void AExperimentWorldDirector::BindWorldAudio(uint64 Run, uint64 Generation)
+{
+    auto* Instance = GetGameInstance();
+    auto* Host = Instance ? Instance->GetSubsystem<UExperimentSubsystem>() : nullptr;
+    if (Host && Host->IsCurrentBinding(this, Run))
+        WorldAudio->Bind({Run, 1, Generation}, AudioConfig.LoadSynchronous(), Host->GetAudioSettings());
 }
 bool AExperimentWorldDirector::IsBootstrapAssembled() const
 {
@@ -116,6 +130,8 @@ void AExperimentWorldDirector::TryStartBootstrap()
 void AExperimentWorldDirector::EndPlay(const EEndPlayReason::Type Reason)
 {
     ReleaseSpatialWorld();
+    VoiceComponent->ResetForBinding();
+    WorldAudio->ResetForBinding();
     if (TextPreview.IsValid() && GetWorld()->GetGameViewport())
         GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(TextPreview.ToSharedRef());
     TextPreview.Reset();
@@ -189,6 +205,8 @@ bool AExperimentWorldDirector::ExecuteBootstrapEffect(const experiment::Experime
     {
         const auto View = Adapter->View();
         if (!View.IsSet() || View->phase != experiment::ExperimentPhase::Ended) return false;
+        VoiceComponent->ResetForBinding();
+        WorldAudio->ResetForBinding();
         if (View->crowdContentDelivered && View->teacherRecallDelivered)
         {
             DisableInput(GetWorld()->GetFirstPlayerController());
