@@ -97,6 +97,8 @@ public:
                     Route.WorldPath && !Route.WorldPath->GetNavigationDataUsed() && Route.WorldPath->GetPathPoints().Num()>2)) return Clean();
             for (const auto& Point:Route.WorldPath->GetPathPoints())
                 if (!Test.TestTrue(TEXT("Recast references never enter the world path"),Point.NodeRef==INVALID_NAVNODEREF)) return Clean();
+            Test.TestTrue(TEXT("The published revision belongs to this binding's completed route"),
+                Route.NavRevision && Nav->GetPublishedRevision()==Route.NavRevision);
             Prior=Binding;
             Obstacle->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
             const experiment::material::GeometryKey Installed{33,1,1,1};
@@ -114,6 +116,8 @@ public:
             Receiver.GeometryCommitted(Transaction,{&Change,1});
             Test.TestFalse(TEXT("Duplicate geometry revision rejected"),Receiver.WasApplied());
             FSphericalRoute WhileDirty;
+            Test.TestTrue(TEXT("No pickup retry revision during an outstanding geometry change"),
+                Nav->GetPublishedRevision()==0);
             Test.TestEqual(TEXT("Dirty crossing cannot be used"),int32(Nav->FindRoute(Binding,87,1,2,Start,Goal,WhileDirty,Pawn.Get())),
                            int32(ESphericalNavResult::PendingBuild));
             Phase=1;
@@ -122,6 +126,8 @@ public:
         {
             if (Nav->GetBuildStatus()!=ESphericalNavResult::Ready) return false;
             FSphericalRoute Older;
+            Test.TestTrue(TEXT("The completed obstacle rebuild publishes a newer retry revision"),
+                Nav->GetPublishedRevision()>Route.NavRevision);
             if (!Test.TestEqual(TEXT("An older goal has a complete but delayed route"),int32(Nav->FindRoute(
                 Nav->GetBinding(),87,1,1,Start,Goal,Older,Pawn.Get())),int32(ESphericalNavResult::Ready))) return Clean();
             const auto Routed=Nav->FindRoute(Nav->GetBinding(),87,1,2,Start,Goal,Route,Pawn.Get());

@@ -48,6 +48,9 @@ public:
     FSphericalNavCheckpointParticipant& GetCheckpointParticipant() { return Checkpoint; }
     const FSphericalNavGoalValue* GetRestoredGoal(uint64 Entity) const { return RestoredGoals.Find(Entity); }
     ESphericalNavResult GetBuildStatus() const;
+    // Revisions are scoped to a binding. Pending geometry has no published
+    // route revision for pickup retries, even if an old backend still exists.
+    uint64 GetPublishedRevision() const { return GetBuildStatus()==ESphericalNavResult::Ready ? PublishedRevision : 0; }
     FSphericalNavBinding GetBinding() const { return Binding; }
     bool AllowsNavigationMove() const;
     uint64 GetCaptureSerial() const;
