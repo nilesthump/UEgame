@@ -112,6 +112,22 @@ ExperimentStepEffects ExperimentSession::NotifyAftermathObserved(const Aftermath
     return {true, RescueDecision::Continue,
         {IssueEffect(EffectKind::RequestStableSnapshot)}};
 }
+std::optional<RescueDecision> ExperimentSession::TryAdvanceQuietBatch(
+    const EncounterSnapshot& snapshot, ExperimentMoment at) noexcept {
+    // Keep the first settlement as a dated fact. Later snapshots still advance
+    // the batch and clock, even while waiting for discovery or an observation.
+    if (!lastSettledBatch_ || !latestFactMoment_ || awaitingActivation_ ||
+        state_.phase != ExperimentPhase::Rescue || !snapshot.valid || snapshot.runId != state_.runId ||
+        snapshot.recoveryGeneration != recoveryGeneration_ || snapshot.batchId <= lastSettledBatch_ ||
+        !ValidMoment(at) || at.realSeconds < latestFactMoment_->realSeconds ||
+        at.engineWorldSeconds < latestFactMoment_->engineWorldSeconds) return {};
+    const auto decision = ExperimentFlowRules::EvaluateRescue(snapshot,
+        state_.discovery.has_value(), state_.aftermathObserved, state_.swordUsed || state_.magicUsed);
+    if (decision == RescueDecision::Succeeded || decision == RescueDecision::Failed) return {};
+    lastSettledBatch_ = snapshot.batchId;
+    latestFactMoment_ = at;
+    return decision;
+}
 ExperimentStepEffects ExperimentSession::NotifyBatchSettled(const SettlementCompletedFact& fact,
     const EncounterSnapshot& snapshot) {
     // Batch IDs are monotonic stable commit points, unlike independently delivered fact sequences.

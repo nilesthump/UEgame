@@ -21,6 +21,7 @@ public:
         const UExperimentAudioConfig& Config, const FString& TextDigest, uint64 DeviceRevision);
     bool StartPreparedVoice(const FInstanceKey& Key);
     TArray<FNotice> CaptureVoiceStatus(const FInstanceKey& Key);
+    bool OwnsVoiceInstance(const FInstanceKey& Key) const { return IsInGameThread() && Active == Key; }
     bool RequestPause(const FInstanceKey& Key, uint64 FreezeToken);
     bool ResumeOrFault(const FInstanceKey& Key, uint64 FreezeToken);
     void CancelVoice(const FInstanceKey& Key);

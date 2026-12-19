@@ -2,6 +2,9 @@
 #include "ExperimentAdapter/BootstrapGameMode.h"
 #include "ExperimentAdapter/BootstrapPlayerController.h"
 #include "ExperimentAdapter/ExperimentSubsystem.h"
+#include "Combat/ExperimentCombatantComponent.h"
+#include "Combat/ExperimentCombatWorldComponent.h"
+#include "Combat/ExperimentCombatConfig.h"
 #include "Engine/World.h"
 #include "World/Player/ExperimentCharacter.h"
 #include "World/Player/ExperimentMovementComponent.h"
@@ -34,7 +37,10 @@ void AExperimentWorldDirector::RefreshPlayerAssembly()
     if (!PlayerConfig)
         PlayerConfig = LoadObject<UExperimentPlayerConfig>(nullptr,
             TEXT("/Game/UEgame/Player/DA_ExperimentPlayer.DA_ExperimentPlayer"));
-    if (!PlayerConfig || PlayerBindingRevision == MAX_uint64) return;
+    auto* Vital=Character->FindComponentByClass<UExperimentCombatantComponent>();
+    auto* CombatData=CombatConfig.LoadSynchronous();
+    if (!PlayerConfig || !Vital || !Vital->IsRegistered() || !CombatData || !CombatData->ValidateValues() ||
+        PlayerBindingRevision == MAX_uint64) return;
     const uint64 LocalPlayerEntity = FPlayerCheckpointParticipant::GetEntityVersion().entity;
     const FSphericalMotionKey Key{BindingRun, LocalPlayerEntity, ++PlayerBindingRevision,
         Root->GetSpatialRevision(), View->recoveryGeneration};
@@ -58,6 +64,11 @@ void AExperimentWorldDirector::RefreshPlayerAssembly()
         : Character->ResetForRun(Key, *Root, *PlayerConfig, MoveTemp(Gameplay), MoveTemp(Clock));
     if (bBound)
     {
+        if (!Vital->ResetForRun(Key,experiment::CombatRole::Player,*CombatData))
+        {
+            Character->ReleasePlayerBinding();
+            return;
+        }
         PlayerCharacter = Character;
         PC->SetViewTarget(Character);
     }
@@ -65,6 +76,7 @@ void AExperimentWorldDirector::RefreshPlayerAssembly()
 
 void AExperimentWorldDirector::ReleasePlayerAssembly()
 {
+    if (CombatWorld) CombatWorld->StopRun();
     if (auto* Character = PlayerCharacter.Get()) Character->ReleasePlayerBinding();
     PlayerCharacter.Reset();
 }

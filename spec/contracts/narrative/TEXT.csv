@@ -1,9 +1,9 @@
 id,speaker,scene_or_result,text,production_notes,status
-NAR-0001,镇民甲,revisit.crowd.sword,"打从老师在镇上教剑，木匠铺的木剑一早就卖光了。瞧，那几个孩子又去练剑了。","剑术方向群众闲聊，整句可重播，与魔法和混用互斥。CueId=CUE-NAR-0001。",draft
-NAR-0002,镇民乙,revisit.crowd.magic,"我家那丫头也跟老师学魔法去了。这阵子，镇上孩子一凑到一块儿就比划法术。","魔法方向群众闲聊，与剑术和混用互斥。CueId=CUE-NAR-0002。",draft
-NAR-0003,教师,revisit.teacher.mixed,"还认得我吗？我就是当年你从哥布林手里救下的孩子。那天我见你使剑，也见你用魔法。如今我教学生把这两样配合着用，就是跟你学的。","混用方向教师回忆，实际相见后触发。CueId=CUE-NAR-0003。",draft
+NAR-0001,镇民甲,revisit.crowd.sword,"打从老师在镇上教剑，木匠铺的木剑一早就卖光了。瞧，那几个孩子又去练剑了。","剑术方向群众闲聊，整句可重播，与魔法和混用互斥。CueId=CUE-NAR-0001。",final
+NAR-0002,镇民乙,revisit.crowd.magic,"我家那丫头也跟老师学魔法去了。这阵子，镇上孩子一凑到一块儿就比划法术。","魔法方向群众闲聊，与剑术和混用互斥。CueId=CUE-NAR-0002。",final
+NAR-0003,教师,revisit.teacher.mixed,"还认得我吗？我就是当年你从哥布林手里救下的孩子。那天我见你使剑，也见你用魔法。如今我教学生把这两样配合着用，就是跟你学的。","混用方向教师回忆，实际相见后触发。CueId=CUE-NAR-0003。",final
 NAR-0004,旁白,rescue.failure.child-dead,"哭声停了。哥布林还在原地，孩子没有再动。","未获救结果；不提前提示未来人物；CueId=CUE-NAR-0004。",draft
-NAR-0005,教师,revisit.teacher.sword,"是你啊！我就是当年你用剑救下的那个孩子。后来每回握住剑，我都想起你。如今我教孩子们练剑，也盼他们能护住身边的人。","剑术方向教师回忆，实际相见后触发。CueId=CUE-NAR-0005。",draft
-NAR-0006,教师,revisit.teacher.magic,"你还记得从哥布林手里救下的那个孩子吗？就是我。那天你用魔法救了我，我就想学会它。如今镇上的孩子都来跟我学魔法了。","魔法方向教师回忆，实际相见后触发。CueId=CUE-NAR-0006。",draft
-NAR-0007,镇民丙,revisit.crowd.mixed,"老师教的剑术还得配上魔法呢。瞧，镇上这帮孩子，练剑时连法术也一块儿练上了。","混用方向群众闲聊，与剑术和魔法互斥。CueId=CUE-NAR-0007。",draft
-NAR-0008,教师,revisit.teacher.nudge,"哎，等一等！我还有话想跟你说。","三条路线共用，实际相见后离开时短暂挽留，不计作教师回忆。CueId=CUE-NAR-0008。",draft
+NAR-0005,教师,revisit.teacher.sword,"是你啊！我就是当年你用剑救下的那个孩子。后来每回握住剑，我都想起你。如今我教孩子们练剑，也盼他们能护住身边的人。","剑术方向教师回忆，实际相见后触发。CueId=CUE-NAR-0005。",final
+NAR-0006,教师,revisit.teacher.magic,"你还记得从哥布林手里救下的那个孩子吗？就是我。那天你用魔法救了我，我就想学会它。如今镇上的孩子都来跟我学魔法了。","魔法方向教师回忆，实际相见后触发。CueId=CUE-NAR-0006。",final
+NAR-0007,镇民丙,revisit.crowd.mixed,"老师教的剑术还得配上魔法呢。瞧，镇上这帮孩子，练剑时连法术也一块儿练上了。","混用方向群众闲聊，与剑术和魔法互斥。CueId=CUE-NAR-0007。",final
+NAR-0008,教师,revisit.teacher.nudge,"哎，等一等！我还有话想跟你说。","三条路线共用，实际相见后离开时短暂挽留，不计作教师回忆。CueId=CUE-NAR-0008。",final

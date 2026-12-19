@@ -9,6 +9,7 @@ class USpringArmComponent;
 class ASphericalWorldRoot;
 class UExperimentPlayerConfig;
 class UExperimentMovementComponent;
+class UExperimentCombatantComponent;
 
 UCLASS()
 class AExperimentCharacter final : public ACharacter
@@ -47,6 +48,7 @@ private:
     UPROPERTY() TObjectPtr<UCameraComponent> Eye;
     UPROPERTY() TObjectPtr<USpringArmComponent> Arm;
     UPROPERTY() TObjectPtr<UCameraComponent> Chase;
+    UPROPERTY() TObjectPtr<UExperimentCombatantComponent> Combatant;
     UPROPERTY(Transient) TObjectPtr<UExperimentPlayerConfig> PlayerConfig;
     TWeakObjectPtr<ASphericalWorldRoot> SpatialRoot;
     TFunction<bool()> Gameplay;

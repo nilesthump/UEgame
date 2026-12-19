@@ -4,7 +4,7 @@
 
 ## 工作包状态
 
-B00、B01、B02、B14 已集成。当前主线是 [PR #65](https://github.com/nilesthump/UEgame/pull/65) 的 `e53a29d`，已接入玩家输入、相机、导航、音频运行时和存档恢复。B05 接口已在主线复核，B06 与 B10 启动。上批 [PR #64](https://github.com/nilesthump/UEgame/pull/64) 的 `7b6489f`，已接收导航几何和参数、跨进程存档发布、快照编解码及领域冻结与恢复组件。[PR #63](https://github.com/nilesthump/UEgame/pull/63) 接收导航投影规则和音量分组资产。[PR #62](https://github.com/nilesthump/UEgame/pull/62) 的共用移动已通过主线实景复核，B05 已开始实施。[PR #61](https://github.com/nilesthump/UEgame/pull/61) 接收七项动作音修订和 B12 技术终止及回退规则。B03 地表与小地图已完成主线复核，导航与弹道共用空间的跨域验证随 B04 和 B06 推进。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
+B00、B01、B02、B14 已集成。当前主线是 [PR #66](https://github.com/nilesthump/UEgame/pull/66) 的 `85910bf`，已接收并复核 B05 玩家快照、B12 续存与遮罩、B06 战斗核心、B10 回访方向及媒体规则。UE 战斗和回访场景继续开发。[PR #65](https://github.com/nilesthump/UEgame/pull/65) 的 `e53a29d`，已接入玩家输入、相机、导航、音频运行时和存档恢复。B05 接口已在主线复核，B06 与 B10 启动。上批 [PR #64](https://github.com/nilesthump/UEgame/pull/64) 的 `7b6489f`，已接收导航几何和参数、跨进程存档发布、快照编解码及领域冻结与恢复组件。[PR #63](https://github.com/nilesthump/UEgame/pull/63) 接收导航投影规则和音量分组资产。[PR #62](https://github.com/nilesthump/UEgame/pull/62) 的共用移动已通过主线实景复核，B05 已开始实施。[PR #61](https://github.com/nilesthump/UEgame/pull/61) 接收七项动作音修订和 B12 技术终止及回退规则。B03 地表与小地图已完成主线复核，导航与弹道共用空间的跨域验证随 B04 和 B06 推进。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
 
 当前任务共用既有分支 `pipeline/maintenance` 和完整工作树 `.worktrees/pipelines/maintenance`。集成协调者独占进度、任务表及 Git 索引，按功能分开提交。下列分工按集成基线记录。
 
@@ -60,6 +60,8 @@ B05 在 `Content/UEgame/Player` 的 `DA_ExperimentPlayer` 由 `sphere` 唯一写
 从 `7b6489f` 续作，协调者接手导航、IMC 与控制器、正常地图装配及跨进程验收入口。`player` 续作 B05，`review_player` 修复角色换代与两个角色用例，`review_audio` 独审这三处。`b11check` 维护隔离候选的设置回归。`storage` 与后续的 `review_restore` 依次接手 B12 的恢复协调器、恢复菜单与对应测试。上述范围仍在 `pipeline/maintenance`，各批实测见[验收记录](../evidence/evidence.md)。
 
 以 `e53a29d` 为基线，继续使用 `pipeline/maintenance` 与 `.worktrees/pipelines/maintenance`。B05 的 `review_restore` 负责 World/Player 与 Tests/Player 的快照和重绑。协调者负责续存复核、视口遮罩和测试中的遮罩断言。B06 由 `combat` 接手，独占 Combat 的 UE、核心、测试和配置类。B10 由 `revisit` 接手，独占 Revisit 的 UE、UI、核心、测试和配置类。本批 `revisit` 是剧情文本唯一写入者，只改 `spec/contracts/narrative` 下的 `TEXT.csv`、`REVISION-0.1.0.md` 和 `TEXT-SOURCE.md`。协调者把现有 B02 媒体值定义移到 CoreH/Session，保留旧包含入口，负责救援方向读取、角色和 Director 装配、Combat 与 Revisit 的 DA 和 Cook 清单、共享用例注册、证据和 Git 操作。
+
+当前 `85910bf` 后续批次继续使用上述工作树和写入范围。B02 空闲批次、B06 会话连接与 B10 共享装配由协调者负责，`review_restore` 和 `review_adapter` 分别复核。七条回访文本按 `7002840` 定稿，B13 的[对白请求](../contracts/art/REQUEST-0.1.0.md#文本与绑定)不包含旁白。现版 16 个世界音效不再调整。集成后复核 B06 的接触、武器、批次和恢复接口，随后并行接入 B07、B08、B09。正式救援到回访的跳时由协调者与 B09 共同接线。
 
 ## B01 集成记录
 

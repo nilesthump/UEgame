@@ -17,6 +17,26 @@ inline ExperimentStepEffects Settle(ExperimentSession& s, std::uint64_t sequence
         {s.View().runId, batch, valid, player, child, cleared});
 }
 inline bool StableBatchDeathPriority() {
+    {
+        auto s = ReadySession(14);
+        if (!Settle(s, 6, 1, true, true, false).accepted) return false;
+        for (BatchId batch = 2; batch <= 65538; ++batch) {
+            if (s.TryAdvanceQuietBatch({14,batch,true,true,true,false}, {11,21}) !=
+                RescueDecision::Continue) return false;
+        }
+        const auto saved = s.CaptureCheckpoint({14,0,1});
+        if (!saved || saved->lastSettledBatch != 65538 || saved->acceptedSequences.size() != 4 ||
+            !s.ValidateCheckpoint(*saved, {saved->source,1,1}) ||
+            s.TryAdvanceQuietBatch({14,65538,true,true,true,false}, {11,21}) ||
+            s.TryAdvanceQuietBatch({14,65539,true,true,true,false,1}, {11,21}) ||
+            s.TryAdvanceQuietBatch({14,65539,true,true,true,false}, {10,20}) ||
+            s.TryAdvanceQuietBatch({14,65539,true,true,true,true}, {11,21}) ||
+            s.TryAdvanceQuietBatch({14,65539,true,false,true,false}, {11,21}) ||
+            !s.NotifyActionUsed({{14,4,{3,3}},2,ActionKind::Magic}) ||
+            s.NotifyActionUsed({{14,6,{3,3}},3,ActionKind::Magic}) ||
+            !s.NotifyBatchSettled({{14,7,{11,21}},65539,true},{14,65539,true,true,true,true}).accepted ||
+            !s.RescueOutcome() || s.RescueOutcome()->method != RescueMethod::Mixed) return false;
+    }
     for (bool player : {false, true}) for (bool child : {false, true}) {
         auto s = ReadySession(1);
         // Neither incomplete nor invalid snapshots may commit or consume the batch identity.

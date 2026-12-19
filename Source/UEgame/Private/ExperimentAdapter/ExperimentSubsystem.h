@@ -14,6 +14,7 @@ class FExperimentCheckpointStore;
 class UExperimentRecoveryCoordinator;
 class UExperimentCheckpointConfig;
 class FAudioCheckpointParticipant;
+struct FCombatBatch;
 
 // Session outlives world actors; binding identity prevents late world callbacks.
 UCLASS()
@@ -54,6 +55,8 @@ public:
         const experiment::WorldReceipt& Receipt);
     bool ConsumeWorldEffect(const AExperimentWorldDirector* Director, const experiment::ExperimentEffect& Effect);
     bool DispatchWorldEffect(AExperimentWorldDirector* Director, const experiment::ExperimentEffect& Effect);
+    bool DiscoverThreat(AExperimentWorldDirector* Director,experiment::RunId Run,uint64 Generation);
+    bool CommitCombatBatch(AExperimentWorldDirector* Director,const FCombatBatch& Batch);
     bool AdvanceBootstrapRescue(AExperimentWorldDirector* Director, experiment::RunId Run,
         experiment::ActionKind Kind = experiment::ActionKind::Sword);
     bool ObserveBootstrapAftermath(AExperimentWorldDirector* Director, experiment::RunId Run);
