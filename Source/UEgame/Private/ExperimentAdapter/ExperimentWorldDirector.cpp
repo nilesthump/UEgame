@@ -1,11 +1,19 @@
 #include "ExperimentWorldDirector.h"
 #include "ExperimentSubsystem.h"
+#include "Audio/RevisitVoiceComponent.h"
+#include "Audio/ExperimentAudioConfig.h"
+#include "Audio/ExperimentAudioWorldComponent.h"
 #include "World/Spherical/SphericalWorldRoot.h"
 #include "World/Spherical/SphericalWorldConfig.h"
+#include "World/Navigation/SphericalNavigationComponent.h"
+#include "World/Player/ExperimentCharacter.h"
+#include "Persistence/ExperimentWorldSnapshotComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "BootstrapMarker.h"
+#include "BootstrapGameMode.h"
+#include "BootstrapPlayerController.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerInput.h"
 #include "Components/InputComponent.h"
@@ -24,19 +32,37 @@
 AExperimentWorldDirector::AExperimentWorldDirector()
 {
     PrimaryActorTick.bCanEverTick = true;
+    AudioConfig = TSoftObjectPtr<UExperimentAudioConfig>(FSoftObjectPath(
+        TEXT("/Game/UEgame/Audio/Runtime/DA_ExperimentAudio.DA_ExperimentAudio")));
     SphericalConfig = TSoftObjectPtr<USphericalWorldConfig>(FSoftObjectPath(
         TEXT("/Game/UEgame/World/Spherical/DA_SphericalWorld.DA_SphericalWorld")));
     PrimaryActorTick.bStartWithTickEnabled = false;
     StatusText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("BootstrapStatus"));
+    VoiceComponent = CreateDefaultSubobject<URevisitVoiceComponent>(TEXT("RevisitVoice"));
+    WorldAudio = CreateDefaultSubobject<UExperimentAudioWorldComponent>(TEXT("WorldAudio"));
+    Snapshot = CreateDefaultSubobject<UExperimentWorldSnapshotComponent>(TEXT("WorldSnapshot"));
+    WorldNavigation = CreateDefaultSubobject<USphericalNavigationComponent>(TEXT("SphericalNavigation"));
     SetRootComponent(StatusText);
     StatusText->SetText(FText::FromString(TEXT("B01: preparing bootstrap")));
     StatusText->SetWorldSize(40.f);
     StatusText->SetHorizontalAlignment(EHTA_Center);
 }
+void AExperimentWorldDirector::BindWorldAudio(uint64 Run, uint64 Generation)
+{
+    auto* Instance = GetGameInstance();
+    auto* Host = Instance ? Instance->GetSubsystem<UExperimentSubsystem>() : nullptr;
+    if (Host && Host->IsCurrentBinding(this, Run))
+        WorldAudio->Bind({Run, 1, Generation}, AudioConfig.LoadSynchronous(), Host->GetAudioSettings());
+}
 bool AExperimentWorldDirector::IsBootstrapAssembled() const
 {
     if (IsActorBeingDestroyed() || !IsValid(StatusText) || !StatusText->IsRegistered() ||
         StatusText->GetWorld() != GetWorld() || !SpatialRoot.IsValid() || !SpatialRoot->GetResolvedFrame()) return false;
+    if (UsesPlayerPawn())
+    {
+        const auto* Local = Cast<ABootstrapPlayerController>(GetWorld()->GetFirstPlayerController());
+        return WorldNavigation->GetBuildStatus() == ESphericalNavResult::Ready && Local && Local->IsPlayerControlReady();
+    }
     if (!bEncounterFixture) return true;
     const auto* Controller = GetWorld()->GetFirstPlayerController();
     return HasReadyEncounterMarkers() && Controller && Controller->IsLocalController() &&
@@ -55,23 +81,45 @@ void AExperimentWorldDirector::BeginPlay()
     Super::BeginPlay();
     if (UGameInstance* Instance = GetGameInstance())
         Adapter = Instance->GetSubsystem<UExperimentSubsystem>();
-    BindingRun = Adapter.IsValid() ? Adapter->BindWorld(this) : 0;
+    bRescueFixture = FParse::Param(FCommandLine::Get(), TEXT("B01RescueGraybox"));
+    bEncounterFixture = bRescueFixture || FParse::Param(FCommandLine::Get(), TEXT("B01AftermathGraybox"));
+    if (Adapter.IsValid() && !bEncounterFixture && PrepareRunSelection()) return;
+    StartRun(0, false);
+}
+bool AExperimentWorldDirector::StartRun(uint64 SelectedRun, bool bPersistentChoice)
+{
+    if (!Adapter.IsValid()) return false;
+    const bool bMaySelect = !bEncounterFixture && Adapter->CanBindWorld(this) &&
+        GetWorld()->GetAuthGameMode<ABootstrapGameMode>();
+    BindingRun = bPersistentChoice ? Adapter->BindPersistentWorld(this, FPaths::ProjectSavedDir() / TEXT("Experiment/001"), SelectedRun)
+                                  : Adapter->BindWorld(this);
     if (BindingRun == 0)
     {
+        if (bMaySelect)
+        {
+            bRunOpenFailed = true;
+            bChoosingRun = true;
+            Adapter->PendingRunSelection = this;
+            SetActorTickEnabled(true);
+            UpdateRecoveryPresentation();
+            return false;
+        }
         // A rejected director must leave the active world's presentation and input alone.
         Adapter.Reset();
         SetActorHiddenInGame(true);
-        return;
+        return false;
     }
-    // Opt-in fixture: never claim these markers are implemented encounter gameplay.
-    bRescueFixture = FParse::Param(FCommandLine::Get(), TEXT("B01RescueGraybox"));
-    bEncounterFixture = bRescueFixture || FParse::Param(FCommandLine::Get(), TEXT("B01AftermathGraybox"));
+    bChoosingRun = false;
+    bRunOpenFailed = false;
+    UpdateRecoveryPresentation();
     if (bEncounterFixture) Markers.SetNum(7);
     SetActorTickEnabled(true);
     TryStartBootstrap();
+    return true;
 }
 void AExperimentWorldDirector::TryStartBootstrap()
 {
+    RefreshPlayerAssembly();
     if (bEncounterFixture)
     {
         for (int32 Index = 0; Index < Markers.Num(); ++Index)
@@ -97,9 +145,10 @@ void AExperimentWorldDirector::TryStartBootstrap()
             BootstrapInput = InputComponent;
         }
     }
-    if (Adapter->NotifyBootstrapReady(this, BindingRun))
+    const auto BeforeReady = Adapter->View();
+    if (BeforeReady && Adapter->NotifyReadyForGeneration(this, BindingRun, BeforeReady->recoveryGeneration))
     {
-        SetActorTickEnabled(bRescueFixture);
+        SetActorTickEnabled(bRescueFixture || Adapter->GetRecoveryCoordinator());
         // Only the accepted Session projection drives this bootstrap feedback.
         const auto View = Adapter->View();
         if (View.IsSet() && View->phase == experiment::ExperimentPhase::Rescue)
@@ -115,7 +164,10 @@ void AExperimentWorldDirector::TryStartBootstrap()
 }
 void AExperimentWorldDirector::EndPlay(const EEndPlayReason::Type Reason)
 {
+    ClearRecoveryPresentation();
     ReleaseSpatialWorld();
+    VoiceComponent->ResetForBinding();
+    WorldAudio->ResetForBinding();
     if (TextPreview.IsValid() && GetWorld()->GetGameViewport())
         GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(TextPreview.ToSharedRef());
     TextPreview.Reset();
@@ -138,14 +190,16 @@ bool AExperimentWorldDirector::HasObservableAftermath() const
 experiment::EncounterSnapshot AExperimentWorldDirector::SampleBootstrapEncounter(
     experiment::RunId Run, experiment::BatchId Batch) const
 {
-    experiment::EncounterSnapshot Snapshot{Run, Batch};
-    if (!HasReadyEncounterMarkers()) return Snapshot;
-    Snapshot.valid = true;
-    Snapshot.playerAlive = Markers[0]->IsAlive();
-    Snapshot.childAlive = Markers[1]->IsAlive();
-    Snapshot.allFiveThreatsDead = true;
-    for (int32 Index = 2; Index < 7; ++Index) Snapshot.allFiveThreatsDead &= !Markers[Index]->IsAlive();
-    return Snapshot;
+    experiment::EncounterSnapshot Sample{Run, Batch};
+    if (Adapter.IsValid() && Adapter->IsCurrentBinding(this, Run))
+        Sample.recoveryGeneration = Adapter->View()->recoveryGeneration;
+    if (!HasReadyEncounterMarkers()) return Sample;
+    Sample.valid = true;
+    Sample.playerAlive = Markers[0]->IsAlive();
+    Sample.childAlive = Markers[1]->IsAlive();
+    Sample.allFiveThreatsDead = true;
+    for (int32 Index = 2; Index < 7; ++Index) Sample.allFiveThreatsDead &= !Markers[Index]->IsAlive();
+    return Sample;
 }
 ABootstrapMarker* AExperimentWorldDirector::NextRescueThreat() const
 {
@@ -181,6 +235,7 @@ bool AExperimentWorldDirector::ExecuteBootstrapEffect(const experiment::Experime
     if (!Adapter.IsValid() || !Adapter->IsCurrentBinding(this, Effect.runId)) return false;
     if (Effect.kind == experiment::EffectKind::StopRescue)
     {
+        if (auto* Player = PlayerCharacter.Get()) Player->StopPlayerActions(EPlayerInterruption::Phase);
         bGrayboxStopped = true;
         DisableInput(GetWorld()->GetFirstPlayerController());
         return true;
@@ -189,10 +244,16 @@ bool AExperimentWorldDirector::ExecuteBootstrapEffect(const experiment::Experime
     {
         const auto View = Adapter->View();
         if (!View.IsSet() || View->phase != experiment::ExperimentPhase::Ended) return false;
+        if (auto* Player = PlayerCharacter.Get()) Player->StopPlayerActions(EPlayerInterruption::Phase);
+        VoiceComponent->ResetForBinding();
+        if (Adapter->GetRecoveryCoordinator())
+            WorldAudio->FreezeMedia(WorldAudio->GetCheckpointBinding());
+        else
+            WorldAudio->ResetForBinding();
         if (View->crowdContentDelivered && View->teacherRecallDelivered)
         {
             DisableInput(GetWorld()->GetFirstPlayerController());
-            SetActorTickEnabled(false);
+            SetActorTickEnabled(Adapter->GetRecoveryCoordinator() != nullptr);
             StatusText->SetText(FText::FromString(TEXT("B01 GRAYBOX: revisit complete")));
             return true;
         }

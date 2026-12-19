@@ -4,7 +4,7 @@
 
 ## 工作包状态
 
-B00、B01、B02、B14 已集成。当前主线是 [PR #63](https://github.com/nilesthump/UEgame/pull/63) 的 `4d7e8d9`，已接收导航投影规则和音量分组资产。[PR #62](https://github.com/nilesthump/UEgame/pull/62) 的共用移动已通过主线实景复核，B05 已开始实施。[PR #61](https://github.com/nilesthump/UEgame/pull/61) 接收七项动作音修订和 B12 技术终止及回退规则。B03 地表与小地图已完成主线复核，导航与弹道共用空间的跨域验证随 B04 和 B06 推进。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
+B00、B01、B02、B14 已集成。当前主线是 [PR #64](https://github.com/nilesthump/UEgame/pull/64) 的 `7b6489f`，已接收导航几何和参数、跨进程存档发布、快照编解码及领域冻结与恢复组件。[PR #63](https://github.com/nilesthump/UEgame/pull/63) 接收导航投影规则和音量分组资产。[PR #62](https://github.com/nilesthump/UEgame/pull/62) 的共用移动已通过主线实景复核，B05 已开始实施。[PR #61](https://github.com/nilesthump/UEgame/pull/61) 接收七项动作音修订和 B12 技术终止及回退规则。B03 地表与小地图已完成主线复核，导航与弹道共用空间的跨域验证随 B04 和 B06 推进。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
 
 当前任务共用既有分支 `pipeline/maintenance` 和完整工作树 `.worktrees/pipelines/maintenance`。集成协调者独占进度、任务表及 Git 索引，按功能分开提交。下列分工按集成基线记录。
 
@@ -56,6 +56,8 @@ B04 接入同一球面 Actor 的恢复代次时，B03 原负责人 `sphere` 维�
 B04 的导航配置资产 `Content/UEgame/World/Navigation/DA_SphericalNavigation.uasset` 由 `delivery` 独占制作，协调者负责 Cook 清单和正常地图装配。B05 的基线为 `25d46f9`，执行者 `sphere` 在既有 `pipeline/maintenance` 工作树维护 UE 的 World/Player、UI/Player、Tests/Player 和对应的 Player 核心与共享用例。协调者在现有控制器、GameMode、Director 和构建清单接入。
 
 B05 在 `Content/UEgame/Player` 的 `DA_ExperimentPlayer` 由 `sphere` 唯一写入。在 `Content/UEgame/Input` 分配给同一执行者的对象为 `IMC_Gameplay`、`IMC_Map`、`IA_Move`、`IA_MoveStick`、`IA_LookMouse`、`IA_LookStick`、`IA_Walk`、`IA_Run`、`IA_Jump`、`IA_Dodge`、`IA_SwitchView`、`IA_Map`、`IA_Horizontal`、`IA_Vertical`、`IA_Fireball`、`IA_Rock`、`IA_Drag`、`IA_RotateMouse`、`IA_RotateStick` 与 `IA_Zoom`，各保存在同名 .uasset 文件。
+
+从 `7b6489f` 续作，协调者接手导航、IMC 与控制器、正常地图装配及跨进程验收入口。`player` 续作 B05，`review_player` 修复角色换代与两个角色用例，`review_audio` 独审这三处。`b11check` 维护隔离候选的设置回归。`storage` 与后续的 `review_restore` 依次接手 B12 的恢复协调器、恢复菜单与对应测试。上述范围仍在 `pipeline/maintenance`，各批实测见[验收记录](../evidence/evidence.md)。
 
 ## B01 集成记录
 

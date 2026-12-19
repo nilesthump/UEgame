@@ -111,17 +111,23 @@ function Write-FullSummary($Directory, $RunId, $Linux, $Unreal, $Package, $Manua
     $bound
 }
 
+function Assert-DeliveryWorldCases([string[]] $Cases) {
+    $ids = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($id in $Cases) {
+        if ($id -cnotmatch '^B\d\d\.[A-Za-z0-9.]+$' -or !$ids.Add($id)) { throw "Invalid or duplicate UE case: $id" }
+    }
+    if (!@($ids | Where-Object { $_ -cne 'B12.Checkpoint.ProcessRestart' }).Count) {
+        throw 'At least one D3D12 world case is required.'
+    }
+}
+
 function Invoke-FullValidation {
     [CmdletBinding()]
     param([string] $Root, [string] $CasePlan, [string[]] $WorldCases, [string] $EngineRoot,
         [ValidateSet('/Game/UEgame/Maps/B01Bootstrap')][string] $GameMap, [switch] $RequestOnly)
     Import-Module (Join-Path $PSScriptRoot 'ValidationOrchestrator.psm1')
     $coreCases = @(Get-Content -Raw -LiteralPath $CasePlan | ConvertFrom-Json)
-    $worldIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    if (!$WorldCases.Count) { throw 'At least one world case is required.' }
-    foreach ($case in $WorldCases) {
-        if ($case -cnotmatch '^B\d\d\.[A-Za-z0-9.]+$' -or !$worldIds.Add($case)) { throw "Invalid or duplicate UE case: $case" }
-    }
+    Assert-DeliveryWorldCases $WorldCases
     $runId = New-ValidationPlan $Root $coreCases
     $dir = Get-ValidationPath (Join-Path $Root ".build/validation/$runId")
     $plan = [ordered]@{RunId=$runId;CoreCases=$coreCases;WorldCases=$WorldCases;GameMap=$GameMap
@@ -150,6 +156,7 @@ function Complete-DeliveryStages($Root, $dir, $plan, $linux) {
     $EngineRoot = $plan.EngineRoot
     $coreCases = $plan.CoreCases
     $WorldCases = $plan.WorldCases
+    Assert-DeliveryWorldCases $WorldCases
     $ue = [ordered]@{ Status='NotRun'; Reason='Requires a passed Linux stage.'; Cases=@() }
     $package = [ordered]@{ Status='NotRun'; Reason='Requires passed UE stages.'; Archive=$null; Manifest=$null }
     if ($linux.Status -ceq 'Passed') {
@@ -159,13 +166,18 @@ function Complete-DeliveryStages($Root, $dir, $plan, $linux) {
             $ue.Cases += $stage
             if ($stage.Status -cne 'Passed') { $ue.Status=$stage.Status; throw $stage.Reason }
             foreach ($case in $WorldCases) {
-                $stage = Invoke-UnrealValidationStage $Root $runId $dir $EngineRoot $case World
+                $stage = if ($case -ceq 'B12.Checkpoint.ProcessRestart') {
+                    Invoke-CheckpointRestartStage $Root $runId $EngineRoot
+                } else {
+                    Invoke-UnrealValidationStage $Root $runId $dir $EngineRoot $case World
+                }
                 $ue.Cases += $stage
                 if ($stage.Status -cne 'Passed') { $ue.Status=$stage.Status; throw $stage.Reason }
             }
             if (!(Compare-SourceInputs (Get-UnrealSourceIdentity $Root) $plan.Source)) { throw 'Source changed during UE validation.' }
             $ue.Status='Passed'
-            $ue.Reason="Verified $($coreCases.Count) core and $($WorldCases.Count) world cases on the UE host."
+            $restartCount = @($WorldCases | Where-Object { $_ -ceq 'B12.Checkpoint.ProcessRestart' }).Count
+            $ue.Reason="Verified $($coreCases.Count) core, $($WorldCases.Count - $restartCount) D3D12 world and $restartCount cross-process checkpoint cases on the UE host."
         } catch {
             if ($ue.Status -ne 'Blocked') { $ue.Status='Failed' }
             $ue.Reason=$_.Exception.Message

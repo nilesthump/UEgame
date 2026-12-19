@@ -42,6 +42,7 @@ public:
     void CancelAgentMove(FSphericalMotionKey Key);
     void ResetMotionContext();
 protected:
+    bool BeginPhysicalStep();
     virtual void ControlledCharacterMove(const FVector& Input, float DeltaSeconds) override;
     virtual void PerformMovement(float DeltaSeconds) override;
     virtual FVector GetFallingLateralAcceleration(float DeltaSeconds) override;
@@ -56,7 +57,6 @@ private:
     bool bApplyingAgentInput = false;
     const experiment::SphericalFrame* ResolveFrame() const;
     bool AlignToRadius(const experiment::SphericalFrame& Frame);
-    bool BeginPhysicalStep();
     bool CanQueueInput();
 
     // Default path-following requests carry no entity, run or binding identity.

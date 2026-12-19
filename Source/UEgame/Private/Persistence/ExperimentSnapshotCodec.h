@@ -13,7 +13,8 @@ struct FCheckpointDomainSection
 
 struct FCheckpointEnvelope
 {
-    uint32 FormatVersion{2};
+    static constexpr uint32 CurrentFormat=3;
+    uint32 FormatVersion{CurrentFormat};
     FGuid CommitId;
     experiment::ExperimentSessionCheckpoint Session;
     experiment::checkpoint::CaptureBarrier Barrier;

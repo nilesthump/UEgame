@@ -19,5 +19,7 @@
   "B12.Checkpoint.ClockMapping",
   "B12.Checkpoint.TerminalRecovery",
   "B04.Navigation.ChartRoundTrip",
-  "B04.Navigation.ChartScaleBounds"
+  "B04.Navigation.ChartScaleBounds",
+  "B05.Player.DodgeThreatSelection",
+  "B05.Player.DodgeEligibility"
 ]

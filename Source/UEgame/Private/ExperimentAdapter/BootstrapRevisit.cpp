@@ -47,7 +47,9 @@ bool AExperimentWorldDirector::BeginBootstrapSkip(uint64 Token)
     auto* Viewport = GetWorld()->GetGameViewport();
     if (!bRescueFixture || !Viewport || TransitionCover.IsValid()) return false;
     const auto View = Adapter->View();
-    AdvanceOldEra(GetWorld()->GetTimeSeconds() - View->worldStartedAt->engineWorldSeconds);
+    const auto Now = Adapter->SampleBranchClock();
+    if (!Now) return false;
+    AdvanceOldEra(Now->engineWorldSeconds - View->worldStartedAt->engineWorldSeconds);
     SkipToken = Token;
     StatusText->SetText(FText::FromString(TEXT("TimeSkip: awaiting environment")));
     TransitionCover = SNew(SBootstrapTransitionCover)
@@ -93,7 +95,12 @@ bool AExperimentWorldDirector::RevealReadyTown(float DeltaSeconds)
 void AExperimentWorldDirector::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    if (bChoosingRun) { UpdateRecoveryPresentation(); return; }
     if (!Adapter.IsValid() || !Adapter->IsCurrentBinding(this, BindingRun)) return;
+    RefreshPlayerAssembly();
+    Adapter->PumpCheckpoint(this);
+    UpdateRecoveryPresentation();
+    if (!Adapter->AllowsGameplay()) return;
     switch (TransitionStep)
     {
     case ETransitionStep::Idle:
@@ -102,7 +109,10 @@ void AExperimentWorldDirector::Tick(float DeltaSeconds)
         if (View->phase == experiment::ExperimentPhase::Preparing)
             TryStartBootstrap();
         else if (View->phase == experiment::ExperimentPhase::Rescue)
-            AdvanceOldEra(GetWorld()->GetTimeSeconds() - View->worldStartedAt->engineWorldSeconds);
+        {
+            if (const auto Now = Adapter->SampleBranchClock())
+                AdvanceOldEra(Now->engineWorldSeconds - View->worldStartedAt->engineWorldSeconds);
+        }
         break;
     }
     case ETransitionStep::FadeOut:

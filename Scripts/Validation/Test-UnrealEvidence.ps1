@@ -81,3 +81,25 @@ if ((Get-UnrealSourceIdentity $sample).ContentId -ceq $initial.ContentId) {
     throw 'Production sound changes must invalidate the product source identity.'
 }
 'ProductMaterialIdentity=Passed'
+
+$delivery = Import-Module (Join-Path $PSScriptRoot 'ValidationDelivery.psm1') -PassThru
+& $delivery {
+    $restart = 'B12.Checkpoint.ProcessRestart'
+    $world = 'B14.BootstrapViewportInput'
+    Assert-DeliveryWorldCases @($world, $restart)
+    foreach ($cases in @(@(), @($restart), @($restart,$restart), @($world,$world))) {
+        $rejected = $false
+        try { Assert-DeliveryWorldCases $cases } catch {
+            if ($_.Exception.Message -notmatch 'D3D12 world case|Invalid or duplicate UE case') { throw }
+            $rejected = $true
+        }
+        if (!$rejected) { throw 'Non-world or duplicate delivery plan accepted.' }
+    }
+    $plan = @{RunId='invalid'; EngineRoot=''; CoreCases=@('B01.Session.WorldReady'); WorldCases=@($restart)}
+    try { Complete-DeliveryStages '' '' $plan @{Status='Passed'} } catch {
+        if ($_.Exception.Message -notmatch 'D3D12 world case') { throw }
+        return
+    }
+    throw 'A resumed plan must not count checkpoint processes as a D3D12 world.'
+}
+'DeliveryWorldCases=Passed'
