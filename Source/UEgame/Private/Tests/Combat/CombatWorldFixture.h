@@ -24,6 +24,7 @@ struct FCombatWorldFixture
     TArray<UExperimentCombatantComponent*> Vital;
     TArray<FSphericalMotionKey> Keys;
     TArray<FCombatBatch> Batches;
+    TFunction<bool(const FCombatBatch&)> AcceptBatch;
     FVector Origin{};
     double Now=5;
     uint64 NextEntity=100,Order{};
@@ -58,7 +59,12 @@ struct FCombatWorldFixture
         Bind.SwordEntity=20;
         Bind.Clock=[this]{return std::optional{experiment::ExperimentMoment{Now,Now}};};
         Bind.Gameplay=[](){return true;};
-        Bind.CommitBatch=[this](const FCombatBatch& Batch){Batches.Add(Batch);return true;};
+        Bind.CommitBatch=[this](const FCombatBatch& Batch)
+        {
+            if (AcceptBatch && !AcceptBatch(Batch)) return false;
+            Batches.Add(Batch);
+            return true;
+        };
         Bind.ReserveProjectile=[this](){return ++NextEntity;};
         Bind.Environment.CutLimitCm=5.;
         Bind.Environment.PreparePrefix=[](const FCombatEnvironmentSpan& Span){return TOptional<double>(Span.Seconds);};

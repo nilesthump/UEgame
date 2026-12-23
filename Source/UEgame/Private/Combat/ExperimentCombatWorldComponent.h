@@ -1,4 +1,5 @@
 #pragma once
+#include "Audio/WorldAudioFrame.h"
 #include "Components/ActorComponent.h"
 #include "Combat/CombatWorldBindings.h"
 #include "Combat/CombatCheckpointParticipant.h"
@@ -24,6 +25,8 @@ public:
     void StopRun();
     bool IsCombatReady() const;
     bool IsAdvancingCombat() const { return bProcessing; }
+    void AppendAudioFrame(FWorldAudioFrame& Out);
+    void DiscardPendingAudio();
     FCombatCheckpointParticipant& GetCheckpointParticipant() { return Checkpoint; }
     bool EnqueueIntent(const FPlayerAttackIntent& Intent);
     FPlayerCombatSnapshot CaptureThreats(const FSphericalMotionKey& Key) const;
@@ -52,6 +55,10 @@ private:
     TSet<uint64> Reserved;
     TArray<FPlayerAttackIntent> Requests;
     TArray<FNpcIntent> NpcRequests;
+    TArray<FWorldAudioEvent> PendingAudio;
+    uint64 AudioSerial{}, AudioBindingRevision{};
+    FWorldAudioSource AudioSource(const FCombatMember& Member) const;
+    void StageAudio(const FCombatMember& Member,EWorldAudioCue Cue,FVector Position);
     experiment::SphericalFrame Frame;
     experiment::LaunchEnvelope Envelope;
     uint64 ConfigRevision{}, Step{}, Group{}, LastInput{};

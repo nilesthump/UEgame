@@ -123,6 +123,14 @@ bool FCombatRevisitCheck::RunTest(const FString&)
         F.Queue(EPlayerAttack::Horizontal) && Scene.Advance(.01f) && Scene.Advance(.16f) &&
         Scene.Cuts==1 && Scene.Batches==0)) return false;
 
+    FWorldAudioFrame Town;
+    Town.World={81,2,0};
+    F.Driver->AppendAudioFrame(Town);
+    if (!TestTrue(TEXT("Town story contacts stay quiet while the two casts and swing sound once"),
+        Town.Sources.Num()==3 && Town.Events.Num()==3 &&
+        Town.Events[0].Cue==WorldAudioCueId(EWorldAudioCue::Cast) &&
+        Town.Events[1].Cue==Town.Events[0].Cue && Town.Events[2].Cue==WorldAudioCueId(EWorldAudioCue::SwordSwing) &&
+        Town.Loops.Num()==1 && Town.Loops[0].Source.Entity==2000001)) return false;
     const CaptureBarrier B{81,0,44,45,0,F.Now};
     auto& Space=F.Root->GetCheckpointParticipant();
     auto& Combat=F.Driver->GetCheckpointParticipant();
@@ -139,6 +147,11 @@ bool FCombatRevisitCheck::RunTest(const FString&)
     FreezeProof P,Q;
     if (!TestTrue(TEXT("Session batch remains zero while combat retains its own step"),
         Space.FreezeForCapture(B,P)==StepResult::Done && Combat.FreezeForCapture(B,Q)==StepResult::Done)) return false;
+    FWorldAudioFrame Frozen;
+    Frozen.World=Town.World;
+    F.Driver->AppendAudioFrame(Frozen);
+    if (!TestTrue(TEXT("No audio frame escapes a frozen combat cut"),
+        Frozen.Sources.IsEmpty() && Frozen.Events.IsEmpty() && Frozen.Loops.IsEmpty())) return false;
     const auto Spatial=Space.CaptureCheckpointValue(M,P);
     const auto V=Combat.CaptureCheckpointValue(M,Q);
     Combat.ReleaseFreeze(B);
@@ -181,6 +194,16 @@ bool FCombatRevisitCheck::RunTest(const FString&)
         Fresh.RebuildBindings(K)==StepResult::Deferred && Space.CancelAndDrain(K)==StepResult::Done &&
         Space.RestoreCheckpointValue(*Spatial,M,K)==StepResult::Done && Space.RebuildBindings(K)==StepResult::Done &&
         Scene.Rebind(81,1) && Fresh.RebuildBindings(K)==StepResult::Done && Fresh.CaptureReadiness(K))) return false;
+    F.Driver->AppendAudioFrame(Frozen);
+    if (!TestTrue(TEXT("The old audio generation cannot acquire any restored source"),
+        Frozen.Sources.IsEmpty() && Frozen.Events.IsEmpty() && Frozen.Loops.IsEmpty())) return false;
+    FWorldAudioFrame Resumed;
+    Resumed.World={81,2,1};
+    F.Driver->AppendAudioFrame(Resumed);
+    if (!TestTrue(TEXT("Only the continuing flight restarts on a fresh anchor, without past cast or impact sounds"),
+        Resumed.Sources.Num()==3 && Resumed.Events.IsEmpty() && Resumed.Loops.Num()==1 &&
+        Resumed.Loops[0].Source.Entity==2000001 && Resumed.Loops[0].Source.Anchor.IsValid() &&
+        !Town.Loops[0].Source.Anchor.IsValid())) return false;
     const auto& Sword=F.Driver->FindWeapon(F.Keys[0])->ReadWeapon();
     if (!TestTrue(TEXT("Continuation preserves blade depth, actor immunity and projectile allocation"),
         Sword.Swing && Sword.Swing->Cut.UsedDepth(1000,7)==3. && Fresh.NextProjectile()==2000002 &&
