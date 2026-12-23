@@ -6,6 +6,7 @@
 #include "World/Trees/TreeGeometryConfig.h"
 #include "World/Trees/TreeDataMapper.h"
 #include "World/Navigation/SphericalNavigationComponent.h"
+#include "Components/SceneComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 
@@ -39,6 +40,9 @@ struct FTreeWorldFixture final : experiment::material::EnvironmentParticipant
         if (!World) return false;
         Host=World->SpawnActor<AActor>();
         if (!Host) return false;
+        auto* Anchor=NewObject<USceneComponent>(Host);
+        Host->SetRootComponent(Anchor);
+        Anchor->RegisterComponent();
         Config=NewObject<UTreeGeometryConfig>(Host);
         Trees=NewObject<UTreeWorldComponent>(Host);
         Trees->RegisterComponent();
@@ -60,6 +64,13 @@ struct FTreeWorldFixture final : experiment::material::EnvironmentParticipant
         return Cast<ATreeMaterialActor>(Trees->FindMaterialActor(Entity));
     }
 
+    FWorldAudioFrame ReadAudio(FWorldAudioBinding Binding={17,1,0}) const
+    {
+        FWorldAudioFrame Out;
+        Out.World=Binding;
+        Trees->AppendAudioFrame(Out);
+        return Out;
+    }
     void Blade(double From,double To)
     {
         Input.Cut=&Weapon;

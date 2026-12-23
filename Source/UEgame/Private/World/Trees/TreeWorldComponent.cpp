@@ -23,6 +23,7 @@ void UTreeWorldComponent::EndPlay(const EEndPlayReason::Type Reason)
 void UTreeWorldComponent::ClearForest()
 {
     if (bBarrier) return;
+    DiscardPendingAudio();
     bReady=false;
     AbortPreparedStep();
     TGuardValue<bool> Guard(bBarrier,true);
@@ -151,7 +152,11 @@ bool UTreeWorldComponent::BindDriver(uint64 Epoch,uint64 Generation)
 {
     if (!IsForestReady() || bFrozen || Pending || !Epoch || !Generation || Epoch<DriverEpoch ||
         (Epoch==DriverEpoch && Generation<DriverGeneration)) return false;
-    if (Epoch!=DriverEpoch || DriverGeneration!=Generation) LastPrefix.reset();
+    if (Epoch!=DriverEpoch || DriverGeneration!=Generation)
+    {
+        LastPrefix.reset();
+        DiscardPendingAudio();
+    }
     DriverEpoch=Epoch;
     DriverGeneration=Generation;
     return true;

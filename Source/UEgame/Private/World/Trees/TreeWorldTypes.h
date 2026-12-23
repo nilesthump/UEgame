@@ -41,6 +41,7 @@ struct FTreeMotionSample
     FVector PivotLocal{};
     bool bStump{}, bFallen{}, bUnresolved{}, bBlocked{};
     double BurnScale{1};
+    FVector SupportPointCm{};
 };
 
 struct FTreeMotionSpan

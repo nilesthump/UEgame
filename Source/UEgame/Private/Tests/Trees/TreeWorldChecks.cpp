@@ -21,10 +21,21 @@ bool FTreeGeometryCheck::RunTest(const FString&)
     F.Blade(-36,-12);
     if (!TestTrue(TEXT("A prepared replacement stays hidden from scene traces"),
         F.Prepare().IsSet() && F.Prepared && F.Ray(100,Reach) && FMath::Abs(Reach+28)<.1)) return false;
+    TestTrue(TEXT("Neither a shortened prefix nor speculative geometry emits sound"),
+        F.ReadAudio().Events.IsEmpty());
     if (!TestTrue(TEXT("A trace enters the cut but still hits the uncut bark just above it"),
         F.Commit() && F.Ray(100,Reach) && FMath::Abs(Reach+12)<.1 && F.Ray(108,Reach) &&
         FMath::Abs(Reach+28)<.1 && F.Weapon.Entries.size()==1 && F.PreparedRegions>=3 &&
         FMath::IsNearlyEqual(F.Weapon.Entries[0].UsedCm,16.,.001))) return false;
+    TestTrue(TEXT("Another run, driver epoch or recovery cannot drain the committed contact"),
+        F.ReadAudio({18,1,0}).Events.IsEmpty() && F.ReadAudio({17,2,0}).Events.IsEmpty() &&
+        F.ReadAudio({17,1,1}).Events.IsEmpty());
+    const auto Contact=F.ReadAudio();
+    TestTrue(TEXT("The cut has an independent local position and a stable world anchor"),
+        Contact.Sources.Num()==1 && Contact.Sources[0].Domain==EWorldAudioDomain::Trees &&
+        Contact.Events.Num()==1 && Contact.Events[0].Cue==WorldAudioCueId(EWorldAudioCue::WoodCut) &&
+        Contact.Events[0].Source.Anchor.Get()==F.Host->GetRootComponent() &&
+        Contact.Events[0].Position.Equals(F.Origin+FVector(0,0,100),.01) && F.ReadAudio().Events.IsEmpty());
     FSphericalObstacleUpdate Snapshot;
     const auto Key=Tree->CaptureMaterial().Key;
     const experiment::SphericalFrame Frame{FTreeDataMapper::Value(F.Center*.01),5000.,
@@ -48,6 +59,7 @@ bool FTreeGeometryCheck::RunTest(const FString&)
         F.Advance(.8) && !F.BeforeCuts.IsEmpty() && F.Ray(108,Reach) && FMath::Abs(Reach+22.4)<.1 &&
         Tree->CaptureMaterial().Wood.kind==experiment::TimberKind::Standing &&
         Tree->CaptureMaterial().Wood.cuts.size()==1);
+    TestTrue(TEXT("Burn and exhausted cut budget produce no new blade events"),F.ReadAudio().Events.IsEmpty());
     F.Trees->ClearForest();
     FTreeWorldFixture Arc;
     if (!Arc.Open()) return false;
@@ -87,6 +99,11 @@ bool FTreeGeometryCheck::RunTest(const FString&)
             Arc.Weapon.Entries.size()==1 && (!Opening || Opening==Arc.Weapon.Entries[0].CutId) &&
             Arc.Weapon.Entries[0].UsedCm>0 && Arc.Weapon.Entries[0].UsedCm<=16)) return false;
         Opening=Arc.Weapon.Entries[0].CutId;
+        const auto Audio=Arc.ReadAudio();
+        TestTrue(TEXT("All committed substeps of one curved stroke share one cut sound"),
+            Audio.Events.Num()==(Action==3 ? 2 : 1) &&
+            Audio.Events[0].Cue==WorldAudioCueId(EWorldAudioCue::WoodCut) &&
+            (Action!=3 || Audio.Events[1].Cue==WorldAudioCueId(EWorldAudioCue::TreeBreak)));
     }
     TestTrue(TEXT("Three rotating blade contacts break the same live timber"),Arc.Find(1001)!=nullptr);
     return true;
@@ -122,9 +139,15 @@ bool FTreeBarrierCheck::RunTest(const FString&)
     if (!TestTrue(TEXT("Prepared for an arbitration change"),F.Prepare().IsSet() && F.Prepared)) return false;
     ++F.Weapon.Revision;
     TestTrue(TEXT("Stale swing cursor cannot publish"),!F.Commit() && F.Aborted==3 && Intact());
+    TestTrue(TEXT("Rejected patch, failed activation and stale cursor leave no pending sounds"),
+        F.ReadAudio().Events.IsEmpty());
     TestTrue(TEXT("A fresh prefix publishes all participants once"),
         F.Advance() && F.Revision==2 && F.Weapon.Entries.size()==2 &&
         F.Find()->Geometry()!=First && F.Find(1001)->Geometry()!=Second && !F.Commit() && F.Revision==2);
+    const auto Pair=F.ReadAudio();
+    TestTrue(TEXT("Two independent trunks in one swing keep their own strike locations"),
+        Pair.Events.Num()==2 && Pair.Events[0].Serial<Pair.Events[1].Serial &&
+        FMath::IsNearlyEqual(FVector::Dist(Pair.Events[0].Position,Pair.Events[1].Position),95.,.01));
     F.Trees->FailNextNavigationForTest();
     ++F.Weapon.Action.serial;
     F.Weapon.Entries.clear();
@@ -143,6 +166,9 @@ bool FTreeFractureCheck::RunTest(const FString&)
         F.Open() && F.Fell() && F.Find()->CaptureMaterial().Wood.kind==experiment::TimberKind::Stump &&
         F.Find(1001)->CaptureMaterial().Wood.kind==experiment::TimberKind::Log)) return false;
     auto* Log=F.Find(1001);
+    const auto Cut=F.ReadAudio();
+    TestTrue(TEXT("The third committed cut fractures the standing tree exactly once"),
+        Cut.Events.Num()==4 && Cut.Events.Last().Cue==WorldAudioCueId(EWorldAudioCue::TreeBreak));
     const auto Key=Log->CaptureMaterial().Key;
     const auto Begin=Log->GetActorTransform();
     const auto A=F.Origin+FVector(160,-180,260),B=A+FVector(0,360,0);
@@ -160,11 +186,14 @@ bool FTreeFractureCheck::RunTest(const FString&)
         F.Advance() && !Log->GetActorTransform().Equals(Begin) && Log->CaptureMaterial().Key.poseRevision==Key.poseRevision+1);
     TestTrue(TEXT("Revisit retires the log while keeping the original stump"),
         F.Trees->RetireLogs() && !F.Find(1001) && F.Find() && F.Find()->CaptureMaterial().Wood.kind==experiment::TimberKind::Stump);
+    TestTrue(TEXT("Blocked movement, unsupported fall and retirement are not impacts"),
+        F.ReadAudio().Events.IsEmpty());
     F.Trees->ClearForest();
     FTreeWorldFixture Pair;
     if (!TestTrue(TEXT("Two logs share one world interval"),Pair.Open(true) && Pair.Fell() && Pair.Find(1002) &&
         Pair.Find(1003))) return false;
     auto* ATree=Pair.Find(1002);
+    Pair.Trees->DiscardPendingAudio();
     auto* BTree=Pair.Find(1003);
     auto Left=ATree->Motion()->CaptureMotion(),Right=BTree->Motion()->CaptureMotion();
     Left.Direction=FVector::RightVector;
@@ -183,6 +212,7 @@ bool FTreeFractureCheck::RunTest(const FString&)
     Pair.Input.Seconds=.3;
     TestTrue(TEXT("The ideal sphere alone is not a supporting body"),Pair.Advance() &&
         ATree->Motion()->CaptureMotion().Block==ETreeBlock::Unresolved);
+    TestTrue(TEXT("A dropped queue and a failed support search remain silent"),Pair.ReadAudio().Events.IsEmpty());
     auto* Floor=NewObject<UBoxComponent>(Pair.Host);
     Floor->SetBoxExtent(FVector(150,150,10));
     Floor->SetWorldLocation(Landing-FVector(0,0,10));
@@ -190,6 +220,15 @@ bool FTreeFractureCheck::RunTest(const FString&)
     Floor->RegisterComponent();
     TestTrue(TEXT("Only a supporting sweep against real terrain settles the log"),Pair.Advance() &&
         ATree->Motion()->CaptureMotion().Mode==ETreeMotion::Settled);
+    const auto Impact=Pair.ReadAudio();
+    TestTrue(TEXT("One real floor contact plays at its hit point and settled wood stays quiet"),
+        Impact.Events.Num()==1 && Impact.Events[0].Cue==WorldAudioCueId(EWorldAudioCue::FallenImpact) &&
+        FVector::Dist(Impact.Events[0].Position,Landing)<45. && Pair.Advance() && Pair.ReadAudio().Events.IsEmpty());
+    Pair.Trees->ClearForest();
+    FTreeWorldFixture Skip;
+    TestTrue(TEXT("Settlement and return leases cannot inherit old short sounds"),
+        Skip.Open() && Skip.Fell() && Skip.Trees->BindDriver(1,2) && Skip.ReadAudio().Events.IsEmpty() &&
+        Skip.Trees->BindDriver(2,3) && Skip.ReadAudio({17,2,0}).Events.IsEmpty());
     return true;
 }
 #endif

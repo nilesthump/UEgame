@@ -47,6 +47,7 @@ bool FPreparedTreeTransaction::StageTargets(const FSource& Source,const FTreeMot
     const auto& Wood=Source.Tree->CaptureMaterial().Wood;
     const bool bChanged=Source.bReplace || Path.TravelCm>0;
     const bool bSplit=Plan.decision==experiment::TreeCutDecision::Severed;
+    StageAudio(Source,Path,Plan);
     if (bChanged)
         Geometry.changes.push_back({Source.Key,{},FTreeDataMapper::Bounds(Source.Body->CollisionSnapshot().Hulls,Path.Begin),{}});
     for (size_t I=0;I<FMath::Max<size_t>(1,Plan.result.size());++I)
