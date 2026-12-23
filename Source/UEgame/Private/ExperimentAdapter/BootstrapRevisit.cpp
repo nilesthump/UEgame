@@ -100,6 +100,7 @@ void AExperimentWorldDirector::Tick(float DeltaSeconds)
     if (!Adapter.IsValid() || !Adapter->IsCurrentBinding(this, BindingRun)) return;
     RefreshPlayerAssembly();
     RefreshEncounter();
+    PublishWorldAudio();
     Adapter->PumpCheckpoint(this);
     UpdateRecoveryPresentation();
     if (!Adapter->AllowsGameplay()) return;

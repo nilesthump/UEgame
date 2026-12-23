@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Tests/Revisit/RevisitTestPlayer.h"
+#include "Audio/ExperimentAudioWorldComponent.h"
 #include "Revisit/RevisitNarrativeComponent.h"
 #include "Revisit/RevisitConfig.h"
 #include "ExperimentAdapter/ExperimentSubsystem.h"
@@ -137,6 +138,13 @@ public:
         const auto* Active=D->GetNarrative()->CurrentSegment();
         Walk(Delta.Size()>260. && !Active);
         if (!Active) return false;
+        const auto& Frame=D->GetWorldAudio()->GetCommittedFrame();
+        if (!Frame.bAudible || Frame.World!=FWorldAudioBinding{State.runId,2,State.recoveryGeneration} ||
+            !Frame.Loops.ContainsByPredicate([](const FWorldAudioLoop& Loop){
+                return Loop.Source.Domain==EWorldAudioDomain::World && Loop.Cue==WorldAudioCueId(EWorldAudioCue::TownBed);
+            }) || Frame.Loops.ContainsByPredicate([](const FWorldAudioLoop& Loop){
+                return Loop.Cue==WorldAudioCueId(EWorldAudioCue::ForestBed);
+            })) return Fail(TEXT("Revealed dialogue must use the current town bed without rescue ambience"));
         const auto Line=RevisitRules::Describe(Branch,Slot);
         const auto& Media=Active->media;
         if (Slot!=Active->slot || !Line || !Media.keyContent || Media.key.segmentId!=Line->segment ||

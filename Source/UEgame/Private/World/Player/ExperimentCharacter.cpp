@@ -44,6 +44,7 @@ bool AExperimentCharacter::ResetForRun(FSphericalMotionKey Key,ASphericalWorldRo
         // The previous combat callbacks still belong to the old character binding.
         if (Current.Run || PlayerConfig) ReleasePlayerBinding();
         if (!PlayerMovement()->BindMotionContext(Key,Root,Config.Locomotion)) return false;
+        DiscardPendingAudio();
         PlayerMovement()->ClearDodge();
         NextOccurrence = PlayerMovement()->NextDodge = 0;
         Checkpoint.BeginBinding(Key,Root,Config);
@@ -65,6 +66,7 @@ bool AExperimentCharacter::BindForRestore(FSphericalMotionKey Key,ASphericalWorl
 {
     if (!InGameplay || !InClock || !Checkpoint.CanRebind(Key,Root,Config) ||
         !PlayerMovement()->BindMotionContext(Key,Root,Config.Locomotion)) return false;
+    DiscardPendingAudio();
     SpatialRoot=&Root;
     PlayerConfig=&Config;
     Gameplay=MoveTemp(InGameplay);
@@ -75,6 +77,7 @@ bool AExperimentCharacter::BindForRestore(FSphericalMotionKey Key,ASphericalWorl
 }
 void AExperimentCharacter::ReleasePlayerBinding()
 {
+    DiscardPendingAudio();
     Combatant->StopRun();
     if (auto* PC=Cast<AExperimentPlayerController>(Controller)) PC->InterruptPlayerInput(EPlayerInterruption::World);
     PlayerMovement()->ClearDodge();
@@ -158,6 +161,7 @@ void AExperimentCharacter::StopPlayerActions(EPlayerInterruption Reason)
 }
 void AExperimentCharacter::Landed(const FHitResult& Hit)
 {
+    QueueMovementCue(EWorldAudioCue::Land,Hit.ImpactPoint);
     const auto Key = PlayerMovement()->GetMotionKey();
     if (Key.Run && ConsumeLanding.IsBound())
     {
