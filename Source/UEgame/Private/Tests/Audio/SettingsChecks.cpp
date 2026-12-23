@@ -9,6 +9,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "ExperimentAdapter/ExperimentSubsystem.h"
 #include "ExperimentAdapter/ExperimentWorldDirector.h"
+#include "Environment/EnvironmentWorldComponent.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/SlateUser.h"
 #include "GameFramework/PlayerController.h"
@@ -65,7 +66,8 @@ struct FRecoveryFocusCheck
 {
     TWeakObjectPtr<AExperimentWorldDirector> Director;
     uint64 Run{}, Generation{};
-    double Deadline{}, ResumedOldEra{};
+    double Deadline{}, ResumedSeconds{};
+    uint64 ResumedRevision{};
     bool bCursorBeforeSettings{}, bSavedBeforeFault{}, bRequested{}, bResumed{};
 };
 }
@@ -203,8 +205,13 @@ bool FLocalAudioSettingsChecks::RunTest(const FString&)
             Host->AllowsGameplay() && !Controller->IsMoveInputIgnored() && !Controller->IsLookInputIgnored();
         if (!Resumed && FPlatformTime::Seconds() < Check->Deadline) return false;
         if (!TestTrue(TEXT("Enter restores the saved run and enables normal player controls"), Resumed)) return true;
+        const auto& Scene = Check->Director->GetEnvironment()->ReadEnvironment();
+        if (!TestTrue(TEXT("Recovery returns to the current live rescue environment"),
+            Scene.Mode==EEnvironmentMode::Live && Scene.Lease.Run==Check->Run && Scene.Lease.Epoch==1 &&
+            Scene.Lease.Recovery==View->recoveryGeneration)) return true;
         Check->bResumed = true;
-        Check->ResumedOldEra = Check->Director->GetOldEraSeconds();
+        Check->ResumedSeconds = Scene.Clock.seconds;
+        Check->ResumedRevision = Scene.Revision;
         TestTrue(TEXT("Recovery restores the original cursor state"), !!Controller->bShowMouseCursor == Check->bCursorBeforeSettings);
         PressControllerKey(*Controller.Get(), EKeys::F10);
         return true;
@@ -213,8 +220,12 @@ bool FLocalAudioSettingsChecks::RunTest(const FString&)
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Controller, Check]()
     {
         if (!Check->bResumed || !Controller.IsValid() || !Check->Director.IsValid()) return true;
-        TestTrue(TEXT("The normal rescue simulation advances after menu exit"),
-            Check->Director->GetOldEraSeconds() > Check->ResumedOldEra);
+        // GetOldEraSeconds only advances in the B01 marker fixture.
+        const auto& Scene = Check->Director->GetEnvironment()->ReadEnvironment();
+        TestTrue(TEXT("The recovered rescue world keeps committing while settings are open"),
+            Scene.Mode==EEnvironmentMode::Live && Scene.Lease.Run==Check->Run && Scene.Lease.Epoch==1 &&
+            Scene.Lease.Recovery==Check->Generation+1 && Scene.Revision>Check->ResumedRevision &&
+            Scene.Clock.seconds>Check->ResumedSeconds);
         if (TestNotNull(TEXT("F10 opens settings again after recovery"), VisiblePanel(Controller.Get())))
             PressSlateKey(*Controller->GetLocalPlayer()->GetSlateUser(), EKeys::Escape);
         TestNull(TEXT("Escape returns to the running game"), VisiblePanel(Controller.Get()));
