@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Audio/WorldAudioFrame.h"
 #include "Tests/Trees/TreeWorldFixture.h"
 #include "Environment/EnvironmentConfig.h"
 #include "Environment/EnvironmentWorldComponent.h"
@@ -27,7 +28,7 @@ struct FEnvironmentFixture
         if (World) World->ResetEnvironment();
     }
 
-    bool Open()
+    bool Open(double MaxStep=.05)
     {
         if (!Forest.Open()) return false;
         World=NewObject<UEnvironmentWorldComponent>(Forest.Host);
@@ -37,6 +38,7 @@ struct FEnvironmentFixture
         Presentation=NewObject<UEnvironmentPresentationComponent>(Forest.Host);
         Presentation->RegisterComponent();
         Config=NewObject<UEnvironmentConfig>(Forest.Host);
+        Config->MaxStepSeconds=MaxStep;
         Config->GrassBurnSeconds=.1;
         Config->WoodBurnSeconds=1.;
         Config->MaxThinning=.04;
@@ -48,6 +50,14 @@ struct FEnvironmentFixture
     void Fire(FVector At)
     {
         Forest.Input.Ignitions.Add({{{17,25,1},12},9900,At,7});
+    }
+    FWorldAudioFrame Audio(FWorldAudioBinding Binding={17,1,0},bool bAudible=true) const
+    {
+        FWorldAudioFrame Frame;
+        Frame.World=Binding;
+        Frame.bAudible=bAudible;
+        World->AppendAudioFrame(Frame);
+        return Frame;
     }
     bool Commit()
     {
@@ -83,6 +93,10 @@ bool FEnvironmentMaterialCheck::RunTest(const FString&)
     Wood.Trees->FailNextActivationForTest();
     if (!TestTrue(TEXT("A collision rejection leaves fuel, accepted impacts, blade and cursor retryable"),
         !F.Commit() && Before==State && Wood.Weapon.Entries.empty() && !Wood.Input.Ignitions.IsEmpty())) return false;
+    const auto Quiet=F.Audio();
+    TestTrue(TEXT("A rejected cut retains quiet sources and never publishes the staged fire"),
+        Quiet.Sources.Num()==3 && Quiet.Events.IsEmpty() && Quiet.Loops.IsEmpty() &&
+        F.Audio({17,2,0}).Sources.IsEmpty());
     if (!TestTrue(TEXT("A retry publishes the old impact with the retained intersections and cut ledger"),
         F.Commit() && !Wood.Weapon.Entries.empty() && State.Revision==2 && State.Clock.seconds==.05)) return false;
     double Remaining=0;
@@ -95,10 +109,20 @@ bool FEnvironmentMaterialCheck::RunTest(const FString&)
     }
     if (!TestTrue(TEXT("A cut did not duplicate wood mass"),bBurning && Remaining>0 &&
         Remaining<Before.Materials.front().remaining && F.Presentation->ApplyCommittedView(*F.World))) return false;
+    const auto Flames=F.Audio();
+    if (!TestTrue(TEXT("Clipped regions share a single live anchored fire"),
+        Flames.Loops.Num()==1 && Flames.Sources.Num()==3 &&
+        Flames.Loops[0].Source.Domain==EWorldAudioDomain::Environment &&
+        Flames.Loops[0].Source.Anchor.Get()==Wood.Find()->GetRootComponent() &&
+        Flames.Loops[0].Cue==WorldAudioCueId(EWorldAudioCue::Fire) && Flames.Loops[0].Intensity>0.f)) return false;
     Wood.Input.Cut=nullptr;
     F.Presentation->ClearEffects();
     if (!TestTrue(TEXT("Disabling the visual layer leaves the live fire and its committed damage history"),
         F.Commit() && !State.History.empty())) return false;
+    const auto Updated=F.Audio();
+    TestTrue(TEXT("Burning follows the material root across geometry updates"),
+        Updated.Loops.Num()==1 && Updated.Loops[0].Source.Anchor==Flames.Loops[0].Source.Anchor &&
+        Updated.Loops[0].Source.BindingRevision==Flames.Loops[0].Source.BindingRevision);
     const auto Published=State;
     --Wood.Input.Group;
     TestFalse(TEXT("A consumed group cannot be replayed"),F.Port.PreparePrefix(Wood.Input).IsSet());
@@ -124,7 +148,11 @@ bool FEnvironmentMaterialCheck::RunTest(const FString&)
         if (Entity==1000 && Material.kind==experiment::FuelKind::Stump) bStump=true;
         if (Entity==1001 && Material.kind==experiment::FuelKind::Log) bLog=true;
     }
-    return TestTrue(TEXT("Both material roles publish at severance, before any motion step"),bStump && bLog);
+    const auto SplitAudio=Split.Audio();
+    return TestTrue(TEXT("Both material roles and distinct anchors publish at severance, before any motion step"),
+        bStump && bLog && SplitAudio.Sources.Num()==4 && SplitAudio.Sources.ContainsByPredicate([&](const auto& S){
+            return S.Entity==1001 && S.Anchor.Get()==Split.Forest.Find(1001)->GetRootComponent();
+        }));
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnvironmentEpochCheck,"UEgame.B09.World.EpochTransfer",
@@ -138,6 +166,12 @@ bool FEnvironmentEpochCheck::RunTest(const FString&)
     if (!TestTrue(TEXT("A small fireball hits only the first grass, initial flame overlap ignites the second"),
         F.Commit() && State.Materials[0].intensity==0 && State.Materials[1].intensity>0 &&
         State.Materials[2].source==experiment::IgnitionSource::Flame && State.Materials[2].intensity>0)) return false;
+    const auto Grass=F.Audio();
+    const auto Muted=F.Audio({17,1,0},false);
+    TestTrue(TEXT("Two burning patches remain registered even while covered"),
+        Grass.Loops.Num()==2 && Grass.Loops[0].Source.Entity!=Grass.Loops[1].Source.Entity &&
+        Grass.Loops[0].Intensity==float(State.Materials[1].intensity) &&
+        Muted.Loops.IsEmpty() && Muted.Sources.Num()==3);
     if (!TestTrue(TEXT("The higher driver generation revokes the combat lease"),
         F.Transition->BeginSettlement(*F.World,74,{17,0,1,2},{}) && !F.Port.PreparePrefix(F.Forest.Input) &&
         !F.Transition->PumpSettlement(73,0) && !F.Transition->PumpSettlement(74,1))) return false;
@@ -147,7 +181,7 @@ bool FEnvironmentEpochCheck::RunTest(const FString&)
         if (!TestTrue(TEXT("Per-frame work budget uses the same committed prefix"),
             F.Transition->PumpSettlement(74,0))) return false;
         if (State.Clock.seconds==180)
-            bRain=State.Clock.rainEvents==1 && State.Materials[0].wetness==1 &&
+            bRain=State.Clock.rainEvents==1 && State.Materials[0].wetness==1 && F.Audio().Sources.IsEmpty() &&
                 F.Presentation->ApplyCommittedView(*F.World);
     }
     const auto* Snapshot=F.World->ReadOutcome();
@@ -162,9 +196,26 @@ bool FEnvironmentEpochCheck::RunTest(const FString&)
         !F.Transition->OpenRevisit({17,0,74,2,Snapshot->key.revision,1,1},*Unbound))) return false;
     F.Transition->CancelJob();
     F.World->ResetEnvironment();
-    return TestTrue(TEXT("Restart invalidates old tokens, old driver and outcome handle"),
+    F.Forest.Trees->ClearForest();
+    if (!TestTrue(TEXT("Restart invalidates old tokens, old driver and outcome handle"),
         !F.Transition->PumpSettlement(74,0) && !F.Port.PreparePrefix(F.Forest.Input) &&
-        !F.World->ReadOutcome() && !F.World->FindGrass(100000));
+        !F.World->ReadOutcome() && !F.World->FindGrass(100000) && F.Audio().Sources.IsEmpty())) return false;
+
+    FEnvironmentFixture Rain;
+    if (!TestTrue(TEXT("A new rescue begins in dry weather"),Rain.Open(.25))) return false;
+    Rain.Forest.Input.Seconds=.25;
+    for (int32 I=1;I<=1200;++I)
+    {
+        if (!Rain.Commit()) return TestTrue(TEXT("Live rain sample failed to advance"),false);
+        if (I!=719 && I!=720 && I!=1199 && I!=1200) continue;
+        const auto Sample=Rain.Audio();
+        const bool bWet=I>=720 && I<1200;
+        if (!TestTrue(TEXT("Committed rain sounds only on the live interval [180,300)"),
+            Sample.Sources.Num()==3 && Sample.Loops.Num()==int32(bWet) &&
+            (!bWet || (Sample.Loops[0].Cue==WorldAudioCueId(EWorldAudioCue::Rain) &&
+                Sample.Loops[0].Source.Anchor.Get()==Rain.Forest.Find()->GetRootComponent())))) return false;
+    }
+    return true;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnvironmentRecoveryCheck,"UEgame.B09.World.CheckpointRecovery",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
@@ -185,7 +236,7 @@ bool FEnvironmentRecoveryCheck::RunTest(const FString&)
     FreezeProof ProofEnv,ProofTree;
     if (!TestTrue(TEXT("Both domains freeze on the same committed prefix"),
         Trees.FreezeForCapture(B,ProofTree)==StepResult::Done && Env.FreezeForCapture(B,ProofEnv)==StepResult::Done &&
-        !F.Port.PreparePrefix(F.Forest.Input))) return false;
+        !F.Port.PreparePrefix(F.Forest.Input) && F.Audio().Sources.IsEmpty())) return false;
     const auto SavedEnv=Env.CaptureCheckpointValue(Manifest,ProofEnv);
     const auto SavedTree=Trees.CaptureCheckpointValue(Manifest,ProofTree);
     Env.ReleaseFreeze(B);
@@ -234,6 +285,10 @@ bool FEnvironmentRecoveryCheck::RunTest(const FString&)
         !Env.CaptureReadiness({17,7,9,2,10}))) return false;
     Trees.ReleaseFreeze(Continuation);
     Env.ReleaseFreeze(Continuation);
+    const auto Rebound=F.Audio({17,1,1});
+    TestTrue(TEXT("Only new-generation fire loops return after the continuation opens"),
+        F.Audio().Sources.IsEmpty() && Rebound.Sources.Num()==3 && Rebound.Loops.Num()==2 &&
+        Rebound.Events.IsEmpty());
     F.Forest.Input.Recovery=1;
     return TestTrue(TEXT("Only the rebound driver can consume another prefix"),
         F.World->BindCombat(F.Port) && F.Commit() && State.Clock.seconds>Value->Runtime.Clock.seconds);

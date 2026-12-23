@@ -8,6 +8,7 @@ class UEnvironmentConfig;
 class UTreeWorldComponent;
 class FEnvironmentCheckpointParticipant;
 class UEnvironmentTransitionComponent;
+struct FWorldAudioFrame;
 
 class FEnvironmentMaterialParticipant final : public experiment::material::EnvironmentParticipant
 {
@@ -30,6 +31,7 @@ public:
     bool BeginEpoch(UTreeWorldComponent* Trees,UEnvironmentConfig* Config,FEnvironmentDriverLease Lease,
         FVector CenterCm,uint64 SpatialRevision,TConstArrayView<FTransform> Grass,uint64 FirstGrassEntity=100000);
     bool BindCombat(FCombatEnvironmentPort& Port);
+    void AppendAudioFrame(FWorldAudioFrame& Out) const;
     void ResetEnvironment();
     const FEnvironmentRuntime& ReadEnvironment() const { return Runtime; }
     const experiment::EnvironmentOutcome* ReadOutcome() const { return Outcome.Get(); }
