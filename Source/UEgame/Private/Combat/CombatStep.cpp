@@ -227,6 +227,9 @@ bool UExperimentCombatWorldComponent::TickCombat(double Dt)
         if (StartPlayer(Intent,Batch) && !AdvanceSpan({1,1,0})) return false;
 
     if (!IsCombatReady()) return false;
+    // The revisit has no rescue roster or Session batch cursor. Its physical
+    // step still advances projectiles, cutting, weather and player actions.
+    if (Bindings.bRevisit) return true;
     bool bChild=false;
     int32 Dead=0;
     for (const auto& M:Members)

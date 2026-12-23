@@ -114,12 +114,13 @@ bool Member(FArchive& Ar,FCombatSavedMember& M)
 
 bool Fields(FArchive& Ar,FCombatCheckpointValue& V)
 {
-    uint32 Schema=1;
+    uint32 Schema=2;
     Ar<<Schema;
-    if (Schema!=1) return false;
+    if (Schema!=1 && Schema!=2) return false;
     Ar<<V.Run<<V.Generation<<V.Capture<<V.SpatialRevision<<V.ConfigRevision<<V.Step<<V.LogicalSeconds;
+    if (Schema==2) CombatBool(Ar,V.bClosed);
     int32 N=V.Members.Num();
-    if (!ListCount(Ar,N,81) || N<7) return false;
+    if (!ListCount(Ar,N,81) || (N<7 && (N!=3 || Schema!=2 || V.bClosed))) return false;
     if (Ar.IsLoading()) V.Members.SetNum(N);
     for (auto& M:V.Members) if (!Member(Ar,M)) return false;
     N=V.Flights.Num();

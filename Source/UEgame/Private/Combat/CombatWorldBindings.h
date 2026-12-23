@@ -15,6 +15,11 @@ struct FCombatNpcBinding
     ACharacter* Character{};
     uint64 ClubEntity{};
 };
+struct FCombatStoryBinding
+{
+    FSphericalMotionKey Key;
+    UPrimitiveComponent* Contact{};
+};
 struct FCombatExecution
 {
     experiment::ExperimentMoment Occurred;
@@ -127,6 +132,9 @@ struct FCombatWorldBindings
     TFunction<bool(const FPlayerAttackIntent&)> IsIntentCurrent;
     FCombatEncounterPort Encounter;
     FCombatEnvironmentPort Environment;
+    bool bRevisit{};
+    TArray<FCombatStoryBinding> Stories;
+    TFunction<bool()> IsRescueClosed;
 };
 
 struct FCombatMember
