@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "Environment/EnvironmentWorldComponent.h"
 #include "World/Goblin/EncounterBehaviorComponent.h"
+#include "World/Goblin/GoblinCharacter.h"
 #include "World/Goblin/GoblinConfig.h"
 #include "World/Navigation/SphericalNavigationComponent.h"
 #include "World/Player/ExperimentCharacter.h"
@@ -85,26 +86,28 @@ void AExperimentWorldDirector::ObserveEncounter()
     int32 Width=0,Height=0;
     PC->GetViewportSize(Width,Height);
     const FVector Eye=PC->PlayerCameraManager->GetCameraLocation();
-    auto Visible=[&](ACharacter& Target)
+    auto VisibleAt=[&](ACharacter& Target,const FVector& Point)
     {
         FCollisionQueryParams Params(SCENE_QUERY_STAT(EncounterObservation),true,PlayerCharacter.Get());
         Params.AddIgnoredActor(&Target);
-        const FVector Up=Target.GetActorUpVector()*Target.GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-        for (const double Fraction:{0.,.65})
-        {
-            const FVector Point=Target.GetActorLocation()+Up*Fraction;
-            FVector2D Screen;
-            if (PC->ProjectWorldLocationToScreen(Point,Screen,true) && Screen.X>=0. && Screen.Y>=0. &&
-                Screen.X<Width && Screen.Y<Height && !GetWorld()->LineTraceTestByChannel(
-                    Eye,Point,ECC_Visibility,Params)) return true;
-        }
-        return false;
+        FVector2D Screen;
+        return PC->ProjectWorldLocationToScreen(Point,Screen,true) && Screen.X>=0. && Screen.Y>=0. &&
+            Screen.X<Width && Screen.Y<Height && !GetWorld()->LineTraceTestByChannel(
+                Eye,Point,ECC_Visibility,Params);
     };
-    if (!Visible(*Child)) return;
+    auto Visible=[&](ACharacter& Target)
+    {
+        const FVector Up=Target.GetActorUpVector()*Target.GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+        return VisibleAt(Target,Target.GetActorLocation()) || VisibleAt(Target,Target.GetActorLocation()+Up*.65);
+    };
     const auto* Life=Child->FindComponentByClass<UExperimentCombatantComponent>();
     if (!Life) return;
     if (!Life->IsAlive())
     {
+        const auto* Fallen=Cast<AEncounterChild>(Child);
+        FVector Torso,Head;
+        if (!Fallen || !Fallen->GetAftermathPoints(Torso,Head) ||
+            (!VisibleAt(*Child,Torso) && !VisibleAt(*Child,Head))) return;
         // Consume the observation request here. The next ordinary combat batch
         // supplies its stable snapshot, preserving the world's single batch cursor.
         auto& Session=*Adapter->Session;
@@ -114,6 +117,7 @@ void AExperimentWorldDirector::ObserveEncounter()
             Session.TryConsumeEffect(Effects.commands.front())) bAftermathPending=true;
         return;
     }
+    if (!Visible(*Child)) return;
     for (auto* Agent:Encounter->GetGoblins())
     {
         const auto* Vital=Agent->FindComponentByClass<UExperimentCombatantComponent>();

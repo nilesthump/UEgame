@@ -1,8 +1,12 @@
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Camera/PlayerCameraManager.h"
 #include "Combat/ExperimentCombatantComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "ExperimentAdapter/ExperimentSubsystem.h"
@@ -15,6 +19,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "World/Goblin/EncounterBehaviorComponent.h"
+#include "World/Goblin/GoblinCharacter.h"
 #include "World/Player/ExperimentCharacter.h"
 #include "World/Player/ExperimentMovementComponent.h"
 #include "World/Player/ExperimentPlayerController.h"
@@ -22,6 +27,8 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLateAftermathCheck,"UEgame.B06.World.LateAftermath",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWitnessedFailureCheck,"UEgame.B06.World.WitnessedFailure",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOccludedAftermathCheck,"UEgame.B06.World.OccludedAftermath",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
 
 namespace
@@ -56,20 +63,95 @@ bool CheckFailureRecord(const FString& Line,uint64 Run,bool bWitnessed)
             : Times->HasTypedField<EJson::Null>(TEXT("ThreatDiscovered")));
 }
 
+enum class EFailureRoute { Late, Witnessed, Occluded };
+
 // Each scenario uses a fresh normal map. The camera and viewport movement
 // are the only inputs. The AI must produce the fatal hit on its own.
 class FObserveRescueFailure final : public IAutomationLatentCommand
 {
-    enum class EStep { Start, Discover, Leave, WaitForDeath, Approach, LookAway, Observe, Export };
+    enum class EStep { Start, Discover, Leave, WaitForDeath, Approach, LookAway, Occluded, Observe, Export };
     FAutomationTestBase& Test;
     TWeakObjectPtr<AExperimentWorldDirector> Director;
-    const bool bWitnessed;
+    const bool bWitnessed,bOccluded;
+    TWeakObjectPtr<UStaticMeshComponent> Cover;
     const double Deadline=FPlatformTime::Seconds()+90.;
     EStep Step=EStep::Start;
     FKey Held;
-    uint64 Run{},NeutralUntil{};
+    uint64 Run{},NeutralUntil{},FirstCoveredFrame{};
     FString Path,FirstLine;
     double Since{},Range{},Health{};
+
+    bool PlaceCover(AEncounterChild& Child)
+    {
+        auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+        if (!Mesh) return false;
+        // The top is 20 cm above the capsule centre. It covers the entire
+        // prone child but leaves the previous standing head sample clear.
+        auto* Block=NewObject<UStaticMeshComponent>(Director.Get(),NAME_None,RF_Transient);
+        Cover=Block;
+        Block->SetCanEverAffectNavigation(false);
+        Block->SetGenerateOverlapEvents(false);
+        Block->SetStaticMesh(Mesh);
+        Block->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        Block->SetCollisionResponseToAllChannels(ECR_Ignore);
+        Block->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+        Block->SetWorldTransform(FTransform(Child.GetActorQuat(),
+            Child.GetActorLocation()-Child.GetActorUpVector()*22.,FVector(1.8,1.8,.84)));
+        Block->RegisterComponent();
+        return Block->IsRegistered() && Block->ShouldRender();
+    }
+
+    void RemoveCover()
+    {
+        if (Cover.IsValid()) Cover->DestroyComponent();
+        Cover.Reset();
+    }
+
+    bool CheckCover(AExperimentPlayerController& PC,AEncounterChild& Child,double Now)
+    {
+        FVector Body,Head;
+        if (!Cover.IsValid() || !PC.PlayerCameraManager || !Child.GetAftermathPoints(Body,Head))
+            return Fail(TEXT("Missing fallen pose, camera or occluder"));
+        const FVector Up=Child.GetActorUpVector();
+        const FVector Center=Child.GetActorLocation();
+        const FVector OldHead=Center+Up*(.65*Child.GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+        if (FVector::DotProduct(Body-Center,Up)>=0. || FVector::DotProduct(Head-Center,Up)>=0. ||
+            Body.Equals(Head,1.)) return Fail(TEXT("Expected two distinct points on the prone child"));
+        int32 Width=0,Height=0;
+        PC.GetViewportSize(Width,Height);
+        const auto OnScreen=[&](const FVector& Point)
+        {
+            FVector2D Pixel;
+            return PC.ProjectWorldLocationToScreen(Point,Pixel,true) && Pixel.X>=0. && Pixel.Y>=0. &&
+                Pixel.X<Width && Pixel.Y<Height;
+        };
+        const FVector Eye=PC.PlayerCameraManager->GetCameraLocation();
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(AftermathCover),true,PC.GetPawn());
+        Query.AddIgnoredActor(&Child);
+        const auto Blocked=[&](const FVector& Point)
+        {
+            return PC.GetWorld()->LineTraceTestByChannel(Eye,Point,ECC_Visibility,Query);
+        };
+        if (!Blocked(Body) || !Blocked(Head)) return Fail(TEXT("Cover missed one of the fallen points"));
+        const bool bClearStandingHead=OnScreen(OldHead) && !Blocked(OldHead);
+        Query.AddIgnoredComponent(Cover.Get());
+        // Find an angle where removing this cover alone reveals the body.
+        if (!bClearStandingHead || !OnScreen(Body) || !OnScreen(Head) || (Blocked(Body) && Blocked(Head)))
+        {
+            FirstCoveredFrame=0;
+            Walk(EKeys::D);
+            return false;
+        }
+        Walk();
+        if (Range>=1400.) return Fail(TEXT("Occlusion must be tested within discovery range"));
+        if (!FirstCoveredFrame) { FirstCoveredFrame=GFrameCounter; Since=Now; }
+        if (GFrameCounter<FirstCoveredFrame+5 || Now-Since<.5) return false;
+        Test.AddInfo(TEXT("Standing head clear, both fallen points occluded, rescue still open"));
+        RemoveCover();
+        Step=EStep::Observe;
+        Since=Now;
+        return false;
+    }
 
     void Walk(FKey Key=FKey())
     {
@@ -95,9 +177,9 @@ class FObserveRescueFailure final : public IAutomationLatentCommand
     }
 
 public:
-    FObserveRescueFailure(FAutomationTestBase& In,AExperimentWorldDirector& World,bool bSeen)
-        : Test(In),Director(&World),bWitnessed(bSeen) {}
-    ~FObserveRescueFailure() { Walk(); }
+    FObserveRescueFailure(FAutomationTestBase& In,AExperimentWorldDirector& World,EFailureRoute Route)
+        : Test(In),Director(&World),bWitnessed(Route==EFailureRoute::Witnessed),bOccluded(Route==EFailureRoute::Occluded) {}
+    ~FObserveRescueFailure() { Walk(); RemoveCover(); }
 
     bool Update() override
     {
@@ -146,12 +228,13 @@ public:
         if (!Save->AllowsGameplay() || !PC->HasGameplayControl() || !Hero->CanPlay())
         {
             Walk();
+            FirstCoveredFrame=0;
             NeutralUntil=GFrameCounter+2;
             return false;
         }
         if (GFrameCounter<NeutralUntil) return false;
         auto* AI=D->GetEncounter();
-        auto* Child=AI->GetChild();
+        auto* Child=Cast<AEncounterChild>(AI->GetChild());
         const auto* Life=Child ? Child->FindComponentByClass<UExperimentCombatantComponent>() : nullptr;
         if (!AI->IsReady() || !Life || View.phase!=Phase::Rescue) return Fail(TEXT("Lost the live rescue encounter"));
         const auto Delta=Child->GetActorLocation()-Hero->GetActorLocation();
@@ -210,17 +293,19 @@ public:
             if (Range>=1400.) return Fail(TEXT("Did not enter the observation radius"));
             if (Now-Since<.6) return false;
             Test.AddInfo(TEXT("Inside observation range facing away, rescue remains open"));
-            Step=EStep::Observe;
+            if (bOccluded && !PlaceCover(*Child)) return Fail(TEXT("Could not place the visibility cover"));
+            Step=bOccluded ? EStep::Occluded : EStep::Observe;
             Since=Now;
         }
         PC->SetControlRotation(Toward);
+        if (Step==EStep::Occluded) return CheckCover(*PC,*Child,Now);
         // A standing goblin can obstruct the first sight line. Strafe for another angle.
-        if (Now-Since>.6) Walk(EKeys::D);
+        if (!bOccluded && Now-Since>.6) Walk(EKeys::D);
         return false;
     }
 };
 
-bool QueueFailureRoute(FAutomationTestBase& Test,bool bWitnessed)
+bool QueueFailureRoute(FAutomationTestBase& Test,EFailureRoute Route)
 {
     for (const auto& Context:GEngine->GetWorldContexts())
     {
@@ -228,7 +313,7 @@ bool QueueFailureRoute(FAutomationTestBase& Test,bool bWitnessed)
         if (!World || !World->IsGameWorld()) continue;
         for (TActorIterator<AExperimentWorldDirector> It(World);It;++It)
         {
-            ADD_LATENT_AUTOMATION_COMMAND(FObserveRescueFailure(Test,**It,bWitnessed));
+            ADD_LATENT_AUTOMATION_COMMAND(FObserveRescueFailure(Test,**It,Route));
             return true;
         }
     }
@@ -237,6 +322,7 @@ bool QueueFailureRoute(FAutomationTestBase& Test,bool bWitnessed)
 }
 }
 
-bool FLateAftermathCheck::RunTest(const FString&) { return QueueFailureRoute(*this,false); }
-bool FWitnessedFailureCheck::RunTest(const FString&) { return QueueFailureRoute(*this,true); }
+bool FLateAftermathCheck::RunTest(const FString&) { return QueueFailureRoute(*this,EFailureRoute::Late); }
+bool FWitnessedFailureCheck::RunTest(const FString&) { return QueueFailureRoute(*this,EFailureRoute::Witnessed); }
+bool FOccludedAftermathCheck::RunTest(const FString&) { return QueueFailureRoute(*this,EFailureRoute::Occluded); }
 #endif
