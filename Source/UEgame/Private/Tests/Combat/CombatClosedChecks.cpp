@@ -9,7 +9,7 @@ bool FCombatClosedCheck::RunTest(const FString&)
 {
     using namespace experiment::checkpoint;
     FCombatWorldFixture F;
-    if (!F.Open({1250,0,0},{1600,0,0})) return false;
+    if (!F.Open({110,0,0},{1600,0,0})) return false;
     F.Driver->StopRun();
     bool bClosed=false;
     auto& Space=F.Root->GetCheckpointParticipant();
@@ -29,7 +29,8 @@ bool FCombatClosedCheck::RunTest(const FString&)
         return F.Driver->BindRun(*F.Hero,*F.Root,*F.Data,MoveTemp(In));
     };
     if (!TestTrue(TEXT("The rescue driver has advanced with an in-flight spell"),
-        Bind() && F.Queue(EPlayerAttack::Rock,-FVector::ForwardVector) && F.Step(.01f) && F.Step(.05f))) return false;
+        Bind() && F.Queue(EPlayerAttack::Rock,-FVector::ForwardVector) && F.Queue(EPlayerAttack::Horizontal) &&
+        F.Step(.01f) && F.Step(.16f) && !F.Vital[2]->IsAlive())) return false;
     const CaptureBarrier B{81,0,21,22,0,F.Now};
     FreezeProof P,Q;
     if (!TestTrue(TEXT("An active rescue cannot discard the current session batch"),
@@ -95,8 +96,19 @@ bool FCombatClosedCheck::RunTest(const FString&)
             return false;
         if (!F.Vital[I]->ResetForRun(Key,Saved->Members[I].Life.State.role,*F.Data)) return false;
     }
+    auto* Body=F.Characters[2]->GetCapsuleComponent();
+    if (!TestTrue(TEXT("A new binding restores the living actor's original movement response"),
+        F.Vital[2]->IsAlive() && Body->GetCollisionResponseToChannel(ECC_Pawn)==ECR_Block)) return false;
+    if (!Bind()) return false;
+    auto* PlayerBody=F.Hero->GetCapsuleComponent();
+    if (!TestFalse(TEXT("A player pose at the fallen actor is still clear before the combat restore pass"),
+        F.World->OverlapBlockingTestByChannel(F.Characters[2]->GetActorLocation(),F.Hero->GetActorQuat(),
+            PlayerBody->GetCollisionObjectType(),PlayerBody->GetCollisionShape(),
+            FCollisionQueryParams(SCENE_QUERY_STAT(RestoredFallenPose),false,F.Hero),
+            FCollisionResponseParams(PlayerBody->GetCollisionResponseToChannels())))) return false;
     if (!TestTrue(TEXT("Rebuild keeps the old encounter until its time skip seals"),
-        Bind() && Combat.RebuildBindings(K)==StepResult::Done && Combat.CaptureReadiness(K).has_value() &&
+        Combat.RebuildBindings(K)==StepResult::Done && Combat.CaptureReadiness(K).has_value() &&
+        !F.Vital[2]->IsAlive() && Body->GetCollisionResponseToChannel(ECC_Pawn)==ECR_Ignore &&
         F.Driver->FindWeapon(F.Keys[2]) && Combat.NextProjectile()==1000001)) return false;
     F.Driver->TickComponent(.5f,LEVELTICK_All,&F.Driver->PrimaryComponentTick);
     const CaptureBarrier Continue{81,1,27,28,0,F.Now};

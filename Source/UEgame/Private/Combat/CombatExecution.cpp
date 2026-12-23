@@ -217,6 +217,10 @@ bool UExperimentCombatWorldComponent::StartPlayer(const FPlayerAttackIntent& Int
     {
         FHitResult Hit;
         FCollisionQueryParams Params(SCENE_QUERY_STAT(CombatMuzzle),true,Hero.Get());
+        // Match the flight sampler: a retired standing capsule cannot block
+        // only the first few centimetres of a shot over a fallen character.
+        for (const auto& M:Members)
+            if (!M.bStory && !M.Vital->IsAlive()) Params.AddIgnoredActor(M.Character.Get());
         const auto Shape=FCollisionShape::MakeSphere(float(Settings->ProjectileRadiusCm));
         const auto Mask=FCollisionObjectQueryParams::AllObjects;
         if (GetWorld()->SweepSingleByObjectType(Hit,Center,Origin,FQuat::Identity,Mask,Shape,Params) && Hit.Time<1.f)

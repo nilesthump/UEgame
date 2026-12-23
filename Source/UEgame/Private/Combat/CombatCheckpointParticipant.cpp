@@ -28,8 +28,23 @@ void FCombatCheckpointParticipant::BeginBinding(FSphericalMotionKey Key)
     // A physically new sword or roster invalidates a completed proof, even if
     // the same player and recovery generation are reused. Keep only an active
     // installation that is waiting specifically for this generation.
-    if (Target && !ReadySerial && Target->run==Key.Run &&
-        Target->recoveryGeneration==Key.RecoveryGeneration) return;
+    if (Target && !ReadySerial && Target->run==Key.Run && Target->recoveryGeneration==Key.RecoveryGeneration)
+    {
+        // The player and encounter validate their restored capsule positions
+        // before combat installs weapons. Do not let an already verified
+        // casualty temporarily block a position that was clear at capture.
+        if (Installed && !Installed->IsRevisit() && !World.Bindings.bRevisit &&
+            Installed->Members.Num()==World.Members.Num())
+            for (int32 I=1;I<World.Members.Num();++I)
+            {
+                const auto& Member=World.Members[I];
+                const auto& Saved=Installed->Members[I].Life.State;
+                if (Saved.key.entity==Member.Key.Entity && Saved.health==0 &&
+                    Saved.role==Member.Vital->CaptureState().State.role)
+                    Member.Vital->UpdateBodyResponses(true);
+            }
+        return;
+    }
     Frozen.reset();
     Target.reset();
     Installed.reset();
@@ -390,6 +405,7 @@ StepResult FCombatCheckpointParticipant::RebuildBindings(const RestoreKey& K)
         M.LastAction=Saved.LastAction;
         M.Vital->Runtime=Saved.Life;
         M.Vital->Runtime.State.key=Current;
+        M.Vital->UpdateBodyResponses(!M.Vital->IsAlive());
         M.Vital->PendingLanding.reset();
         M.Previous=M.Current=FCombatSegment::Body(*M.Character->GetCapsuleComponent());
         if (!M.Weapon.IsValid()) continue;
