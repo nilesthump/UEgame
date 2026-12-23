@@ -3,6 +3,7 @@
 #include "World/Player/ExperimentMovementComponent.h"
 #include "World/Player/ExperimentPlayerCameraManager.h"
 #include "World/Player/PlayerDataMapper.h"
+#include "World/Player/ViewSwitchTrace.h"
 #include "World/Spherical/SphericalMinimapComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -13,6 +14,14 @@
 #include "InputKeyEventArgs.h"
 #include "InputMappingContext.h"
 #include "UI/Player/PlayerAimWidget.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+FViewSwitchTrace::FObserver& FViewSwitchTrace::Observed()
+{
+    static FObserver Observer;
+    return Observer;
+}
+#endif
 
 AExperimentPlayerController::AExperimentPlayerController()
 {
@@ -206,6 +215,9 @@ bool AExperimentPlayerController::WasMappedTap(const FInputEdge& InputEdge) cons
 }
 void AExperimentPlayerController::Edge(const FInputEdge& E)
 {
+#if WITH_DEV_AUTOMATION_TESTS
+    const auto Entered=FViewSwitchTrace::Observed().IsBound() ? FPlatformTime::Cycles64() : 0;
+#endif
     if (E.Epoch != Epoch || !CanAccept()) return;
     auto& Held = Sources.FindOrAdd(E.Action);
     if (E.bPressed) {
@@ -223,7 +235,21 @@ void AExperimentPlayerController::Edge(const FInputEdge& E)
         return;
     }
     if (bInspecting) return;
-    if (E.Action == TEXT("SwitchView") && E.bPressed) { PlayerCamera()->ApplyView(*Character(),true); return; }
+    if (E.Action == TEXT("SwitchView") && E.bPressed)
+    {
+        PlayerCamera()->ApplyView(*Character(),true);
+#if WITH_DEV_AUTOMATION_TESTS
+        if (Entered)
+        {
+            const auto Applied=FPlatformTime::Cycles64();
+            const auto Key=Character()->PlayerMovement()->GetMotionKey();
+            const FViewSwitchTrace Sample{{Key.Run,Key.RecoveryGeneration,E.Epoch,E.Order},
+                E.Cycles,Entered,Applied,PlayerCamera()->GetViewRevision()};
+            FViewSwitchTrace::Observed().Broadcast(*this,Sample);
+        }
+#endif
+        return;
+    }
     if (!CanAct()) return;
     if (E.Action == TEXT("Jump")) {
         if (E.bPressed) Character()->Jump();
