@@ -1,5 +1,6 @@
 #include "World/Goblin/EncounterBehaviorComponent.h"
 #include "World/Goblin/GoblinCharacter.h"
+#include "World/Goblin/GoblinConfig.h"
 #include "World/Player/ExperimentCharacter.h"
 #include "World/Navigation/SphericalNavigationComponent.h"
 #include "World/Spherical/SphericalWorldRoot.h"
@@ -10,6 +11,11 @@ using namespace experiment::checkpoint;
 
 void FGoblinCheckpointParticipant::BeginBinding(FSphericalMotionKey Key)
 {
+    Source=Key;
+    ConfigRevision=Encounter.Revision;
+    SphereCenter=FSphericalDataMapper::Centimeters(Encounter.Spatial->GetResolvedFrame()->centerMeters);
+    Windup=Encounter.Data->PunchWindupSeconds;
+    PunchDuration=Windup+Encounter.Data->PunchActiveSeconds+Encounter.Data->PunchRecoverySeconds;
     // The Director keeps this component while replacing the actors. A
     // staged restore survives its own rebind, never the following run.
     if (Target && !ReadySerial && Target->run==Key.Run &&
@@ -23,8 +29,8 @@ void FGoblinCheckpointParticipant::BeginBinding(FSphericalMotionKey Key)
 StepResult FGoblinCheckpointParticipant::CancelAndDrain(const RestoreKey& K)
 {
     if (Target==K) return StepResult::Done;
-    if (!IsInGameThread() || Frozen || !K.run || K.run!=Encounter.PlayerKey.Run || !K.sourceCaptureId ||
-        !K.restoreId || !K.continuationId || K.recoveryGeneration<=Encounter.PlayerKey.RecoveryGeneration ||
+    if (!IsInGameThread() || Frozen || !K.run || K.run!=Source.Run || !K.sourceCaptureId ||
+        !K.restoreId || !K.continuationId || K.recoveryGeneration<=Source.RecoveryGeneration ||
         (Target && K.recoveryGeneration<=Target->recoveryGeneration)) return StepResult::Fault;
     if (Encounter.bDeciding || (Encounter.CombatWorld.IsValid() && Encounter.CombatWorld->IsAdvancingCombat()))
         return StepResult::Deferred;

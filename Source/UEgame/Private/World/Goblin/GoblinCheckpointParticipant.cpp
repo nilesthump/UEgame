@@ -9,7 +9,7 @@ using namespace experiment::checkpoint;
 
 DomainVersion FGoblinCheckpointParticipant::GetVersion() const
 {
-    return {Domain::Encounter,1,Encounter.Revision,1};
+    return {Domain::Encounter,1,ConfigRevision,1};
 }
 
 namespace
@@ -21,15 +21,21 @@ EntityVersion EncounterEntity(uint64 Id) { return {Id,1,EntityState::Present,tru
 bool FGoblinCheckpointParticipant::AppendInventory(experiment::ExperimentPhase Phase,
     const FCheckpointEnvelope* Saved,FCheckpointWorldInventory& Out) const
 {
-    if (!Encounter.IsReady()) return false;
+    if (!Source.Run || !ConfigRevision || (!Saved && !Encounter.IsReady())) return false;
     if (Saved)
     {
         const auto* AI=Saved->Domains.FindByPredicate([](const auto& D){return D.Version.domain==Domain::Encounter;});
         const auto* Fight=Saved->Domains.FindByPredicate([](const auto& D){return D.Version.domain==Domain::Combat;});
-        if (!AI || !Fight || Saved->Session.state.phase!=Phase) return false;
+        if (!AI || !Fight || Saved->Session.state.phase!=Phase || Phase==experiment::ExperimentPhase::Revisit ||
+            AI->Version!=GetVersion() || Saved->SpatialRevision!=Source.SpatialRevision ||
+            Saved->Barrier.run!=Source.Run) return false;
         const auto State=FGoblinCheckpointValue::Decode(AI->Data);
         const auto Combat=FCombatCheckpointValue::Decode(Fight->Data);
-        if (!State || !Combat || Combat->Members.Num()<7 ||
+        if (!State || !Combat || Combat->Members.Num()!=7 || State->Run!=Source.Run || Combat->Run!=Source.Run ||
+            State->SpatialRevision!=Source.SpatialRevision || State->ConfigRevision!=ConfigRevision ||
+            State->Capture!=Saved->Barrier.captureId || State->Generation!=Saved->Barrier.recoveryGeneration ||
+            Combat->Capture!=State->Capture || Combat->Generation!=State->Generation ||
+            Combat->bClosed!=(Phase==experiment::ExperimentPhase::TimeSkip) ||
             State->Target.lastDirected>Combat->Members[0].LastAction) return false;
         // Combat owns all action IDs. A restored fist cannot mint a new
         // action, wield a dropped club simultaneously, or revive its owner.
@@ -114,13 +120,12 @@ void FGoblinCheckpointParticipant::ReleaseFreeze(const CaptureBarrier& B) noexce
 bool FGoblinCheckpointParticipant::Validate(const FGoblinCheckpointValue& V,const CheckpointManifest& M) const
 {
     using namespace experiment;
-    const auto* Data=Encounter.Data.Get();
-    const auto* Frame=Encounter.Spatial.IsValid() ? Encounter.Spatial->GetResolvedFrame() : nullptr;
-    if (!Frame || !Data || !Data->ValidateValues() || !V.Run || V.Run!=M.barrier.run || V.Run!=Encounter.PlayerKey.Run ||
+    if ((Encounter.Data && (!Encounter.Data->ValidateValues() || uint64(Encounter.Data->Revision)!=ConfigRevision)) ||
+        !V.Run || V.Run!=M.barrier.run || V.Run!=Source.Run ||
         V.Generation!=M.barrier.recoveryGeneration || !V.Capture || V.Capture!=M.barrier.captureId ||
         V.LogicalSeconds!=M.barrier.logicalWorldSeconds || !FMath::IsFinite(V.LogicalSeconds) || V.LogicalSeconds<0 ||
-        V.SpatialRevision!=M.spatialRevision || V.SpatialRevision!=Encounter.PlayerKey.SpatialRevision ||
-        V.ConfigRevision!=Encounter.Revision || V.Members.Num()!=6 || V.Target.target>EncounterTarget::None ||
+        V.SpatialRevision!=M.spatialRevision || V.SpatialRevision!=Source.SpatialRevision ||
+        V.ConfigRevision!=ConfigRevision || V.Members.Num()!=6 || V.Target.target>EncounterTarget::None ||
         !V.Target.revision || V.Target.revision==MAX_uint64 ||
         (V.Target.target==EncounterTarget::Player && !V.Target.lastDirected) ||
         std::count(M.versions.begin(),M.versions.end(),GetVersion())!=1 ||
@@ -134,7 +139,7 @@ bool FGoblinCheckpointParticipant::Validate(const FGoblinCheckpointValue& V,cons
     {
         const auto& Behavior=Item.Behavior;
         const auto& Pickup=Behavior.Pickup;
-        const FVector Up=(Item.Location-FSphericalDataMapper::Centimeters(Frame->centerMeters)).GetSafeNormal();
+        const FVector Up=(Item.Location-SphereCenter).GetSafeNormal();
         if (Item.Entity!=Id++ || Item.Location.ContainsNaN() || Item.Velocity.ContainsNaN() ||
             Item.PendingLaunch.ContainsNaN() || Item.PendingImpulse.ContainsNaN() || Item.PendingForce.ContainsNaN() ||
             Item.Rotation.ContainsNaN() || !Item.Rotation.IsNormalized() || Up.Dot(Item.Rotation.GetUpVector())<.99 ||
@@ -153,8 +158,8 @@ bool FGoblinCheckpointParticipant::Validate(const FGoblinCheckpointValue& V,cons
             !Punch.Action.source.generation || Pickup.mode!=PickupMode::Unarmed || !Punch.TargetRevision ||
             Punch.TargetRevision>V.Target.revision || Punch.Aim.ContainsNaN() || !Punch.Aim.IsNormalized() ||
             !FMath::IsFinite(Punch.Elapsed) || Punch.Elapsed<0 ||
-            Punch.Elapsed>=Data->PunchWindupSeconds+Data->PunchActiveSeconds+Data->PunchRecoverySeconds ||
-            (Punch.Elapsed<Data->PunchWindupSeconds && (Punch.TargetRevision!=V.Target.revision ||
+            Punch.Elapsed>=PunchDuration ||
+            (Punch.Elapsed<Windup && (Punch.TargetRevision!=V.Target.revision ||
                 !Punch.Damaged.empty())) || Punch.Damaged.size()>2) return false;
         for (const auto& Hit:Punch.Damaged)
             if (Hit.run!=V.Run || !Hit.generation || (Hit.entity!=1 && Hit.entity!=2) ||
@@ -167,6 +172,6 @@ bool FGoblinCheckpointParticipant::ValidateCheckpointValue(const FGoblinCheckpoi
     const CheckpointManifest& M,const RestoreKey& K) const
 {
     return K.run==V.Run && K.sourceCaptureId==V.Capture && K.restoreId && K.continuationId &&
-        K.recoveryGeneration>V.Generation && (Target==K || K.recoveryGeneration>Encounter.PlayerKey.RecoveryGeneration) &&
+        K.recoveryGeneration>V.Generation && (Target==K || K.recoveryGeneration>Source.RecoveryGeneration) &&
         Validate(V,M);
 }

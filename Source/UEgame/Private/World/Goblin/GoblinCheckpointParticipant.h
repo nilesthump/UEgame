@@ -51,6 +51,12 @@ public:
     std::optional<experiment::checkpoint::ReadinessProof> CaptureReadiness(const FRestore&) const override;
 private:
     UEncounterBehaviorComponent& Encounter;
+    // The first town checkpoint can fail after the six rescue actors have
+    // been released. Keep the validation inputs without owning those actors.
+    FSphericalMotionKey Source;
+    FVector SphereCenter{};
+    uint64 ConfigRevision{};
+    double Windup{},PunchDuration{};
     std::optional<FBarrier> Frozen;
     std::optional<FRestore> Target;
     std::optional<FGoblinCheckpointValue> Installed;

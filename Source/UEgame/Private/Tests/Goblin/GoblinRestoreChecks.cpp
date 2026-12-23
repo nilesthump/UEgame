@@ -4,6 +4,8 @@
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGoblinRestoreCheck,"UEgame.B07.World.RestoreEncounter",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGoblinRetiredCheck,"UEgame.B07.World.RestoreRetiredEncounter",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
 
 namespace
 {
@@ -20,9 +22,10 @@ class FRestoreGoblinWorld final : public IAutomationLatentCommand
     uint64 Goal{},Epoch{};
     experiment::GoblinTargetCursor Target;
     experiment::GoblinCadence Cadence;
+    bool bRetireBeforePreflight{};
 public:
-    FRestoreGoblinWorld(FAutomationTestBase& InTest,TSharedRef<FGoblinFixture> In)
-        : Test(InTest),Fixture(MoveTemp(In)) {}
+    FRestoreGoblinWorld(FAutomationTestBase& InTest,TSharedRef<FGoblinFixture> In,bool bRetire=false)
+        : Test(InTest),Fixture(MoveTemp(In)),bRetireBeforePreflight(bRetire) {}
 
     bool Update() override
     {
@@ -142,6 +145,31 @@ bool FRestoreGoblinWorld::CaptureAndDrain()
     if (!Test.TestTrue(TEXT("The live cursor and six poses encode together"),
         Space && Route && !Route->Goals.IsEmpty() && Fight && Saved && FGoblinCheckpointValue::Encode(*Saved,Bytes))) return false;
     const auto Value=FGoblinCheckpointValue::Decode(Bytes);
+    if (bRetireBeforePreflight)
+    {
+        F.bPlay=false;
+        F.Combat->StopRun();
+        F.Encounter->StopRun();
+        FCheckpointEnvelope SavedWorld;
+        SavedWorld.Barrier=B;
+        SavedWorld.Session.state.phase=experiment::ExperimentPhase::Rescue;
+        SavedWorld.Session.lastSettledBatch=B.stableBatch;
+        SavedWorld.SpatialRevision=M.spatialRevision;
+        SavedWorld.Domains.Add({Domains[3],Bytes});
+        TArray<uint8> CombatBytes;
+        if (!FCombatCheckpointValue::Encode(*Fight,CombatBytes)) return false;
+        SavedWorld.Domains.Add({Domains[2],CombatBytes});
+        FCheckpointWorldInventory Recovered,Invalid;
+        if (!Test.TestTrue(TEXT("The durable rescue preflights after the town has released its actors"),
+            !F.Encounter->IsReady() && !F.Encounter->GetChild() && !F.Combat->IsCombatReady() &&
+            !AI.AppendInventory(experiment::ExperimentPhase::Rescue,nullptr,Invalid) &&
+            AI.AppendInventory(experiment::ExperimentPhase::Rescue,&SavedWorld,Recovered) &&
+            Combat.AppendInventory(&SavedWorld,Recovered) && Recovered.Entities.Num()==12 &&
+            Combat.ValidateCheckpointValue(*Fight,M,K))) return false;
+        ++SavedWorld.Barrier.run;
+        if (!Test.TestFalse(TEXT("A detached roster cannot preflight another run"),
+            AI.AppendInventory(experiment::ExperimentPhase::Rescue,&SavedWorld,Invalid))) return false;
+    }
     Bytes.Pop();
     if (!Test.TestTrue(TEXT("Reject truncation before revoking the current encounter"),
         Value && AI.ValidateCheckpointValue(*Value,M,K) && !FGoblinCheckpointValue::Decode(Bytes))) return false;
@@ -170,6 +198,14 @@ bool FGoblinRestoreCheck::RunTest(const FString&)
     const auto F=MakeShared<FGoblinFixture>();
     if (!TestTrue(TEXT("Open an isolated rescue world"),F->Open())) return false;
     ADD_LATENT_AUTOMATION_COMMAND(FRestoreGoblinWorld(*this,F));
+    return true;
+}
+
+bool FGoblinRetiredCheck::RunTest(const FString&)
+{
+    const auto F=MakeShared<FGoblinFixture>();
+    if (!TestTrue(TEXT("Open a rescue world before retiring its actors"),F->Open())) return false;
+    ADD_LATENT_AUTOMATION_COMMAND(FRestoreGoblinWorld(*this,F,true));
     return true;
 }
 #endif
