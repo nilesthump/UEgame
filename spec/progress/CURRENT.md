@@ -4,7 +4,7 @@
 
 ## 工作包状态
 
-B00、B01、B02、B14 已集成。当前主线是 [PR #66](https://github.com/nilesthump/UEgame/pull/66) 的 `85910bf`，已接收并复核 B05 玩家快照、B12 续存与遮罩、B06 战斗核心、B10 回访方向及媒体规则。UE 战斗和回访场景继续开发。[PR #65](https://github.com/nilesthump/UEgame/pull/65) 的 `e53a29d`，已接入玩家输入、相机、导航、音频运行时和存档恢复。B05 接口已在主线复核，B06 与 B10 启动。上批 [PR #64](https://github.com/nilesthump/UEgame/pull/64) 的 `7b6489f`，已接收导航几何和参数、跨进程存档发布、快照编解码及领域冻结与恢复组件。[PR #63](https://github.com/nilesthump/UEgame/pull/63) 接收导航投影规则和音量分组资产。[PR #62](https://github.com/nilesthump/UEgame/pull/62) 的共用移动已通过主线实景复核，B05 已开始实施。[PR #61](https://github.com/nilesthump/UEgame/pull/61) 接收七项动作音修订和 B12 技术终止及回退规则。B03 地表与小地图已完成主线复核，导航与弹道共用空间的跨域验证随 B04 和 B06 推进。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
+B00、B01、B02、B14 已集成。当前主线是 [PR #67](https://github.com/nilesthump/UEgame/pull/67) 的 `a980554`，战斗组件和会话绑定、回访组件、七条定稿文本及对白请求已合入。B06 战斗接口已完成主线复核。[PR #66](https://github.com/nilesthump/UEgame/pull/66) 的 `85910bf`，已接收并复核 B05 玩家快照、B12 续存与遮罩、B06 战斗核心、B10 回访方向及媒体规则。[PR #65](https://github.com/nilesthump/UEgame/pull/65) 的 `e53a29d`，已接入玩家输入、相机、导航、音频运行时和存档恢复。B05 接口已在主线复核，B06 与 B10 启动。上批 [PR #64](https://github.com/nilesthump/UEgame/pull/64) 的 `7b6489f`，已接收导航几何和参数、跨进程存档发布、快照编解码及领域冻结与恢复组件。[PR #63](https://github.com/nilesthump/UEgame/pull/63) 接收导航投影规则和音量分组资产。[PR #62](https://github.com/nilesthump/UEgame/pull/62) 的共用移动已通过主线实景复核，B05 已开始实施。[PR #61](https://github.com/nilesthump/UEgame/pull/61) 接收七项动作音修订和 B12 技术终止及回退规则。B03 地表与小地图已完成主线复核，导航与弹道共用空间的跨域验证随 B04 和 B06 推进。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
 
 当前任务共用既有分支 `pipeline/maintenance` 和完整工作树 `.worktrees/pipelines/maintenance`。集成协调者独占进度、任务表及 Git 索引，按功能分开提交。下列分工按集成基线记录。
 
@@ -62,6 +62,20 @@ B05 在 `Content/UEgame/Player` 的 `DA_ExperimentPlayer` 由 `sphere` 唯一写
 以 `e53a29d` 为基线，继续使用 `pipeline/maintenance` 与 `.worktrees/pipelines/maintenance`。B05 的 `review_restore` 负责 World/Player 与 Tests/Player 的快照和重绑。协调者负责续存复核、视口遮罩和测试中的遮罩断言。B06 由 `combat` 接手，独占 Combat 的 UE、核心、测试和配置类。B10 由 `revisit` 接手，独占 Revisit 的 UE、UI、核心、测试和配置类。本批 `revisit` 是剧情文本唯一写入者，只改 `spec/contracts/narrative` 下的 `TEXT.csv`、`REVISION-0.1.0.md` 和 `TEXT-SOURCE.md`。协调者把现有 B02 媒体值定义移到 CoreH/Session，保留旧包含入口，负责救援方向读取、角色和 Director 装配、Combat 与 Revisit 的 DA 和 Cook 清单、共享用例注册、证据和 Git 操作。
 
 当前 `85910bf` 后续批次继续使用上述工作树和写入范围。B02 空闲批次、B06 会话连接与 B10 共享装配由协调者负责，`review_restore` 和 `review_adapter` 分别复核。七条回访文本按 `7002840` 定稿，B13 的[对白请求](../contracts/art/REQUEST-0.1.0.md#文本与绑定)不包含旁白。现版 16 个世界音效不再调整。集成后复核 B06 的接触、武器、批次和恢复接口，随后并行接入 B07、B08、B09。正式救援到回访的跳时由协调者与 B09 共同接线。
+
+### a980554 后的遭遇、木体和环境
+
+B07、B08、B09 以 `a980554` 的 B06 接触、批次与恢复接口为基线，在既有 `pipeline/maintenance` 分支与 `.worktrees/pipelines/maintenance` 并行实施。B07 的 `goblin` 独占 World/Goblin、两侧核心和测试的 Goblin 目录。B08 的 `trees` 独占 World/Trees、两侧核心和测试的 Trees 目录。B09 由协调者负责并委派 `environment` 在 Environment 的 UE、核心和测试目录实施。B08 与 B09 依照 B02 的材料事务接口分别持有几何和环境状态。
+
+集成协调者独占本批共享注册表、CMake、UEgame.Build.cs、Config、ExperimentAdapter、B06 支撑端口和玩家重绑。Content 下的 World/Goblin/DA_Goblin、World/Trees/DA_TreeGeometry 与 Environment 配置仅由协调者串行保存。B13 的 `trees` 另负责已定稿的七条对白源素材、来源及清单，限 `Assets/Audio/Voices`、`Assets/Provenance/Audio/Voices-0.1.0.*`、`Scripts/Materials` 中的对白制作工具和忽略目录。16 个世界音效保留本版。UE 导入按清单另交协调者。
+
+自 `462a656` 起，`goblin` 另负责 B06 的回访战斗名册、跨轮清理与存档，限 Private/Combat 和 Tests/Combat 下的战斗组件及用例。协调者保留 Tests/Combat/RescueBindingChecks.cpp、战斗暂停时的推进检查、ExperimentAdapter、B10 跳时及整体验证。 跨阶段恢复用例 `Tests/Environment/EraRecoveryChecks.cpp` 由 `environment` 编写，正式回访的送达与导出用例由协调者在 `Tests/Revisit` 负责。
+
+协调者为 B12 故障注入测试维护 `Private/Persistence/ExperimentRecoveryCoordinator.{h,cpp}` 的只读待写编号，仅在开发自动化测试中编译。场景测试只对本次隔离目录的新提交制造写入冲突。
+
+B13 对白源交付 `e4031bf` 后，B11 的 `trees` 接手 `Private/Audio/RevisitVoiceComponent.cpp` 与 `Tests/Revisit/RevisitVoiceBindingChecks.cpp` 的语音二次冻结修正，不再修改声音源。协调者负责 ExperimentAdapter、回访布局的跳时代次重绑与存档验证。`environment` 在 EraRecoveryChecks.cpp 复核回访环境与声音代次。
+
+`3543857` 接通正式救援地图。`9a5413b` 通过三路主动静音回访与结果导出，`0b83124` 修复暂停语音的二次冻结，`6320f32` 和 `cd64f79` 对齐跨年代恢复，`fe1602c` 核对两条未救援路径。候选仍待主线接收与复核，执行记录见[验收证据](../evidence/evidence.md#正式地图的救援和回访)。后续接入实际世界事件、核对正式声音资源并验证独立包。
 
 ## B01 集成记录
 
