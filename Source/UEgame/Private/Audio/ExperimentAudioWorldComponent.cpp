@@ -71,13 +71,14 @@ bool UExperimentAudioWorldComponent::OwnsVoiceRouting(const UExperimentAudioConf
 bool UExperimentAudioWorldComponent::RegisterSource(FWorldAudioBinding World, const FWorldAudioSource& Source)
 {
     if (bFrozen || !Config || World != Current || !Source.Entity || !Source.BindingRevision || !Source.Anchor.IsValid() ||
-        Source.Anchor->GetWorld() != GetWorld()) return false;
-    if (auto* Existing = Sources.Find(Source.Entity))
+        !Source.Anchor->IsRegistered() || Source.Anchor->GetWorld() != GetWorld()) return false;
+    if (auto* Existing = Sources.Find(Source.Id()))
     {
         if (Existing->Revision == Source.BindingRevision) return Existing->Anchor == Source.Anchor;
         if (Existing->Anchor.IsValid() || Source.BindingRevision < Existing->Revision) return false;
     }
-    Sources.Add(Source.Entity, {Source.BindingRevision, 0, Source.Anchor});
+    else if (Source.Domain == EWorldAudioDomain::Projectile && Source.Entity <= RetiredProjectile) return false;
+    Sources.Add(Source.Id(), {Source.BindingRevision, Source.Anchor, {}});
     return true;
 }
 
@@ -109,16 +110,27 @@ void UExperimentAudioWorldComponent::ConsumeCommittedEvents(FWorldAudioBinding W
     TConstArrayView<FWorldAudioEvent> Ordered, bool bAudible)
 {
     if (!Config || Current != World || bFrozen) return;
-    for (const auto& Event : Ordered)
-    {
-        auto* Source = Sources.Find(Event.Source.Entity);
-        if (!Source || !Source->Anchor.IsValid() || Source->Revision != Event.Source.BindingRevision ||
-            Source->Anchor != Event.Source.Anchor || Event.Serial <= Source->LastSerial) continue;
-        Source->LastSerial = Event.Serial;
-        if (!bAudible || Event.Position.ContainsNaN()) continue;
-        const auto* Cue = Config->ResolveCue(Event.Cue);
-        if (Cue && !Cue->bLoop) Play(*Cue, nullptr, Event.Position, 1.f);
-    }
+    for (const auto& Event : Ordered) ConsumeEvent(Event, bAudible);
+}
+
+bool UExperimentAudioWorldComponent::IsLiveSource(const FWorldAudioSource& Source) const
+{
+    const auto* State = Sources.Find(Source.Id());
+    return State && State->Anchor.IsValid() && State->Anchor->IsRegistered() &&
+        State->Anchor == Source.Anchor && State->Revision == Source.BindingRevision;
+}
+
+bool UExperimentAudioWorldComponent::ConsumeEvent(const FWorldAudioEvent& Event, bool bAudible)
+{
+    if (!Event.Serial || Event.Cue.IsNone() || !IsLiveSource(Event.Source)) return false;
+    auto& Last = Sources.FindChecked(Event.Source.Id()).LastSerial.FindOrAdd(Event.Cue);
+    if (Event.Serial <= Last) return false;
+    Last = Event.Serial;
+    if (Event.Position.ContainsNaN()) return false;
+    if (bAudible)
+        if (const auto* Cue = Config->ResolveCue(Event.Cue); Cue && !Cue->bLoop)
+            Play(*Cue, nullptr, Event.Position, 1.f);
+    return true;
 }
 
 void UExperimentAudioWorldComponent::Stop(UAudioComponent* Audio)
@@ -135,14 +147,12 @@ void UExperimentAudioWorldComponent::ReconcileLoops(FWorldAudioBinding World, TC
     TArray<FLoopInstance> Next;
     for (const auto& Loop : Desired)
     {
-        const auto* Source = Sources.Find(Loop.Source.Entity);
-        if (!Source || !Source->Anchor.IsValid() || Source->Anchor != Loop.Source.Anchor ||
-            Source->Revision != Loop.Source.BindingRevision || Loop.Slot.IsNone() ||
+        if (!IsLiveSource(Loop.Source) || Loop.Slot.IsNone() ||
             !FMath::IsFinite(Loop.Intensity) || Loop.Intensity <= 0.f) continue;
         const auto* Cue = Config->ResolveCue(Loop.Cue);
         if (!Cue || !Cue->bLoop) continue;
         const auto SameSlot = [&](const FLoopInstance& Existing) {
-            return Existing.Loop.Source.Entity == Loop.Source.Entity && Existing.Loop.Slot == Loop.Slot;
+            return Existing.Loop.Source.Id() == Loop.Source.Id() && Existing.Loop.Slot == Loop.Slot;
         };
         if (Next.ContainsByPredicate(SameSlot)) continue;
         const int32 Index = Loops.IndexOfByPredicate(SameSlot);
@@ -160,7 +170,7 @@ void UExperimentAudioWorldComponent::ReconcileLoops(FWorldAudioBinding World, TC
             }
             else Stop(Previous.Audio.Get());
         }
-        if (!Audio) Audio = Play(*Cue, Source->Anchor.Get(), FVector::ZeroVector, Loop.Intensity);
+        if (!Audio) Audio = Play(*Cue, Loop.Source.Anchor.Get(), FVector::ZeroVector, Loop.Intensity);
         if (Audio) Next.Add({Loop, Audio});
     }
     for (const auto& Removed : Loops) Stop(Removed.Audio.Get());
@@ -169,16 +179,25 @@ void UExperimentAudioWorldComponent::ReconcileLoops(FWorldAudioBinding World, TC
 
 void UExperimentAudioWorldComponent::RetireSource(FWorldAudioBinding World, const FWorldAudioSource& Source)
 {
-    const auto* Existing = Sources.Find(Source.Entity);
+    auto* Existing = Sources.Find(Source.Id());
     if (World != Current || !Existing || Existing->Revision != Source.BindingRevision || Existing->Anchor != Source.Anchor) return;
     Loops.RemoveAll([&](const FLoopInstance& Loop) {
-        if (Loop.Loop.Source.Entity != Source.Entity) return false;
+        if (Loop.Loop.Source.Id() != Source.Id()) return false;
         Stop(Loop.Audio.Get());
         return true;
     });
-    // Keep the retired revision until world teardown. A late registration or
-    // event cannot revive the same source after its loop handles were released.
-    Sources.FindChecked(Source.Entity).Anchor.Reset();
+    if (Source.Domain == EWorldAudioDomain::Projectile)
+    {
+        // Combat allocates projectile entities monotonically. Earlier flights
+        // may still be active, so check the live table before this watermark.
+        RetiredProjectile = FMath::Max(RetiredProjectile, Source.Entity);
+        Sources.Remove(Source.Id());
+    }
+    else
+    {
+        Existing->Anchor.Reset();
+        Existing->LastSerial.Reset();
+    }
 }
 
 std::optional<FVoiceDuckLease> UExperimentAudioWorldComponent::AcquireVoiceDuck(const experiment::media::VoiceInstanceKey& Voice)
@@ -203,11 +222,17 @@ void UExperimentAudioWorldComponent::ReleaseVoiceDuck(const FVoiceDuckLease& Lea
     UGameplayStatics::PopSoundMixModifier(this, Config->VoiceDuckMix);
 }
 
-void UExperimentAudioWorldComponent::StopWorldSounds()
+void UExperimentAudioWorldComponent::StopEffects()
 {
     auto Previous = MoveTemp(Playing);
     Loops.Reset();
+    CommittedFrame = {};
     for (auto& Audio : Previous) Stop(Audio);
+}
+
+void UExperimentAudioWorldComponent::StopWorldSounds()
+{
+    StopEffects();
     if (Duck) ReleaseVoiceDuck(*Duck);
 }
 
@@ -239,6 +264,7 @@ void UExperimentAudioWorldComponent::ResetForBinding()
     Config = nullptr;
     Current = {};
     Sources.Reset();
+    FrameSerial = RetiredProjectile = 0;
 }
 
 void UExperimentAudioWorldComponent::EndPlay(const EEndPlayReason::Type Reason)

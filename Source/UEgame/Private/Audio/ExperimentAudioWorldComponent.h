@@ -1,6 +1,7 @@
 #pragma once
 #include "Components/ActorComponent.h"
 #include "Audio/LocalAudioSettings.h"
+#include "Audio/WorldAudioFrame.h"
 #include "Contracts/VoiceNotice.h"
 #include "ExperimentAudioWorldComponent.generated.h"
 
@@ -8,33 +9,6 @@ class UAudioComponent;
 class USceneComponent;
 class UExperimentAudioConfig;
 struct FAudioCueBinding;
-
-struct FWorldAudioBinding
-{
-    uint64 Run{}, Epoch{}, RecoveryGeneration{};
-    bool operator==(const FWorldAudioBinding&) const = default;
-};
-
-struct FWorldAudioSource
-{
-    uint64 Entity{}, BindingRevision{};
-    TWeakObjectPtr<USceneComponent> Anchor;
-};
-
-struct FWorldAudioEvent
-{
-    FWorldAudioSource Source;
-    uint64 Serial{};
-    FName Cue;
-    FVector Position = FVector::ZeroVector;
-};
-
-struct FWorldAudioLoop
-{
-    FWorldAudioSource Source;
-    FName Slot, Cue;
-    float Intensity = 1.f;
-};
 
 struct FVoiceDuckLease
 {
@@ -57,6 +31,12 @@ public:
     bool RestoreCheckpointBinding(FWorldAudioBinding World, UExperimentAudioConfig* InConfig);
     void ResetForBinding();
     void ApplyLocalLevels(const FLocalAudioSettings& Levels);
+    bool CommitFrame(const FWorldAudioFrame& Frame);
+    // Accepted intentions, independent of device, wave availability and voice budget.
+    const FWorldAudioFrame& GetCommittedFrame() const { return CommittedFrame; }
+#if WITH_DEV_AUTOMATION_TESTS
+    int32 GetSourceCountForTest() const { return Sources.Num(); }
+#endif
     bool RegisterSource(FWorldAudioBinding World, const FWorldAudioSource& Source);
     void ConsumeCommittedEvents(FWorldAudioBinding World, TConstArrayView<FWorldAudioEvent> Ordered, bool bAudible);
     void ReconcileLoops(FWorldAudioBinding World, TConstArrayView<FWorldAudioLoop> Desired);
@@ -70,8 +50,9 @@ protected:
 private:
     struct FSourceState
     {
-        uint64 Revision{}, LastSerial{};
+        uint64 Revision{};
         TWeakObjectPtr<USceneComponent> Anchor;
+        TMap<FName,uint64> LastSerial;
     };
     struct FLoopInstance
     {
@@ -82,13 +63,19 @@ private:
     UPROPERTY() TArray<TObjectPtr<UAudioComponent>> Playing;
     FWorldAudioBinding Current;
     FWorldAudioBinding LastAccepted;
-    TMap<uint64,FSourceState> Sources;
+    TMap<FWorldAudioSourceId,FSourceState> Sources;
+    FWorldAudioFrame CommittedFrame;
+    uint64 FrameSerial = 0;
+    uint64 RetiredProjectile = 0;
     TArray<FLoopInstance> Loops;
     std::optional<FVoiceDuckLease> Duck;
     uint64 LeaseSerial = 0;
     uint64 BindingSerial = 0;
     bool bPushedLevels = false, bFrozen = false;
+    bool IsLiveSource(const FWorldAudioSource& Source) const;
+    bool ConsumeEvent(const FWorldAudioEvent& Event, bool bAudible);
     UAudioComponent* Play(const FAudioCueBinding& Cue, USceneComponent* Anchor, FVector Location, float Intensity);
     void Stop(UAudioComponent* Component);
+    void StopEffects();
     void StopWorldSounds();
 };
