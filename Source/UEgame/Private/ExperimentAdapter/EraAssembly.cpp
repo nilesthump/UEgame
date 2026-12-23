@@ -1,6 +1,7 @@
 #include "ExperimentAdapter/ExperimentWorldDirector.h"
 #include "ExperimentAdapter/ExperimentSubsystem.h"
 #include "Audio/ExperimentAudioConfig.h"
+#include "Audio/ExperimentAudioWorldComponent.h"
 #include "Combat/ExperimentCombatWorldComponent.h"
 #include "Combat/ExperimentCombatantComponent.h"
 #include "Components/BoxComponent.h"
@@ -60,8 +61,16 @@ bool AExperimentWorldDirector::StartSettlement()
             Supports.Add({Motion->GetMotionKey(),Body,Body,Support});
         }
     }
-    return bResumeEra ? Era->ResumeAfterRecovery(*Environment,SkipToken,Lease,Supports,*WorldNavigation)
-                      : Era->BeginSettlement(*Environment,SkipToken,Lease,Supports);
+    if (!bResumeEra) return Era->BeginSettlement(*Environment,SkipToken,Lease,Supports);
+    if (Lease.Epoch!=2) return Era->ResumeAfterRecovery(*Environment,SkipToken,Lease,Supports,*WorldNavigation);
+    const auto Branch=Adapter->LockedRescueMethod(this,BindingRun);
+    const auto& State=Environment->ReadEnvironment();
+    const auto* Scene=RevisitLayout->CapturePreparedLayout();
+    if (!Branch || !Scene || !State.LayoutRevision) return false;
+    const FRevisitLayoutJob Expected{BindingRun,State.Token,2,Lease.Recovery,State.LayoutRevision,2,531,532,*Branch};
+    if (Scene->Job!=Expected || !Era->ResumeAfterRecovery(*Environment,SkipToken,Lease,Supports,*WorldNavigation))
+        return false;
+    return RevisitLayout->ResumeTransition(Expected,SkipToken);
 }
 
 bool AExperimentWorldDirector::PlaceTown()
@@ -87,8 +96,14 @@ bool AExperimentWorldDirector::PlaceTown()
             Job.Revision,*WorldNavigation)) return false;
     }
     const auto* Scene=RevisitLayout->CapturePreparedLayout();
+    const auto& Town=Environment->ReadEnvironment();
     if (!Scene || Scene->Job.Recovery!=Lease.Recovery || Scene->Job.Branch!=*Branch ||
-        Scene->Job.Revision!=Environment->ReadEnvironment().LayoutRevision || !RevisitLayout->ValidateBindings()) return false;
+        Scene->Job.Run!=BindingRun || Scene->Job.Token!=SkipToken || Town.Token!=SkipToken ||
+        Scene->Job.Epoch!=Town.Lease.Epoch || Town.Lease.Epoch!=2 ||
+        Scene->Job.Revision!=Town.LayoutRevision || !RevisitLayout->ValidateBindings()) return false;
+    const FWorldAudioBinding Mix{BindingRun,Town.Lease.Epoch,Lease.Recovery};
+    if (!WorldAudio || (WorldAudio->GetCheckpointBinding()!=Mix &&
+        !WorldAudio->Bind(Mix,AudioConfig.LoadSynchronous(),Adapter->GetAudioSettings()))) return false;
     auto* Movement=Hero->PlayerMovement();
     const auto Rotation=Scene->PlayerFeet.GetRotation();
     const auto Up=Rotation.GetUpVector();
@@ -116,6 +131,7 @@ bool AExperimentWorldDirector::HasTownControlBindings() const
     const auto* Camera=PC ? Cast<AExperimentPlayerCameraManager>(PC->PlayerCameraManager) : nullptr;
     const auto* Scene=RevisitLayout->CapturePreparedLayout();
     return Scene && Scene->Job.Run==BindingRun && Scene->Job.Recovery==SkipGeneration-1 &&
+        WorldAudio && WorldAudio->GetCheckpointBinding()==FWorldAudioBinding{BindingRun,Scene->Job.Epoch,Scene->Job.Recovery} &&
         Hero && Hero->IsBoundToRoot(SpatialRoot.Get()) && Hero->PlayerMovement()->IsMotionGrounded() &&
         PC && PC->GetPawn()==Hero && PC->HasGameplayBindings() && Camera && Camera->GetFinalAim() &&
         Camera->GetFinalAim()->GameFrame>PlacementFrame &&

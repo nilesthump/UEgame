@@ -30,6 +30,7 @@ class URevisitLayoutComponent final : public UActorComponent
     GENERATED_BODY()
 public:
     bool PrepareLayout(const FRevisitLayoutJob& Job, ASphericalWorldRoot& Root, URevisitConfig& Config);
+    bool ResumeTransition(const FRevisitLayoutJob& Expected, uint64 NewToken);
     const FPreparedRevisitLayout* CapturePreparedLayout() const;
     bool ValidateBindings() const;
     bool AppendObstacles(TArray<FSphericalObstacleUpdate>& Out) const;

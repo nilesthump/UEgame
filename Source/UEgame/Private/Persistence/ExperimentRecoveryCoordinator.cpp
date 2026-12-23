@@ -250,6 +250,9 @@ void UExperimentRecoveryCoordinator::PumpCapture(ExperimentMoment Now,double Pro
     auto Prepared = Store.Prepare(MoveTemp(Bytes),Terminal,Recovery,E.CommitId);
     if (!Prepared) { Pause(TEXT("无法确认存档发布链")); return; }
     PendingCommit = E.CommitId;
+#if WITH_DEV_AUTOMATION_TESTS
+    PendingCheckpointIdForTest = Prepared->GetCheckpointId();
+#endif
     const TSharedRef<const FExperimentStoredCheckpoint> Value = MakeShared<FExperimentStoredCheckpoint>(MoveTemp(*Prepared));
     if (Terminal) PendingEnding = Value;
     CommitJob = MakeUnique<FCommitJob>(CurrentPurpose,Value);

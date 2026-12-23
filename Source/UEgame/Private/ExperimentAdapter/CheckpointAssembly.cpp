@@ -2,6 +2,7 @@
 #include "ExperimentAdapter/ExperimentWorldDirector.h"
 #include "Audio/AudioCheckpointParticipant.h"
 #include "Audio/ExperimentAudioConfig.h"
+#include "Audio/ExperimentAudioWorldComponent.h"
 #include "Audio/RevisitVoiceComponent.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
@@ -179,8 +180,10 @@ experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDire
         }
     }
     const bool bRequiresPlayer = Director->UsesPlayerPawn();
+    const TWeakObjectPtr<UExperimentAudioWorldComponent> Mix(Director->GetWorldAudio());
+    const TWeakObjectPtr<URevisitLayoutComponent> TownLayout(Director->GetRevisitLayout());
     Snapshot->SetInventoryResolver([Root, Navigation, Player, Revisit, bRequiresPlayer, Audio = AudioCheckpoint,
-        Encounter,Combat,Forest,Environment,bRequiresEncounter=Director->UsesEncounter()]
+        Encounter,Combat,Forest,Environment,Mix,TownLayout,bRequiresEncounter=Director->UsesEncounter()]
         (experiment::ExperimentPhase Phase, const FCheckpointEnvelope* Saved, FCheckpointWorldInventory& Out)
     {
         if (!Root.IsValid() || !Root->GetResolvedFrame() || !Audio) return false;
@@ -206,23 +209,47 @@ experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDire
             if (bRequiresEncounter)
             {
                 using EPhase=experiment::ExperimentPhase;
-                bool bOldCast=Phase==EPhase::Preparing || Phase==EPhase::Rescue;
-                if (Phase==EPhase::TimeSkip)
+                const auto* Runtime=&Environment->ReadEnvironment();
+                std::optional<FEnvironmentCheckpointValue> Source;
+                if (Saved)
                 {
-                    auto Mode=Environment->ReadEnvironment().Mode;
-                    uint64 Epoch=Environment->ReadEnvironment().Lease.Epoch;
-                    if (Saved)
+                    const auto Find=[Saved](Domain Owner)
                     {
-                        const auto* Part=Saved->Domains.FindByPredicate(
-                            [](const auto& D){return D.Version.domain==Domain::Environment;});
+                        return Saved->Domains.FindByPredicate([Owner](const auto& D){return D.Version.domain==Owner;});
+                    };
+                    const auto* Region=Find(Domain::Environment);
+                    const auto* Sound=Find(Domain::Audio);
+                    if (!Region || !Sound) return false;
+                    Source=FEnvironmentCheckpointValue::Decode(Region->Data);
+                    const auto Value=FAudioCheckpointValue::Decode(Sound->Data);
+                    if (!Source || !Value || Value->Epoch!=Source->Runtime.Lease.Epoch) return false;
+                    Runtime=&Source->Runtime;
+                    if (Runtime->Lease.Epoch==2)
+                    {
+                        const auto* Part=Find(Domain::Revisit);
                         if (!Part) return false;
-                        const auto Value=FEnvironmentCheckpointValue::Decode(Part->Data);
-                        if (!Value) return false;
-                        Mode=Value->Runtime.Mode;
-                        Epoch=Value->Runtime.Lease.Epoch;
+                        const auto Scene=FRevisitCheckpointValue::Decode(Part->Data);
+                        if (!Scene || Scene->Layout.Run!=Runtime->Lease.Run ||
+                            Scene->Layout.Epoch!=Runtime->Lease.Epoch || Scene->Layout.Token!=Runtime->Token ||
+                            Scene->Layout.Recovery!=Runtime->Lease.Recovery ||
+                            Scene->Layout.Revision!=Runtime->LayoutRevision) return false;
                     }
-                    bOldCast=Epoch==1 && Mode!=EEnvironmentMode::Sealed;
                 }
+                else
+                {
+                    const auto& Lease=Runtime->Lease;
+                    if (!Mix.IsValid() || Mix->GetCheckpointBinding()!=FWorldAudioBinding{Lease.Run,Lease.Epoch,Lease.Recovery})
+                        return false;
+                    if (Lease.Epoch==2)
+                    {
+                        const auto* Scene=TownLayout.IsValid() ? TownLayout->CapturePreparedLayout() : nullptr;
+                        if (!Scene || Scene->Job.Token!=Runtime->Token || Scene->Job.Epoch!=Lease.Epoch ||
+                            Scene->Job.Run!=Lease.Run || Scene->Job.Recovery!=Lease.Recovery ||
+                            Scene->Job.Revision!=Runtime->LayoutRevision) return false;
+                    }
+                }
+                const bool bOldCast=Phase==EPhase::Preparing || Phase==EPhase::Rescue ||
+                    (Phase==EPhase::TimeSkip && Runtime->Lease.Epoch==1 && Runtime->Mode!=EEnvironmentMode::Sealed);
                 if (bOldCast && (!Encounter.IsValid() ||
                     !Encounter->GetCheckpointParticipant().AppendInventory(Phase,Saved,Out))) return false;
                 if ((bOldCast || Phase==EPhase::Revisit) && (!Combat.IsValid() ||
