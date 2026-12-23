@@ -40,7 +40,11 @@ bool AExperimentPlayerController::CanAct() const
 }
 bool AExperimentPlayerController::HasGameplayControl() const
 {
-    return CanAct() && !bInspecting && ActiveContext.Get() == Config->Gameplay.Get() &&
+    return CanAct() && HasGameplayBindings();
+}
+bool AExperimentPlayerController::HasGameplayBindings() const
+{
+    return !bExternalBlock && IsPlayerControlReady() && !bInspecting && ActiveContext.Get() == Config->Gameplay.Get() &&
         !IsPaused() && !IsMoveInputIgnored() && !IsLookInputIgnored() && GetWorld()->GetGameViewport();
 }
 bool AExperimentPlayerController::IsAiming(EPlayerAttack Attack) const

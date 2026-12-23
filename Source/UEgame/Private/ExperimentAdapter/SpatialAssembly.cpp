@@ -40,6 +40,7 @@ void AExperimentWorldDirector::ReleaseSpatialWorld()
 {
     ReleasePlayerAssembly();
     if (WorldNavigation) WorldNavigation->CancelAndDrain();
+    ReleaseLandscape();
     if (SpatialRoot.IsValid()) SpatialRoot->Destroy();
     SpatialRoot.Reset();
 }

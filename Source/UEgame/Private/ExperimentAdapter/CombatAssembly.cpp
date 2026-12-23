@@ -8,6 +8,7 @@
 #include "World/Player/ExperimentPlayerController.h"
 #include "World/Player/ExperimentPlayerCameraManager.h"
 #include "World/Spherical/SphericalWorldRoot.h"
+#include "World/Goblin/EncounterBehaviorComponent.h"
 
 bool AExperimentWorldDirector::BindRescueCombat(FCombatWorldBindings In)
 {
@@ -21,7 +22,9 @@ bool AExperimentWorldDirector::BindRescueCombat(FCombatWorldBindings In)
     const auto State=Adapter->View();
     using EPhase=experiment::ExperimentPhase;
     if (!State || Key.Run!=BindingRun || State->recoveryGeneration!=Key.RecoveryGeneration ||
-        (State->phase!=EPhase::Preparing && State->phase!=EPhase::Rescue)) return false;
+        (In.bRevisit ? (State->phase!=EPhase::TimeSkip && State->phase!=EPhase::Revisit) :
+            (State->phase!=EPhase::Preparing && State->phase!=EPhase::Rescue && State->phase!=EPhase::TimeSkip)))
+        return false;
     const TWeakObjectPtr<AExperimentWorldDirector> BoundWorld(this);
     const auto Host=Adapter;
     const auto Player=PlayerCharacter;
@@ -31,11 +34,18 @@ bool AExperimentWorldDirector::BindRescueCombat(FCombatWorldBindings In)
             Player.IsValid() && Player->PlayerMovement()->GetMotionKey()==Key;
     };
     In.PlayerKey=Key;
-    In.Gameplay=[Current,Host,Key]()
+    const bool bTown=In.bRevisit;
+    In.Gameplay=[Current,Host,Key,bTown]()
     {
         if (!Current() || !Host->AllowsGameplay()) return false;
         const auto View=Host->View();
-        return View && View->phase==EPhase::Rescue && View->recoveryGeneration==Key.RecoveryGeneration;
+        return View && View->phase==(bTown ? EPhase::Revisit : EPhase::Rescue) &&
+            View->recoveryGeneration==Key.RecoveryGeneration;
+    };
+    In.IsRescueClosed=[Current,Host,bTown]()
+    {
+        const auto View=Current() ? Host->View() : TOptional<experiment::ExperimentViewProjection>{};
+        return !bTown && View && View->phase==EPhase::TimeSkip;
     };
     In.Clock=[Current,Host]()->std::optional<experiment::ExperimentMoment>
     {
@@ -58,7 +68,9 @@ bool AExperimentWorldDirector::BindRescueCombat(FCombatWorldBindings In)
             Intent.Aim.ViewRevision==Aim.ViewRevision && Intent.Aim.ViewSerial==Aim.ViewSerial &&
             Intent.Aim.Origin==Aim.Origin && Intent.Aim.Direction==Aim.Direction;
     };
-    return CombatWorld->BindRun(*Hero,*Root,*Data,MoveTemp(In));
+    if (UsesEncounter() && !bTown) Encounter->BindClock(In.Gameplay,In.Clock);
+    return CombatWorld->BindRun(*Hero,*Root,*Data,MoveTemp(In)) &&
+        (bTown || !UsesEncounter() || Encounter->ConnectCombat(*CombatWorld));
 }
 
 bool UExperimentSubsystem::DiscoverThreat(AExperimentWorldDirector* Director,experiment::RunId Run,uint64 Generation)

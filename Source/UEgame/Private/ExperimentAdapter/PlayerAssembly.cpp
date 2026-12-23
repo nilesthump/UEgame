@@ -11,6 +11,9 @@
 #include "World/Player/ExperimentPlayerConfig.h"
 #include "World/Player/PlayerCheckpointParticipant.h"
 #include "World/Spherical/SphericalWorldRoot.h"
+#include "World/Trees/TreeMaterialActor.h"
+#include "World/Trees/TreeGeometryComponent.h"
+#include "World/Trees/TreeWorldComponent.h"
 
 bool AExperimentWorldDirector::UsesPlayerPawn() const
 {
@@ -34,6 +37,7 @@ void AExperimentWorldDirector::RefreshPlayerAssembly()
         if (!PC->IsPlayerControlReady()) PC->RefreshPlayerBindings();
         return;
     }
+    if (PlayerCharacter.IsValid()) ReleaseEncounter();
     if (!PlayerConfig)
         PlayerConfig = LoadObject<UExperimentPlayerConfig>(nullptr,
             TEXT("/Game/UEgame/Player/DA_ExperimentPlayer.DA_ExperimentPlayer"));
@@ -70,13 +74,26 @@ void AExperimentWorldDirector::RefreshPlayerAssembly()
             return;
         }
         PlayerCharacter = Character;
+        if (UsesEncounter())
+        {
+            TWeakObjectPtr<UTreeWorldComponent> Stand(Forest);
+            Character->GetCheckpointParticipant().IdentifySupport=[Stand](const UPrimitiveComponent& Surface)
+                ->std::optional<experiment::material::GeometryKey>
+            {
+                auto* Actor=Cast<ATreeMaterialActor>(Surface.GetOwner());
+                if (!Stand.IsValid() || !IsValid(Actor) || Actor->Geometry()!=&Surface) return {};
+                const auto Id=Actor->CaptureMaterial().Key;
+                if (Stand->FindMaterialActor(Id.entity)!=Actor) return {};
+                return Id;
+            };
+        }
         PC->SetViewTarget(Character);
     }
 }
 
 void AExperimentWorldDirector::ReleasePlayerAssembly()
 {
-    if (CombatWorld) CombatWorld->StopRun();
+    ReleaseEncounter();
     if (auto* Character = PlayerCharacter.Get()) Character->ReleasePlayerBinding();
     PlayerCharacter.Reset();
 }
