@@ -3,6 +3,11 @@
 .SYNOPSIS
 Run a Linux request, build and verify a Win64 candidate, or import user-authored observations.
 .EXAMPLE
+./Scripts/Validation/Invoke-Validation.ps1 -Mode UnrealSuite -EngineRoot '<UE root>' -Suite ColdStart,EraRecovery,late,witness,endsword,endmagic,endmixed
+Select names from Validation/Cases/UnrealSuites.json or use All. Each restart pair shares
+only its own execution data. Viewport suites need the local window to remain available.
+This is a UE-only check. It does not record a packaged build, hardware input or listening.
+.EXAMPLE
 ./Scripts/Validation/Invoke-Validation.ps1 -Mode RunFull -EngineRoot 'G:/Epic Games/UE_5.6'
 This runs the selected Linux checks, the same UE core cases, real world scenarios and UAT.
 Supply the resulting PackageBuild.Manifest BuildId and PackageDigest to the manual template.
@@ -25,18 +30,31 @@ After executing the same request on Linux, use -Mode ResumeFull -RunId <run> -Bu
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('RunLinux','RequestLinux','ImportLinux','RunFull','ImportManual','PlayCandidate','RequestFull','ResumeFull','CheckpointRestart')] [string] $Mode='RunLinux',
+    [ValidateSet('RunLinux','RequestLinux','ImportLinux','RunFull','ImportManual','PlayCandidate','RequestFull','ResumeFull','CheckpointRestart','UnrealSuite')] [string] $Mode='RunLinux',
     [string] $CasePlan=(Join-Path $PSScriptRoot '../../Validation/Cases/Core.json'),
     [string] $EngineRoot,
     [string] $GameMap='/Game/UEgame/Maps/B01Bootstrap',
     [string[]] $WorldCases=@('B14.IsolatedFileFailure','B14.BootstrapViewportInput','B12.Checkpoint.ProcessRestart'),
     [string] $RecordsPath,
     [string] $RunId,
-    [string] $Bundle
+    [string] $Bundle,
+    [string[]] $Suite
 )
 $ErrorActionPreference='Stop'
 Import-Module (Join-Path $PSScriptRoot 'ValidationOrchestrator.psm1')
 $repo=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+if ($Mode -eq 'UnrealSuite') {
+    if (!$EngineRoot -or !$Suite -or $RunId -or $RecordsPath -or $Bundle -or $PSBoundParameters.ContainsKey('CasePlan') -or
+        $PSBoundParameters.ContainsKey('WorldCases') -or $PSBoundParameters.ContainsKey('GameMap')) {
+        throw 'UnrealSuite requires just an engine root and suite selection.'
+    }
+    Import-Module (Join-Path $PSScriptRoot 'ValidationUnrealEvidence.psm1')
+    $result = Invoke-UnrealSuite -Root $repo -EngineRoot $EngineRoot -Suite ($Suite -split ',')
+    $result | ConvertTo-Json -Depth 12
+    if ($result.Status -cne 'Passed') { exit 1 }
+    return
+}
+if ($Suite) { throw 'Use -Mode UnrealSuite to select UE suites.' }
 if ($Mode -eq 'CheckpointRestart') {
     if (!$EngineRoot -or $RunId -or $RecordsPath -or $Bundle) { throw 'CheckpointRestart needs an engine root and a fresh validation directory.' }
     Import-Module (Join-Path $PSScriptRoot 'ValidationUnrealEvidence.psm1')

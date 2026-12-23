@@ -59,6 +59,35 @@ CheckFixture 'unknown worker' { param($r) $r.devices[0].instanceName='host-602' 
 CheckFixture 'false cleanup' { param($r) $r.tests[0].entries[0].event.message=$goodCleanup.Replace('Passed','Failed') } $false
 CheckFixture 'foreign data root' { param($r) $r.tests[0].entries[0].event.message=$goodCleanup.Replace($rootValue,$dir) } $false
 CheckFixture 'rendering unavailable' { param($r,$f) $f.log=$f.log.Replace('D3D12RHI','NullRHI') } $false
+$session = & $module { param($repo) New-UnrealSuitePlan $repo @('session') } $root
+$session.TestRunId = $run
+$plan.Kind='Native'
+$plan.NativeRun=$session
+$plan.NativeCase=($session.Cases | ForEach-Object { '^'+$_+'$' }) -join '+'
+$list = $list.Replace($native,$session.Cases[0])
+$runLog = $runLog.Replace($native,$session.Cases[0])
+$native = $session.Cases[0]
+function Add-SessionCase($Fixture,$Files) {
+    $second = $session.Cases[1]
+    $Fixture.succeeded++
+    $Fixture.tests += (New-ReportFixture).tests
+    $Fixture.tests[1].fullTestPath=$second
+    $Files.list=$Files.list.Replace('Found 1','Found 2') + "`nLogAutomationCommandLine: Display: `t'$second'"
+    $Files.log=$Files.log.Replace('LogAutomationCommandLine:',
+        "Test Started. Name={Session} Path={$second}`nTest Completed. Result={Success} Name={Session} Path={$second}`nLogAutomationCommandLine:")
+}
+CheckFixture 'both native cases' { param($r,$f) Add-SessionCase $r $f } $true
+CheckFixture 'missing second case' {} $false
+CheckFixture 'duplicate case in native report' { param($r,$f)
+    Add-SessionCase $r $f
+    $r.tests[1].fullTestPath=$native
+} $false
+CheckFixture 'native game without rendering' { param($r,$f)
+    Add-SessionCase $r $f
+    $f.log=$f.log.Replace('D3D12RHI','NullRHI')
+} $false
+$plan.NativeCase=$native
+CheckFixture 'wrong native filter' { param($r,$f) Add-SessionCase $r $f } $false
 "UnrealEvidenceFixtures=$count Passed"
 
 $sample = Join-Path $dir 'source'
@@ -81,6 +110,86 @@ if ((Get-UnrealSourceIdentity $sample).ContentId -ceq $initial.ContentId) {
     throw 'Production sound changes must invalidate the product source identity.'
 }
 'ProductMaterialIdentity=Passed'
+
+& $module {
+    param($repo,$sample)
+    function Reject([scriptblock]$Action,[string]$Message) {
+        try { & $Action | Out-Null } catch {
+            if ($_.Exception.Message -notmatch $Message) { throw }
+            return
+        }
+        throw "Missing expected rejection — $Message"
+    }
+    $all=@(New-UnrealSuitePlan $repo @('All'))
+    if (!($all | Where-Object IsolatedPlayer) -or !($all | Where-Object RescueGraybox) -or
+        !($all | Where-Object { $_.Host -eq 'Editor' })) { throw 'Missing a suite host.' }
+    Reject { New-UnrealSuitePlan $repo @('ColdStart','coldstart') } 'repeated'
+    Reject { New-UnrealSuitePlan $repo @('UEgame.B09.ColdStart.Resume') } 'Unknown'
+    $runs=@(New-UnrealSuitePlan $repo @('ColdStart','EraRecovery','loss','sources','viewpresent','soundmap'))
+    if ($runs.Count -ne 8 -or @($runs.TestRunId | Sort-Object -Unique).Count -ne 6) {
+        throw 'Only matching restart pairs may share a test run.'
+    }
+    $users=@()
+    foreach ($run in $runs) {
+        if ($run.Cases -isnot [array] -or $run.Cases.Count -ne $(if ($run.Name -eq 'sources') {2} else {1})) {
+            throw "Cases must remain an array for $($run.CaseId)."
+        }
+        $plan=@{NativeRun=$run; Directory=(Join-Path $sample $run.CaseId); Project=(Join-Path $sample 'UEgame.uproject')
+            NativeCase=(($run.Cases | ForEach-Object { '^'+$_+'$' }) -join '+')}
+        $list=@(Get-SuiteArguments $plan $true)
+        $exec=@(Get-SuiteArguments $plan $false)
+        $receipts=@{Discovery=@{Arguments=$list};Execution=@{Arguments=$exec}}
+        Assert-SuiteArguments $plan $receipts
+        $user=@($exec -like '-UserDir=*')
+        if ($user.Count -ne 1 -or $list -contains $user[0] -or
+            $run.Resume -ne ($users -contains $user[0]) -or $exec -notcontains '-dx12' -or
+            ($exec -contains '-RenderOffscreen') -ne ($run.Name -in 'ColdStart','sources') -or
+            ($exec -contains '-ExperimentIsolatedPlayer') -ne ($run.Name -eq 'loss') -or
+            $exec -contains '-B01RescueGraybox' -or
+            ($exec -contains '-AllowAudioInUnattendedMode') -ne ($run.Name -in 'loss','sources','soundmap')) {
+            throw "Host or isolation failure in $($run.Name)."
+        }
+        $users += $user[0]
+        $receipts.Execution.Arguments = $exec -replace '^-UserDir=.*','-UserDir=foreign'
+        Reject { Assert-SuiteArguments $plan $receipts } 'planned host and isolated data'
+        if (!$run.Restart -or $run.Resume) { continue }
+        $saved = Join-Path $user[0].Substring(9) 'Saved'
+        [void][IO.Directory]::CreateDirectory($saved)
+        $prefix = if ($run.Name -eq 'ColdStart') { 'Encounter' } else { 'Town' }
+        $marker = Join-Path $saved "$prefix-$($run.TestRunId).txt"
+        $value = if ($prefix -eq 'Encounter') { '123 1 2' } else { '123 1 2 3' }
+        [IO.File]::WriteAllText($marker,$value)
+        if ((Read-SuiteMarker $sample $run 123) -cne $value) { throw 'Invalid restart marker.' }
+        Reject { Read-SuiteMarker $sample $run 124 } 'does not identify'
+        [IO.File]::WriteAllText($marker,$value.Replace(' 1 ',' 0 '))
+        Reject { Read-SuiteMarker $sample $run 123 } 'does not identify'
+        [IO.File]::WriteAllText($marker,$value.Replace(' 1 ',' 18446744073709551616 '))
+        Reject { Read-SuiteMarker $sample $run 123 } 'does not identify'
+        [IO.File]::WriteAllText($marker,'1' * 129)
+        Reject { Read-SuiteMarker $sample $run 123 } 'Unexpected restart receipt size'
+    }
+    $catalog = Join-Path $sample 'Validation/Cases'
+    [void][IO.Directory]::CreateDirectory($catalog)
+    foreach ($file in 'Core.json','UnrealSuites.json') {
+        Copy-Item -LiteralPath (Join-Path $repo "Validation/Cases/$file") -Destination $catalog
+    }
+    $blocked=Invoke-UnrealSuite -Root $sample -EngineRoot (Join-Path $sample absent) -Suite ColdStart
+    if ($blocked.Status -cne 'Blocked' -or $blocked.Stages[0].Status -cne 'Blocked' -or
+        $blocked.Stages[1].Status -cne 'NotRun' -or $blocked.PlayerExperience -cne 'NotRun' -or
+        !(Test-Path -LiteralPath (Join-Path $blocked.Directory 'summary.md'))) {
+        throw 'A missing host must block execution and skip its dependent resume.'
+    }
+    $path = Join-Path $catalog 'UnrealSuites.json'
+    $registry = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
+    $write = $registry.Suites | Where-Object Name -eq 'ColdStart'
+    $write.Cases=@($write.Cases[1])
+    $registry | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $path
+    Reject { New-UnrealSuitePlan $sample @('ColdStart') } 'Invalid restart pair'
+    $write.Cases=@('UEgame.WorldScenario.B14.BootstrapViewportInput')
+    $registry | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $path
+    Reject { New-UnrealSuitePlan $sample @('ColdStart') } 'Invalid or duplicate'
+} $root $sample
+'NativeSuitePlanning=Passed'
 
 $delivery = Import-Module (Join-Path $PSScriptRoot 'ValidationDelivery.psm1') -PassThru
 & $delivery {

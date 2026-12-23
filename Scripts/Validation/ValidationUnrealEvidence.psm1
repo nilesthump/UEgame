@@ -59,6 +59,106 @@ function Assert-UnrealProcess($Receipt) {
         $Receipt.ExitCode -ne 0 -or $Receipt.Error) { throw 'Unsuccessful or incomplete process receipt.' }
 }
 
+# Each catalog entry selects one host. Only the two verified B09 restart
+# protocols run a second process against a previous process's saved data.
+function New-UnrealSuitePlan($Root, [string[]]$Suite) {
+    $catalog = Get-Content -LiteralPath (Get-ValidationPath (Join-Path $Root 'Validation/Cases/UnrealSuites.json')) -Raw |
+        ConvertFrom-Json -AsHashtable
+    if ($catalog.SchemaVersion -ne 1 -or $catalog.Suites -isnot [array] -or !$catalog.Suites.Count) {
+        throw 'Missing or empty UE suite catalog.'
+    }
+    $protocols = @{
+        ColdStart=@('UEgame.B09.ColdStart.Write','UEgame.B09.ColdStart.Resume')
+        EraRecovery=@('UEgame.B09.EraRecovery.Rollback','UEgame.B09.EraRecovery.Resume')
+    }
+    $entries = [ordered]@{}
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($entry in $catalog.Suites) {
+        $name = $entry.Name
+        if ($name -isnot [string] -or $name -cnotmatch '^[a-zA-Z][a-zA-Z0-9]+$' -or $name -eq 'All' -or
+            $entries.Contains($name) -or $entry.Host -cnotin 'Editor','Offscreen','Viewport' -or
+            ($entry.Keys | Where-Object { $_ -cnotin 'Name','Host','Cases','Core','Audio','IsolatedPlayer','RescueGraybox' })) {
+            throw "Invalid UE suite definition for $name."
+        }
+        foreach ($flag in 'Audio','IsolatedPlayer','RescueGraybox','Core') {
+            if ($entry.Contains($flag) -and $entry[$flag] -isnot [bool]) { throw "Invalid $flag in $name." }
+        }
+        if (($entry['IsolatedPlayer'] -and $entry['RescueGraybox']) -or
+            ($entry.Host -eq 'Editor' -and ($entry['Audio'] -or $entry['IsolatedPlayer'] -or $entry['RescueGraybox']))) {
+            throw "Conflicting host options for $name."
+        }
+        if ($entry['Core']) {
+            if ($name -cne 'core' -or $entry.Host -cne 'Editor' -or $entry.Contains('Cases')) { throw 'Invalid UE core host.' }
+            $entry.Cases = @(Get-Content -Raw -LiteralPath (Get-ValidationPath (Join-Path $Root 'Validation/Cases/Core.json')) |
+                ConvertFrom-Json | ForEach-Object { "UEgame.CoreContract.$_" })
+        }
+        if ($entry.Cases -isnot [array] -or !$entry.Cases.Count) { throw "Empty native case selection for $name." }
+        foreach ($case in $entry.Cases) {
+            if ($case -isnot [string] -or $case -cnotmatch '^UEgame\.(?:WorldScenario\.|CoreContract\.)?B\d\d(?:\.[A-Za-z0-9]+)+$' -or
+                $case -match '^(UEgame\.WorldScenario\.B14\.|UEgame\.B12\.Checkpoint\.Process)' -or !$seen.Add($case)) {
+                throw "Invalid or duplicate native case for $name."
+            }
+        }
+        if ($protocols.ContainsKey($name)) {
+            if (($entry.Cases -join ',') -cne ($protocols[$name] -join ',') -or
+                $entry.Host -cne $(if ($name -eq 'ColdStart') {'Offscreen'} else {'Viewport'}) -or
+                $entry['IsolatedPlayer'] -or $entry['RescueGraybox']) { throw "Invalid restart pair $name." }
+        } elseif ($entry.Cases | Where-Object { $_ -in ($protocols.ColdStart + $protocols.EraRecovery) }) {
+            throw 'Restart cases must run as a complete pair.'
+        }
+        $entries[$name] = $entry
+    }
+    if ($Suite.Count -eq 1 -and $Suite[0] -eq 'All') { $Suite = @($entries.Keys) }
+    if (!$Suite.Count -or @($Suite | Sort-Object -Unique).Count -ne $Suite.Count) { throw 'Empty or repeated UE suite selection.' }
+    foreach ($name in $Suite) {
+        if (!$entries.Contains($name)) { throw "Unknown UE suite $name." }
+        $entry = $entries[$name]
+        $id = [guid]::NewGuid().ToString('N')
+        $pair = $protocols.ContainsKey($name)
+        for ($part=0; $part -lt $(if ($pair) {2} else {1}); ++$part) {
+            $cases = if ($pair) { $entry.Cases[$part] } else { $entry.Cases }
+            [ordered]@{ Name=$entry.Name; CaseId="B14.$($entry.Name).$($part+1)"; TestRunId=$id
+                Host=$entry.Host; Audio=[bool]$entry['Audio']; IsolatedPlayer=[bool]$entry['IsolatedPlayer']
+                RescueGraybox=[bool]$entry['RescueGraybox']; Cases=@($cases); Restart=$pair; Resume=($part -eq 1) }
+        }
+    }
+}
+
+function Get-SuiteArguments($Plan, [bool]$Discovery) {
+    $run = $Plan.NativeRun
+    $dir = $Plan.Directory
+    $user = if ($Discovery) { Join-Path $dir 'discovery-user' }
+        else { Join-Path (Split-Path -Parent $dir) "data-$($run.TestRunId)/user" }
+    $Plan.Project
+    if ($run.Host -eq 'Editor') { '-nullrhi'; '-nosound'; '-DDC=NoZenLocalFallback' }
+    else {
+        '/Game/UEgame/Maps/B01Bootstrap'; '-game'; '-dx12'; '-windowed'; '-ResX=1280'; '-ResY=720'
+        if ($run.Host -eq 'Offscreen') { '-RenderOffscreen' }
+        if ($run.IsolatedPlayer) { '-ExperimentIsolatedPlayer' }
+        if ($run.RescueGraybox) { '-B01RescueGraybox' }
+        if ($run.Audio) { '-AllowAudioInUnattendedMode' }
+    }
+    '-unattended'; '-nop4'; '-nosplash'; '-NoSaveConfig'; '-Multiprocess'
+    '-ini:Engine:[SystemSettings]:EnhancedInput.bEnableAutoUpgrade=0'; '-TestExit=Automation Test Queue Empty'
+    "-ExperimentTestRun=$($run.TestRunId)"; "-UserDir=$(Get-ValidationPath $user)"
+    if ($Discovery) {
+        '-ExecCmds=Automation List;Quit'; "-abslog=$(Join-Path $dir 'discovery.log')"
+    } else {
+        "-ExecCmds=Automation RunTests $($Plan.NativeCase);Quit"; "-abslog=$(Join-Path $dir 'execution.log')"
+        "-ReportExportPath=$(Join-Path $dir 'report')"
+    }
+}
+
+function Assert-SuiteArguments($Plan, $Receipts) {
+    foreach ($phase in 'Discovery','Execution') {
+        $expected = @(Get-SuiteArguments $Plan ($phase -eq 'Discovery'))
+        $actual = $Receipts[$phase].Arguments
+        if ($actual.Count -ne $expected.Count -or (Compare-Object $expected $actual -SyncWindow 0 -CaseSensitive)) {
+            throw "UE $phase did not use the planned host and isolated data."
+        }
+    }
+}
+
 function Read-UnrealStageEvidence {
     [CmdletBinding()]
     param([Parameter(Mandatory)] $Plan, [Parameter(Mandatory)] $Receipts)
@@ -68,6 +168,7 @@ function Read-UnrealStageEvidence {
     $execution = $Receipts.Execution
     $dir = Get-ValidationPath $Plan.Directory
     $nativeName = $Plan.NativeCase
+    if ($Plan.Kind -eq 'Native') { Assert-SuiteArguments $Plan $Receipts }
     $discoveryPath = Join-Path $dir 'discovery.log'
     $executionPath = Join-Path $dir 'execution.log'
     $reportDir = Join-Path $dir 'report'
@@ -107,7 +208,8 @@ function Read-UnrealStageEvidence {
     }
     $device = Read-UnrealNativeReport $Plan $execution.ProcessId
     [pscustomobject]@{ CaseId=$Plan.CaseId; NativeCase=$nativeName; Kind=$Plan.Kind; Device=$device
-        SourceCommit=$Plan.Source.Commit; VerifiedAtCommit=$inputs.Commit; Artifacts=$Plan.Artifacts; TestRunId=$Plan.TestRunId; Directory=$dir }
+        SourceCommit=$Plan.Source.Commit; SourceContentId=$inputs.ContentId; VerifiedAtCommit=$inputs.Commit
+        Artifacts=$Plan.Artifacts; TestRunId=$Plan.TestRunId; Directory=$dir }
 }
 
 function Read-UnrealNativeReport($Plan, $WorkerProcessId) {
@@ -117,11 +219,20 @@ function Read-UnrealNativeReport($Plan, $WorkerProcessId) {
     if ($Plan.Contains('CoreCases') -and $Plan.CoreCases.Count) {
         $expected = @($Plan.CoreCases | ForEach-Object { "UEgame.CoreContract.$_" })
     }
+    if ($Plan.Kind -eq 'Native') {
+        $expected = @($Plan.NativeRun.Cases)
+        if (!$expected.Count -or $Plan.TestRunId -cne $Plan.NativeRun.TestRunId -or
+            $nativeName -cne (($expected | ForEach-Object { '^'+$_+'$' }) -join '+')) {
+            throw 'Native filter or test identity differs from the planned cases.'
+        }
+    }
     $discoveryPath = Get-ValidationPath (Join-Path $dir 'discovery.log')
     $executionPath = Get-ValidationPath (Join-Path $dir 'execution.log')
     $reportDir = Get-ValidationPath (Join-Path $dir 'report')
     $inventory = Get-Content -LiteralPath $discoveryPath -Raw
     $log = Get-Content -LiteralPath $executionPath -Raw
+    if ($Plan.Kind -eq 'Native' -and $Plan.NativeRun.Host -ne 'Editor' -and
+        $log -cnotmatch 'LogRHI: Loading RHI module D3D12RHI') { throw 'Missing D3D12 game execution.' }
     if ($inventory -cnotmatch 'LogAutomationCommandLine: Display: Found [1-9][0-9]* Automation Tests') {
         throw 'Missing UE discovery inventory.'
     }
@@ -178,8 +289,8 @@ function Invoke-UnrealValidationStage {
         [Parameter(Mandatory)] [string] $Root, [Parameter(Mandatory)] [ValidatePattern('^[0-9a-f]{32}$')] [string] $RunId,
         [Parameter(Mandatory)] [string] $OutputDirectory, [Parameter(Mandatory)] [string] $EngineRoot,
         [Parameter(Mandatory)] [ValidatePattern('^B\d\d\.[A-Za-z0-9.]+$')] [string] $CaseId,
-        [Parameter(Mandatory)] [ValidateSet('Core','World','Checkpoint')] [string] $Kind, [ValidateRange(0,65535)] [int] $DeviceId=0,
-        [string[]] $CoreCases=@())
+        [Parameter(Mandatory)] [ValidateSet('Core','World','Checkpoint','Native')] [string] $Kind, [ValidateRange(0,65535)] [int] $DeviceId=0,
+        [string[]] $CoreCases=@(), [Collections.IDictionary] $NativeRun)
     $receipts = [ordered]@{}
     $stage = [ordered]@{ Status='Failed'; Reason=''; Receipt=$receipts; Result=$null }
     try {
@@ -188,6 +299,12 @@ function Invoke-UnrealValidationStage {
         [void](New-Item -ItemType Directory -Path $dir -ErrorAction Stop)
         $ubt = Get-ValidationPath (Join-Path $EngineRoot 'Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.exe')
         $hostPath = Get-ValidationPath (Join-Path $EngineRoot 'Engine/Binaries/Win64/UnrealEditor.exe')
+        if ($Kind -eq 'Native') {
+            $hostPath = Get-ValidationPath (Join-Path $EngineRoot 'Engine/Binaries/Win64/UnrealEditor-Cmd.exe')
+            if (!$NativeRun -or $NativeRun.CaseId -cne $CaseId -or !$NativeRun.Cases.Count -or
+                $NativeRun.TestRunId -cnotmatch '^[0-9a-f]{32}$' -or
+                ($NativeRun.Cases | Where-Object { $_ -cnotmatch '^UEgame\.[A-Za-z0-9.]+$' })) { throw 'Invalid native run.' }
+        }
         $project = Join-Path $Root 'UEgame.uproject'
         if (!(Test-Path -LiteralPath $ubt -PathType Leaf) -or !(Test-Path -LiteralPath $hostPath -PathType Leaf)) {
             $stage.Status = 'Blocked'
@@ -198,16 +315,19 @@ function Invoke-UnrealValidationStage {
             World { "UEgame.WorldScenario.$CaseId" }
             Core { "UEgame.CoreContract.$CaseId" }
             Checkpoint { "UEgame.$CaseId" }
+            Native { ($NativeRun.Cases | ForEach-Object { '^'+$_+'$' }) -join '+' }
         }
         if ($CoreCases.Count) {
             if ($Kind -ne 'Core' -or ($CoreCases | Where-Object { $_ -cnotmatch '^B\d\d\.[A-Za-z0-9.]+$' }) -or
                 @($CoreCases | Sort-Object -Unique).Count -ne $CoreCases.Count) { throw 'Invalid core case selection.' }
             $native = ($CoreCases | ForEach-Object { "UEgame.CoreContract.$_" }) -join '+'
         }
-        $testRun = if ($Kind -eq 'Checkpoint') { $RunId } else { [guid]::NewGuid().ToString('N') }
+        $testRun = if ($Kind -eq 'Checkpoint') { $RunId } elseif ($Kind -eq 'Native') { $NativeRun.TestRunId }
+            else { [guid]::NewGuid().ToString('N') }
         $plan = [ordered]@{ Directory=$dir; ValidationRunId=$RunId; TestRunId=$testRun; Kind=$Kind; CaseId=$CaseId;
             NativeCase=$native; CoreCases=$CoreCases; Project=$project; BuildProgram=$ubt; HostPath=$hostPath; DeviceId=$DeviceId
             Source=(Get-UnrealSourceIdentity $Root); Artifacts=[ordered]@{} }
+        if ($Kind -eq 'Native') { $plan.NativeRun=$NativeRun }
         $plan | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $dir 'plan.json')
         $buildArgs = @('UEgameEditor','Win64','Development',"-Project=$project",'-WaitMutex','-NoUBTMakefiles',
             '-NoHotReloadFromIDE','-NoUBA','-MaxParallelActions=1',"-Log=$(Join-Path $dir 'build.log')")
@@ -236,11 +356,23 @@ function Invoke-UnrealValidationStage {
             $common += @("-UserDir=$(Join-Path $dir 'user')",'-DDC=NoZenLocalFallback')
         }
         $listArgs = $common + @('-ExecCmds=Automation List;Quit',"-abslog=$(Join-Path $dir 'discovery.log')")
-        $receipts.Discovery = Wait-ValidationProcess (Start-ValidationProcess $hostPath $listArgs $Root $dir 300)
-        Assert-UnrealProcess $receipts.Discovery
         $runArgs = $common + @("-ExecCmds=Automation RunTests $native;Quit","-abslog=$(Join-Path $dir 'execution.log')",
                                "-ReportExportPath=$(Join-Path $dir 'report')")
-        $receipts.Execution = Wait-ValidationProcess (Start-ValidationProcess $hostPath $runArgs $Root $dir 300)
+        $timeout = 300
+        if ($Kind -eq 'Native') {
+            $listArgs = @(Get-SuiteArguments $plan $true)
+            $runArgs = @(Get-SuiteArguments $plan $false)
+            $timeout = 480
+        }
+        $receipts.Discovery = Wait-ValidationProcess (Start-ValidationProcess $hostPath $listArgs $Root $dir $timeout)
+        Assert-UnrealProcess $receipts.Discovery
+        if ($Kind -eq 'Native') {
+            $inventory = Get-Content -Raw -LiteralPath (Join-Path $dir 'discovery.log')
+            foreach ($name in $NativeRun.Cases) {
+                if (!$inventory.Contains("'$name'")) { throw "Undiscovered native case $name." }
+            }
+        }
+        $receipts.Execution = Wait-ValidationProcess (Start-ValidationProcess $hostPath $runArgs $Root $dir $timeout)
         $stage.Result = Read-UnrealStageEvidence $plan $receipts
         $stage.Status='Passed'
         $stage.Reason="Built Win64 Development, discovered and executed $native."
@@ -294,4 +426,91 @@ function Invoke-CheckpointRestartStage {
     } catch { $reason=$_.Exception.Message }
     [pscustomobject]@{CaseId='B12.Checkpoint.ProcessRestart'; Status=$status; Reason=$reason; Steps=$steps; Directory=$dir}
 }
-Export-ModuleMember -Function Invoke-UnrealValidationStage, Invoke-CheckpointRestartStage, Read-UnrealStageEvidence, Get-UnrealSourceIdentity
+function Read-SuiteMarker($Directory, $Run, $WriterPid) {
+    $prefix = if ($Run.Name -eq 'ColdStart') { 'Encounter' } else { 'Town' }
+    $file = Get-ValidationPath (Join-Path $Directory "data-$($Run.TestRunId)/user/Saved/$prefix-$($Run.TestRunId).txt")
+    if ((Get-Item -LiteralPath $file).Length -gt 128) { throw 'Unexpected restart receipt size.' }
+    $raw = [IO.File]::ReadAllText($file)
+    $fields = $raw -split ' '
+    $number = [uint64]0
+    if ($fields.Count -ne $(if ($prefix -eq 'Encounter') {3} else {4}) -or $fields[0] -cne "$WriterPid" -or
+        @($fields | Where-Object { $_ -cnotmatch '^[1-9][0-9]*\z' -or ![uint64]::TryParse($_,[ref]$number) }).Count) {
+        throw 'Restart marker does not identify this writer and world.'
+    }
+    $raw
+}
+
+function Invoke-UnrealSuite {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$EngineRoot,
+        [Parameter(Mandatory)][string[]]$Suite)
+    $id = [guid]::NewGuid().ToString('N')
+    $dir = Get-ValidationPath (Join-Path $Root ".build/validation/$id")
+    [void](New-Item -ItemType Directory -Path $dir -ErrorAction Stop)
+    $report = [ordered]@{SchemaVersion=1; ValidationRunId=$id; Directory=$dir; Status='Failed'; Reason=''
+        Selection=$Suite; Stages=@(); Package='NotRun'; PlayerExperience='NotRun'}
+    try {
+        $runs = @(New-UnrealSuitePlan $Root $Suite)
+        if (!$runs.Count) { throw 'No UE cases selected.' }
+        $source = Get-UnrealSourceIdentity $Root
+        $report.SourceContentId = $source.ContentId
+        $report.SourceCommit = $source.Commit
+        foreach ($run in $runs) {
+            $report.Stages += [ordered]@{Plan=$run; Status='NotRun'; Reason='Pending'; Result=$null}
+        }
+        $report | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $dir 'plan.json')
+        $artifacts = $null
+        $writer = $null
+        foreach ($item in $report.Stages) {
+            $run = $item.Plan
+            if ($run.Resume -and (!$writer -or $writer.Id -cne $run.TestRunId)) {
+                $item.Reason='The required source checkpoint did not pass.'
+                continue
+            }
+            try {
+                $stage = Invoke-UnrealValidationStage -Root $Root -RunId $id -OutputDirectory $dir -EngineRoot $EngineRoot -CaseId $run.CaseId -Kind Native -NativeRun $run
+                $item.Status=$stage.Status
+                $item.Reason=$stage.Reason
+                $item.Result=$stage.Result
+                if ($stage.Status -cne 'Passed') { continue }
+                $build = $stage.Result.Artifacts | ConvertTo-Json -Compress
+                if ($source.ContentId -cne $stage.Result.SourceContentId -or ($artifacts -and $artifacts -cne $build)) {
+                    throw 'Source or built artifacts changed during the suite.'
+                }
+                $artifacts = $build
+                $worker = $stage.Receipt.Execution.ProcessId
+                if ($run.Resume) {
+                    if ($writer.Pid -eq $worker -or $writer.Marker -cne (Read-SuiteMarker $dir $run $writer.Pid)) {
+                        throw 'A separate process did not resume the same writer marker.'
+                    }
+                    $item.WriterProcessId = $writer.Pid
+                } elseif ($run.Restart) {
+                    $writer = @{ Id=$run.TestRunId; Pid=$worker; Marker=(Read-SuiteMarker $dir $run $worker) }
+                    $item.Marker=$writer.Marker
+                }
+            } catch {
+                $item.Status='Failed'
+                $item.Reason=$_.Exception.Message
+            }
+        }
+        $states = @($report.Stages | ForEach-Object { $_.Status })
+        $report.Status = if ($states -contains 'Failed') {'Failed'} elseif ($states -contains 'Blocked') {'Blocked'}
+            elseif ($states -cne 'Passed') {'Failed'} else {'Passed'}
+    } catch { $report.Status='Failed'; $report.Reason=$_.Exception.Message }
+    $path = Join-Path $dir 'summary.json'
+    $report | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $path
+    $record = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
+    @("# Unreal suites $id", '', "UE host — $($record.Status) $($record.Reason)", '',
+        'Package and player experience were not evaluated.', ''
+        foreach ($item in $record.Stages) {
+            "## $($item.Plan.CaseId) — $($item.Status)"
+            $item.Reason
+            "Test run ID — $($item.Plan.TestRunId)"
+            foreach ($case in $item.Plan.Cases) { "- $case" }
+            ''
+        }
+    ) | Set-Content -LiteralPath (Join-Path $dir 'summary.md')
+    [pscustomobject]$report
+}
+
+Export-ModuleMember -Function Invoke-UnrealValidationStage, Invoke-UnrealSuite, Invoke-CheckpointRestartStage, Read-UnrealStageEvidence, Get-UnrealSourceIdentity
