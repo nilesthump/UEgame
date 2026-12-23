@@ -229,7 +229,8 @@ experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDire
                         const auto* Part=Find(Domain::Revisit);
                         if (!Part) return false;
                         const auto Scene=FRevisitCheckpointValue::Decode(Part->Data);
-                        if (!Scene || Scene->Layout.Run!=Runtime->Lease.Run ||
+                        if (!Scene || Scene->Layout.ChildStory!=2 || Scene->Layout.TeacherEntity!=531 ||
+                            Scene->Layout.CrowdEntity!=532 || Scene->Layout.Run!=Runtime->Lease.Run ||
                             Scene->Layout.Epoch!=Runtime->Lease.Epoch || Scene->Layout.Token!=Runtime->Token ||
                             Scene->Layout.Recovery!=Runtime->Lease.Recovery ||
                             Scene->Layout.Revision!=Runtime->LayoutRevision) return false;

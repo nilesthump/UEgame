@@ -130,7 +130,8 @@ bool AExperimentWorldDirector::HasTownControlBindings() const
     const auto* PC=Hero ? Cast<AExperimentPlayerController>(Hero->GetController()) : nullptr;
     const auto* Camera=PC ? Cast<AExperimentPlayerCameraManager>(PC->PlayerCameraManager) : nullptr;
     const auto* Scene=RevisitLayout->CapturePreparedLayout();
-    return Scene && Scene->Job.Run==BindingRun && Scene->Job.Recovery==SkipGeneration-1 &&
+    return Scene && Scene->Job.Run==BindingRun && Scene->Job.Token==SkipToken &&
+        Scene->Job.Recovery==SkipGeneration-1 &&
         WorldAudio && WorldAudio->GetCheckpointBinding()==FWorldAudioBinding{BindingRun,Scene->Job.Epoch,Scene->Job.Recovery} &&
         Hero && Hero->IsBoundToRoot(SpatialRoot.Get()) && Hero->PlayerMovement()->IsMotionGrounded() &&
         PC && PC->GetPawn()==Hero && PC->HasGameplayBindings() && Camera && Camera->GetFinalAim() &&
