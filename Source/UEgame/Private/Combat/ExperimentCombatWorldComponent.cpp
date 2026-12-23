@@ -84,11 +84,21 @@ bool UExperimentCombatWorldComponent::BindRun(AExperimentCharacter& Player,ASphe
 {
     const auto& K=In.PlayerKey;
     if (Settings || bProcessing || !Config.ValidateValues() || !In.Gameplay || !In.ReserveProjectile ||
-        !In.CommitBatch || !In.Clock || !In.SwordEntity || In.Participants.Num()!=6 ||
+        !In.Clock || !In.SwordEntity ||
         !Player.IsBoundToRoot(&Root) || Player.PlayerMovement()->GetMotionKey()!=K ||
         Player.ConsumeAttack.IsBound() || Player.SampleCombat.IsBound() || Player.SampleStatus.IsBound()) return false;
     const auto& E=In.Environment;
     const auto& AI=In.Encounter;
+    if (In.bRevisit)
+    {
+        if (K.Entity!=1 || In.SwordEntity!=20 || !In.Participants.IsEmpty() || In.Stories.Num()!=2 ||
+            AI.Current || AI.OnDirected || AI.CanStart || AI.Resolved) return false;
+        In.Stories.Sort([](const auto& A,const auto& B){return A.Key.Entity<B.Key.Entity;});
+        for (int32 I=0;I<In.Stories.Num();++I)
+            if (!IsValid(In.Stories[I].Contact) || In.Stories[I].Key.Entity!=uint64(531+I) ||
+                In.Stories[I].Key.BindingRevision!=1) return false;
+    }
+    else if (!In.CommitBatch || In.Participants.Num()!=6 || !In.Stories.IsEmpty()) return false;
     if ((AI.Current || AI.OnDirected || AI.CanStart || AI.Resolved) &&
         (!AI.Current || !AI.OnDirected || !AI.CanStart || !AI.Resolved)) return false;
     if ((E.PreparePrefix || E.CommitPrefix || E.AbortPrefix || E.QueryWood) &&
@@ -119,7 +129,13 @@ bool UExperimentCombatWorldComponent::BindRun(AExperimentCharacter& Player,ASphe
         }
     }
     Bindings.Participants.Reset();
-    if (Children!=1) { StopRun(); return false; }
+    if (Children!=(Bindings.bRevisit ? 0 : 1)) { StopRun(); return false; }
+    for (const auto& Story:Bindings.Stories)
+        if (!AddStoryMember(Story.Key,*Story.Contact)) { StopRun(); return false; }
+    Bindings.Stories.Reset();
+    if (!Checkpoint.ConfigureRun(Bindings.PlayerKey.Run,Bindings.PlayerKey.SpatialRevision,Config,&Root,
+        Bindings.Environment.CutLimitCm)) { StopRun(); return false; }
+    Checkpoint.BeginBinding(Bindings.PlayerKey);
     Player.ConsumeAttack.BindUObject(this,&UExperimentCombatWorldComponent::EnqueueIntent);
     Player.SampleCombat.BindUObject(this,&UExperimentCombatWorldComponent::CaptureThreats);
     Player.SampleStatus.BindUObject(this,&UExperimentCombatWorldComponent::CaptureStatus);
@@ -132,7 +148,7 @@ bool UExperimentCombatWorldComponent::BindRun(AExperimentCharacter& Player,ASphe
 bool UExperimentCombatWorldComponent::IsCombatReady() const
 {
     if (!bReady || bStopPending || !IsValid(Settings) || uint64(Settings->Revision)!=ConfigRevision ||
-        !Hero.IsValid() || !Spatial.IsValid() || Members.Num()<7 ||
+        !Hero.IsValid() || !Spatial.IsValid() || (Bindings.bRevisit ? Members.Num()!=3 : Members.Num()<7) ||
         Hero->PlayerMovement()->GetMotionKey()!=Bindings.PlayerKey) return false;
     const auto& K=Bindings.PlayerKey;
     const auto* Current=Spatial->GetResolvedFrameForRun(K.Run,K.RecoveryGeneration,K.SpatialRevision);
@@ -199,7 +215,9 @@ void UExperimentCombatWorldComponent::TickComponent(float DeltaTime,ELevelTick T
     Super::TickComponent(DeltaTime,TickType,ThisTick);
     if (!bReady || bProcessing || bFrozen || DeltaTime<=0 || GetWorld()->IsPaused()) return;
     bProcessing=true;
-    const bool bValid=IsCombatReady() && (!Bindings.Gameplay() || TickCombat(DeltaTime));
+    // A recovery can retire the spatial binding before this participant is
+    // drained. Closed frames discard requests and must not simulate that cut.
+    const bool bValid=Bindings.Gameplay && (!Bindings.Gameplay() || (IsCombatReady() && TickCombat(DeltaTime)));
     Requests.Reset();
     NpcRequests.Reset();
     bProcessing=false;

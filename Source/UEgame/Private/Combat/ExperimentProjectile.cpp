@@ -40,7 +40,10 @@ bool AExperimentProjectile::CommitAdvance(double DistanceMeters)
 {
     if (!Flight.Entity || Flight.bEnded || DistanceMeters<Flight.Travelled) return false;
     const auto Sample=SamplePath(DistanceMeters);
-    if (!Sample || !SetActorLocation(*Sample)) return false;
+    // A swing or contact boundary may leave a substep shorter than UE's
+    // transform tolerance. A no-op move is valid only at the sampled pose.
+    if (!Sample || !IsValid(Visual) || !Visual->IsRegistered() ||
+        (!SetActorLocation(*Sample) && !GetActorLocation().Equals(*Sample))) return false;
     Flight.Travelled=DistanceMeters;
     return true;
 }

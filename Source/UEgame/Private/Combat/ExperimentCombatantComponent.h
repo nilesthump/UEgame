@@ -1,5 +1,6 @@
 #pragma once
 #include "Components/ActorComponent.h"
+#include "Engine/EngineTypes.h"
 #include "Combat/CombatDataMapper.h"
 #include "ExperimentCombatantComponent.generated.h"
 
@@ -34,6 +35,12 @@ private:
     friend class FCombatCheckpointParticipant;
     FSphericalMotionKey Binding;
     FCombatantRuntime Runtime;
+    struct FStandingResponses
+    {
+        ECollisionResponse Pawn{},Camera{},Visibility{};
+    };
+    std::optional<FStandingResponses> Standing;
+    void UpdateBodyResponses(bool bFallen);
     std::optional<experiment::LandingSnapshot> PendingLanding;
     UFUNCTION() void RecordLanding(const FHitResult& Hit);
     bool SettleLanding(const UExperimentCombatConfig& Config);

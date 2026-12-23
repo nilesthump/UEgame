@@ -1,4 +1,7 @@
 #include "ExperimentSubsystem.h"
+#include "Revisit/RevisitLayoutComponent.h"
+#include "Revisit/RevisitNarrativeComponent.h"
+#include "Revisit/RevisitPresentationComponent.h"
 #include "Audio/RevisitVoiceComponent.h"
 #include "Audio/ExperimentAudioWorldComponent.h"
 #include "Engine/LocalPlayer.h"
@@ -216,6 +219,15 @@ bool UExperimentSubsystem::InstallVerifiedSessionRestore(AExperimentWorldDirecto
     const bool bInstalled = bAtEnd ? Session->CommitUnpublishedTerminalRecovery(Source.Session, Key)
                                    : Session->CommitCheckpointRestore(Source.Session, Key);
     if (!bInstalled) return false;
+    // A pre-town checkpoint has no Revisit participant to retire the town.
+    // Remove its actors before navigation and collision rebuild the old era.
+    if (Director->UsesEncounter() && !Source.Domains.ContainsByPredicate([](const auto& Part)
+        { return Part.Version.domain == experiment::checkpoint::Domain::Revisit; }))
+    {
+        Director->GetNarrative()->ResetNarrative();
+        Director->GetPresentation()->CancelPresentation();
+        Director->GetRevisitLayout()->ResetLayout();
+    }
     FrozenBranchClock = Source.BranchClock;
     FinishRestoreInstall(Director, Source.Session);
     return true;

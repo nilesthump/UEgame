@@ -2,17 +2,21 @@
 #include "Misc/AutomationTest.h"
 #include "Tests/Revisit/RevisitTestPlayer.h"
 #include "Audio/ExperimentAudioConfig.h"
+#include "Audio/AudioCheckpointParticipant.h"
 #include "Audio/ExperimentAudioWorldComponent.h"
 #include "Audio/RevisitVoiceComponent.h"
 #include "ExperimentAdapter/ExperimentSubsystem.h"
 #include "ExperimentAdapter/ExperimentWorldDirector.h"
 #include "Revisit/RevisitConfig.h"
 #include "Revisit/RevisitPresentationComponent.h"
+#include "Components/AudioComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Engine.h"
 #include "EngineUtils.h"
+#include "Misc/ScopeExit.h"
 #include "Sound/SoundWave.h"
 #include "UObject/Package.h"
+#include "UObject/UObjectIterator.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRevisitVoiceBindingChecks,"UEgame.B10.World.VoiceBindingLoss",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
@@ -67,7 +71,7 @@ public:
             if (!UI->PresentSegment(Job,Line,Fixture.Get()) || !Job.voice || !Voice->OwnsVoiceInstance(*Job.voice))
                 return Fail(TEXT("Voice was not prepared"));
             Prepared = true;
-            Revoked = false;
+            Disrupted = false;
             return false;
         }
         const auto Sample = UI->CapturePresentationSample();
@@ -75,12 +79,19 @@ public:
         if (!Sample->Voice || !Sample->Text.fullTextReadable) return Fail(TEXT("Missing active evidence"));
         const auto& Sound = *Sample->Voice;
         const auto Outcome = EvaluatePresentation(Job,Sample->Text,Sample->Voice).outcome;
-        if (!Revoked)
+        if (!Disrupted)
         {
             if (Sound.fault) return Fail(TEXT("Playback fault before revocation"));
-            if (!Sound.firstPlayingAt || (Case == 2 && !Sound.endedAt)) return false;
-            if (Outcome != PresentationOutcome::Pending || (Case != 2 && Sound.endedAt))
+            if (!Sound.firstPlayingAt || (Case == AfterFinish && !Sound.endedAt)) return false;
+            if (Outcome != PresentationOutcome::Pending || (Case != AfterFinish && Sound.endedAt))
                 return Fail(TEXT("Unexpected early completion"));
+            if (Case == StopDuringSave || Case == LoseComponentDuringSave)
+            {
+                BeforeSave = Sample->Text.readInterval;
+                if (!InterruptFrozenVoice()) return Fail(TEXT("Audio could not seal the interrupted pause"));
+                Disrupted = true;
+                return false;
+            }
             const auto World = Mix->GetCheckpointBinding();
             const uint64 Serial = Mix->GetCheckpointBindingSerial();
             if (!Case)
@@ -91,10 +102,10 @@ public:
             else Voice->RevokeWorldVoice();
             if (Voice->OwnsVoiceInstance(*Job.voice) || !Voice->CaptureVoiceStatus(*Job.voice).IsEmpty())
                 return Fail(TEXT("Revoked voice retained its identity"));
-            Revoked = true;
+            Disrupted = true;
             return false;
         }
-        if (Case == 2)
+        if (Case == AfterFinish)
         {
             if (Outcome == PresentationOutcome::Pending) return false;
             if (Outcome != PresentationOutcome::Complete || !Sound.endedAt || Sound.fault)
@@ -103,6 +114,9 @@ public:
             return true;
         }
         if (Outcome != PresentationOutcome::AudioFault) return Fail(TEXT("Missing voice remained pending"));
+        if ((Case == StopDuringSave || Case == LoseComponentDuringSave) &&
+            (!Sound.fault || Sound.endedAt || Sound.instance != *Job.voice || Sample->Text.readInterval <= BeforeSave))
+            return Fail(TEXT("A failed pause kept the old read interval or delivered a finish"));
         UI->CancelSegment();
         if (!Case && !Mix->Bind(Mix->GetCheckpointBinding(),Authored.Get(),Host->GetAudioSettings()))
             return Fail(TEXT("Could not restore authored routing"));
@@ -119,7 +133,45 @@ private:
     experiment::media::MediaJob Job;
     double Deadline = FPlatformTime::Seconds()+24.;
     int32 Case{};
-    bool Prepared{}, Revoked{};
+    static constexpr int32 StopDuringSave = 2, LoseComponentDuringSave = 3, AfterFinish = 4;
+    uint64 BeforeSave{};
+    bool Prepared{}, Disrupted{};
+
+    bool InterruptFrozenVoice()
+    {
+        using namespace experiment::checkpoint;
+        auto* UI = Director->GetPresentation();
+        auto* Voice = Director->GetVoiceComponent();
+        auto* Mix = Director->GetWorldAudio();
+        const auto World = Mix->GetCheckpointBinding();
+        UAudioComponent* Playing = nullptr;
+        for (TObjectIterator<UAudioComponent> It; It; ++It)
+            if (It->GetWorld() == Director->GetWorld() && It->Sound == Fixture->Voices.Last().Wave &&
+                It->GetPlayState() == EAudioComponentPlayState::Playing)
+            {
+                if (Playing) return false;
+                Playing = *It;
+            }
+        if (!Playing) return false;
+        FAudioCheckpointParticipant Owner(*Mix,*Voice);
+        Owner.BindForRun(Authored.Get());
+        const uint64 Token = 40 + Case;
+        const CaptureBarrier Cut{World.Run,World.RecoveryGeneration,Token,Token,0,0};
+        ON_SCOPE_EXIT { Owner.ReleaseFreeze(Cut); UI->ReleaseSave(Token); };
+        if (UI->FreezeForSave(Token) != StepResult::Done ||
+            Playing->GetPlayState() != EAudioComponentPlayState::Paused) return false;
+        const double FrozenTime = UI->MediaSeconds();
+        // The earlier domain already sealed its proof. Only Audio runs again.
+        if (Case == StopDuringSave) Playing->Stop();
+        else Playing->DestroyComponent();
+        FreezeProof Proof;
+        const auto Version = Owner.GetVersion();
+        const CheckpointManifest Manifest{Cut,1,{&Version,1},{}};
+        return Owner.FreezeForCapture(Cut,Proof) == StepResult::Done &&
+            Owner.FreezeForCapture(Cut,Proof) == StepResult::Done && CanCapture(Manifest,Proof,Version) &&
+            Mix->IsCheckpointMediaFrozen(World) && UI->MediaSeconds() == FrozenTime && UI->HasSegment() &&
+            !IsValid(Playing) && Voice->OwnsVoiceInstance(*Job.voice);
+    }
     bool Fail(const TCHAR* Message)
     {
         Test.AddError(FString::Printf(TEXT("B10 audio transport case=%d: %s"),Case,Message));

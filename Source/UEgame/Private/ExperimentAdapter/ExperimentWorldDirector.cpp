@@ -5,6 +5,14 @@
 #include "Audio/ExperimentAudioWorldComponent.h"
 #include "Combat/ExperimentCombatWorldComponent.h"
 #include "Combat/ExperimentCombatConfig.h"
+#include "World/Goblin/EncounterBehaviorComponent.h"
+#include "World/Goblin/GoblinConfig.h"
+#include "World/Trees/TreeWorldComponent.h"
+#include "World/Trees/TreeGeometryConfig.h"
+#include "Environment/EnvironmentWorldComponent.h"
+#include "Environment/EnvironmentConfig.h"
+#include "Environment/EnvironmentPresentationComponent.h"
+#include "Environment/EnvironmentTransitionComponent.h"
 #include "Revisit/RevisitConfig.h"
 #include "Revisit/RevisitLayoutComponent.h"
 #include "Revisit/RevisitPresentationComponent.h"
@@ -38,6 +46,16 @@
 AExperimentWorldDirector::AExperimentWorldDirector()
 {
     PrimaryActorTick.bCanEverTick = true;
+    TreeConfig = TSoftObjectPtr<UTreeGeometryConfig>(FSoftObjectPath(
+        TEXT("/Game/UEgame/World/Trees/DA_TreeGeometry.DA_TreeGeometry")));
+    EnvironmentConfig = TSoftObjectPtr<UEnvironmentConfig>(FSoftObjectPath(
+        TEXT("/Game/UEgame/Environment/DA_Environment.DA_Environment")));
+    Forest = CreateDefaultSubobject<UTreeWorldComponent>(TEXT("Forest"));
+    Environment = CreateDefaultSubobject<UEnvironmentWorldComponent>(TEXT("Environment"));
+    Weather = CreateDefaultSubobject<UEnvironmentPresentationComponent>(TEXT("Weather"));
+    Era = CreateDefaultSubobject<UEnvironmentTransitionComponent>(TEXT("Era"));
+    EncounterConfig = TSoftObjectPtr<UGoblinConfig>(FSoftObjectPath(
+        TEXT("/Game/UEgame/World/Goblin/DA_Goblin.DA_Goblin")));
     CombatConfig = TSoftObjectPtr<UExperimentCombatConfig>(FSoftObjectPath(
         TEXT("/Game/UEgame/Combat/DA_Combat.DA_Combat")));
     RevisitConfig = TSoftObjectPtr<URevisitConfig>(FSoftObjectPath(
@@ -50,6 +68,7 @@ AExperimentWorldDirector::AExperimentWorldDirector()
     StatusText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("BootstrapStatus"));
     VoiceComponent = CreateDefaultSubobject<URevisitVoiceComponent>(TEXT("RevisitVoice"));
     CombatWorld = CreateDefaultSubobject<UExperimentCombatWorldComponent>(TEXT("CombatWorld"));
+    Encounter = CreateDefaultSubobject<UEncounterBehaviorComponent>(TEXT("Encounter"));
     RevisitLayout = CreateDefaultSubobject<URevisitLayoutComponent>(TEXT("RevisitLayout"));
     Presentation = CreateDefaultSubobject<URevisitPresentationComponent>(TEXT("RevisitPresentation"));
     Narrative = CreateDefaultSubobject<URevisitNarrativeComponent>(TEXT("RevisitNarrative"));
@@ -75,7 +94,8 @@ bool AExperimentWorldDirector::IsBootstrapAssembled() const
     if (UsesPlayerPawn())
     {
         const auto* Local = Cast<ABootstrapPlayerController>(GetWorld()->GetFirstPlayerController());
-        return WorldNavigation->GetBuildStatus() == ESphericalNavResult::Ready && Local && Local->IsPlayerControlReady();
+        return WorldNavigation->GetBuildStatus() == ESphericalNavResult::Ready && Local && Local->IsPlayerControlReady() &&
+            (!UsesEncounter() || (Encounter->IsReady() && Environment->IsEnvironmentReady()));
     }
     if (!bEncounterFixture) return true;
     const auto* Controller = GetWorld()->GetFirstPlayerController();
@@ -97,6 +117,13 @@ void AExperimentWorldDirector::BeginPlay()
         Adapter = Instance->GetSubsystem<UExperimentSubsystem>();
     bRescueFixture = FParse::Param(FCommandLine::Get(), TEXT("B01RescueGraybox"));
     bEncounterFixture = bRescueFixture || FParse::Param(FCommandLine::Get(), TEXT("B01AftermathGraybox"));
+#if WITH_DEV_AUTOMATION_TESTS
+    FString Run;
+    FGuid Id;
+    bIsolatedPlayer = FParse::Param(FCommandLine::Get(),TEXT("ExperimentIsolatedPlayer")) &&
+        FParse::Value(FCommandLine::Get(),TEXT("ExperimentTestRun="),Run) &&
+        FGuid::ParseExact(Run,EGuidFormats::Digits,Id) && Id.IsValid();
+#endif
     if (Adapter.IsValid() && !bEncounterFixture && PrepareRunSelection()) return;
     StartRun(0, false);
 }
@@ -134,6 +161,7 @@ bool AExperimentWorldDirector::StartRun(uint64 SelectedRun, bool bPersistentChoi
 void AExperimentWorldDirector::TryStartBootstrap()
 {
     RefreshPlayerAssembly();
+    RefreshEncounter();
     if (bEncounterFixture)
     {
         for (int32 Index = 0; Index < Markers.Num(); ++Index)
@@ -180,7 +208,6 @@ void AExperimentWorldDirector::EndPlay(const EEndPlayReason::Type Reason)
 {
     Narrative->ResetNarrative();
     Presentation->CancelPresentation();
-    CombatWorld->StopRun();
     RevisitLayout->ResetLayout();
     ClearRecoveryPresentation();
     ReleaseSpatialWorld();
@@ -258,7 +285,9 @@ bool AExperimentWorldDirector::ExecuteBootstrapEffect(const experiment::Experime
         DisableInput(GetWorld()->GetFirstPlayerController());
         return true;
     }
-    if (Effect.kind == experiment::EffectKind::StopRun && bGrayboxStopped)
+    if (UsesEncounter() && (Effect.kind==experiment::EffectKind::BeginTimeSkip ||
+        Effect.kind==experiment::EffectKind::ResumeTimeSkip)) return BeginEraChange(Effect);
+    if (Effect.kind == experiment::EffectKind::StopRun && (bGrayboxStopped || UsesEncounter()))
     {
         const auto View = Adapter->View();
         if (!View.IsSet() || View->phase != experiment::ExperimentPhase::Ended) return false;
@@ -268,6 +297,11 @@ bool AExperimentWorldDirector::ExecuteBootstrapEffect(const experiment::Experime
             WorldAudio->FreezeMedia(WorldAudio->GetCheckpointBinding());
         else
             WorldAudio->ResetForBinding();
+        if (UsesEncounter())
+        {
+            StatusText->SetVisibility(false);
+            return true;
+        }
         if (View->crowdContentDelivered && View->teacherRecallDelivered)
         {
             DisableInput(GetWorld()->GetFirstPlayerController());

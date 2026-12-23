@@ -5,6 +5,9 @@
 #include "Contracts/CheckpointParticipant.h"
 
 class UExperimentCombatWorldComponent;
+class ASphericalWorldRoot;
+struct FCheckpointEnvelope;
+struct FCheckpointWorldInventory;
 struct FCombatSavedMember
 {
     FCombatantRuntime Life;
@@ -21,6 +24,8 @@ struct FCombatCheckpointValue
     TArray<FCombatSavedMember> Members;
     TArray<FProjectileRuntime> Flights;
     TArray<uint64> Reserved;
+    bool bClosed{};
+    bool IsRevisit() const { return Members.Num()==3; }
     static bool Encode(const FCombatCheckpointValue& Value,TArray<uint8>& Bytes);
     static std::optional<FCombatCheckpointValue> Decode(TConstArrayView<uint8> Bytes);
 };
@@ -34,7 +39,13 @@ class FCombatCheckpointParticipant final : public experiment::checkpoint::Checkp
     using FStep=experiment::checkpoint::StepResult;
 public:
     explicit FCombatCheckpointParticipant(UExperimentCombatWorldComponent& Owner): World(Owner) {}
+    bool ConfigureRun(uint64 Run,uint64 SpatialRevision,UExperimentCombatConfig& Config,
+        ASphericalWorldRoot* Root,double CutLimitCm);
     experiment::checkpoint::DomainVersion GetVersion() const;
+    static constexpr uint64 FirstProjectile=1000000;
+    static constexpr uint64 FirstRevisitProjectile=2000000;
+    uint64 NextProjectile() const;
+    bool AppendInventory(const FCheckpointEnvelope* Saved,FCheckpointWorldInventory& Out) const;
     FStep FreezeForCapture(const FBarrier&,FProof&) override;
     std::optional<FCombatCheckpointValue> CaptureCheckpointValue(const FManifest&,const FProof&) const override;
     void ReleaseFreeze(const FBarrier&) noexcept override;
@@ -44,10 +55,23 @@ public:
     FStep RebuildBindings(const FRestore&) override;
     std::optional<experiment::checkpoint::ReadinessProof> CaptureReadiness(const FRestore&) const override;
 private:
+    friend class UExperimentCombatWorldComponent;
+    void BeginBinding(FSphericalMotionKey Key);
     UExperimentCombatWorldComponent& World;
+    struct FIdentity
+    {
+        uint64 Entity{},Weapon{};
+        experiment::CombatRole Role{};
+    };
+    TArray<FIdentity> RescueRoster;
+    uint64 RunId{},Spatial{},ConfigRevision{};
+    experiment::SphericalFrame Frame;
+    double LimitCm{};
     std::optional<FBarrier> Frozen;
     std::optional<FRestore> Target;
     std::optional<FCombatCheckpointValue> Installed;
     uint64 ReadySerial{};
+    bool Closed() const;
+    uint64 SessionBatch() const;
     bool Validate(const FCombatCheckpointValue&,const FManifest&) const;
 };

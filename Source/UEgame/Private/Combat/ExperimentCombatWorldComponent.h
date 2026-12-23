@@ -41,6 +41,9 @@ private:
     FCombatCheckpointParticipant Checkpoint{*this};
     struct FNpcIntent { FSphericalMotionKey Key; FVector Aim; experiment::DodgeThreatKind Kind; FCombatTarget Target; };
     UPROPERTY(Transient) TObjectPtr<UExperimentCombatConfig> Settings;
+    // Retain authored limits after the old roster retires until this world
+    // has finished previewing a possible rollback to the last durable save.
+    UPROPERTY(Transient) TObjectPtr<UExperimentCombatConfig> RecoveryConfig;
     TWeakObjectPtr<AExperimentCharacter> Hero;
     TWeakObjectPtr<ASphericalWorldRoot> Spatial;
     FCombatWorldBindings Bindings;
@@ -54,6 +57,7 @@ private:
     uint64 ConfigRevision{}, Step{}, Group{}, LastInput{};
     bool bReady{}, bProcessing{}, bStopPending{}, bFrozen{};
     bool RegisterMember(FSphericalMotionKey Key,ACharacter& Character,experiment::CombatRole Role,uint64 WeaponId);
+    bool AddStoryMember(FSphericalMotionKey Key,UPrimitiveComponent& Contact);
     bool PrepareEnvelope();
     bool TickCombat(double Dt);
     bool StartPlayer(const FPlayerAttackIntent& Intent,FCombatBatch& Batch);

@@ -109,9 +109,9 @@ bool UExperimentCombatWorldComponent::CollectProjectile(const FCombatSpan& Span,
     if (Bindings.Environment.QueryWood)
     {
         TArray<FCombatWoodHit> Hits;
-        const FCombatWoodQuery Query{Bindings.PlayerKey.Run,Bindings.PlayerKey.RecoveryGeneration,Step,Group+1,
-            F.Action,F.Launch,Span.Seconds,Start,End,Radius,Tolerance};
-        if (!Bindings.Environment.QueryWood(Query,Hits)) return false;
+        FCombatWoodQuery Query{Bindings.PlayerKey.Run,Bindings.PlayerKey.RecoveryGeneration,Step,Group+1,
+            F.Action,F.Launch,Span.Seconds,Start,End,Radius,Tolerance,{}};
+        if (!Span.SampleBodies(Members,Query.Bodies) || !Bindings.Environment.QueryWood(Query,Hits)) return false;
         for (const auto& Hit:Hits)
         {
             const auto& G=Hit.Geometry;

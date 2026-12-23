@@ -47,6 +47,13 @@ public:
     bool CanBeginNewRun() const { return bTerminal && (State == EExperimentRecoveryState::Terminal || State == EExperimentRecoveryState::ExportPaused); }
     const FString& GetLastDiagnostic() const { return LastDiagnostic; }
     FGuid GetPendingEndingCommitId() const { return PendingEnding ? PendingEnding->GetCommitId() : FGuid{}; }
+#if WITH_DEV_AUTOMATION_TESTS
+    FGuid PendingCheckpointForTest() const
+    {
+        return State == EExperimentRecoveryState::Commit && CommitJob && CurrentPurpose == Purpose::Checkpoint
+            ? PendingCheckpointIdForTest : FGuid{};
+    }
+#endif
     TFunction<bool(experiment::SessionRestoreKey,experiment::ExperimentMoment)> ActivateVerifiedCut;
     TFunction<void(double)> ResumeNormalWorldClock;
     TFunction<void()> BeginNextRun;
@@ -91,6 +98,9 @@ private:
     TUniquePtr<FCommitJob> CommitJob;
     TSharedPtr<const FExperimentStoredCheckpoint> PendingEnding, ConfirmedEnding;
     FGuid PendingCommit;
+#if WITH_DEV_AUTOMATION_TESTS
+    FGuid PendingCheckpointIdForTest;
+#endif
     TOptional<FVerifiedCommittedCheckpoint> ExportSource;
     FGuid ResultId;
     TUniquePtr<experiment::checkpoint::FixedCommitJob<FGuid>> ExportJob;

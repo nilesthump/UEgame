@@ -81,6 +81,16 @@ bool URevisitLayoutComponent::PrepareLayout(const FRevisitLayoutJob& Job, ASpher
     return false;
 }
 
+bool URevisitLayoutComponent::ResumeTransition(const FRevisitLayoutJob& Expected, uint64 NewToken)
+{
+    if (!NewToken || !Expected.Token || !Expected.Recovery || Expected!=Prepared.Job || !ValidateBindings())
+        return false;
+    // The recovered navigation proof already references these actors. Only
+    // the request that owns this transition changes after the continuation.
+    Prepared.Job.Token=NewToken;
+    return true;
+}
+
 bool URevisitLayoutComponent::ValidateBindings() const
 {
     const auto& Job = Prepared.Job;

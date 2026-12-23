@@ -21,6 +21,7 @@ public:
     void InterruptPlayerInput(EPlayerInterruption Reason);
     bool IsPlayerControlReady() const;
     bool HasGameplayControl() const;
+    bool HasGameplayBindings() const;
     bool IsMapInspecting() const { return bInspecting; }
     bool IsAiming(EPlayerAttack Attack) const;
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;

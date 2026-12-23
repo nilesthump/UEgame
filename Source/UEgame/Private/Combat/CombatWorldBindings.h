@@ -15,6 +15,11 @@ struct FCombatNpcBinding
     ACharacter* Character{};
     uint64 ClubEntity{};
 };
+struct FCombatStoryBinding
+{
+    FSphericalMotionKey Key;
+    UPrimitiveComponent* Contact{};
+};
 struct FCombatExecution
 {
     experiment::ExperimentMoment Occurred;
@@ -60,12 +65,20 @@ struct FCombatUnarmedPort
     TFunction<void()> Cancel;
 };
 
+struct FCombatSupportSample
+{
+    FSphericalMotionKey Key;
+    FCombatSegment Begin, End; // world-space capsule axes and radii, in cm
+    TWeakObjectPtr<UPrimitiveComponent> Support;
+};
+
 struct FCombatWoodQuery
 {
     uint64 Run{}, Recovery{}, Step{}, Group{};
     experiment::CombatActionKey Action;
     experiment::LatitudeLaunch Launch;
     double Seconds{}, StartMeters{}, EndMeters{}, RadiusCm{}, ToleranceCm{};
+    TArray<FCombatSupportSample> Bodies;
 };
 struct FCombatWoodHit
 {
@@ -88,12 +101,18 @@ struct FCombatEnvironmentSpan
     FCombatSegment SwordStart, SwordEnd;
     FWeaponCutProgress* Cut{};
     TArray<FCombatIgnition> Ignitions;
+    bool bVertical{};
+    FVector LockedForward{};
+    TArray<FCombatSupportSample> Bodies;
 };
 struct FCombatEnvironmentPort
 {
     double CutLimitCm{};
     // A08/A09 prepare one common prefix. Rejection leaves the last committed
     // pose and cut ledger intact. The driver advances no unaccepted suffix.
+    // Zero for a positive interval with a live blade means blocked at the
+    // start. Abort that preview, retire the swing and sample the interval again.
+    // A failed query returns no value, never a zero-length accepted prefix.
     TFunction<TOptional<double>(const FCombatEnvironmentSpan&)> PreparePrefix;
     TFunction<bool(const FCombatEnvironmentSpan&)> CommitPrefix;
     TFunction<void()> AbortPrefix;
@@ -113,6 +132,9 @@ struct FCombatWorldBindings
     TFunction<bool(const FPlayerAttackIntent&)> IsIntentCurrent;
     FCombatEncounterPort Encounter;
     FCombatEnvironmentPort Environment;
+    bool bRevisit{};
+    TArray<FCombatStoryBinding> Stories;
+    TFunction<bool()> IsRescueClosed;
 };
 
 struct FCombatMember

@@ -52,16 +52,16 @@
 | B01 | 最小纵向骨架与核心流程 | 核心/集成 | B00 | Integrated。[PR #56](https://github.com/nilesthump/UEgame/pull/56) 将产品候选 `f0a7d2a` 合入 main（`091c901`），集成复核完成，共享检查入口已[移交 B14](../../progress/CURRENT.md)。见 [B01 交接](B01-HANDOFF.md)。 |
 | B02 | 跨域接口基线 | 接口/集成 | B01；先固定契约再开放领域并行 | Integrated，[PR #58](https://github.com/nilesthump/UEgame/pull/58) 合入 `89f1ba1`，已完成主线[独立复核](../../evidence/evidence.md)。 |
 | B03 | 球面世界与小地图 | 世界/地图 | B02 | InProgress。[#60](https://github.com/nilesthump/UEgame/pull/60) 的地表、碰撞和小地图已在主线复核。B04 移动、导航与 B06 弹道消费同一空间后补跨域验收。 |
-| B04 | 球面导航与共用移动 | 导航/移动 | B02、B03 | InProgress。共用移动已在 [#62](https://github.com/nilesthump/UEgame/pull/62) 合入并通过主线实景复核，球面导航投影已在 [#63](https://github.com/nilesthump/UEgame/pull/63) 合入。[#65](https://github.com/nilesthump/UEgame/pull/65) 的导航跟随与恢复已在主线复核，遭遇和倒木联调待验。 |
-| B05 | 玩家输入、相机与闪避 | 玩家控制 | B02、B03、B04 的共用移动接口 | InProgress。[#65](https://github.com/nilesthump/UEgame/pull/65) 的控制、视口、瞄准、落地及取消接口已在主线复核。角色快照与恢复已在候选实测。 |
-| B06 | 战斗、弹道与有序结算 | 战斗 | B02、B03、B05 的输入/瞄准/落地接口 | InProgress。`combat` 由 `e53a29d` 启动。核心已合入。战斗组件、恢复和会话绑定已完成受控实测，正式遭遇和环境待联调。 |
-| B07 | 哥布林与遭遇行为 | AI/遭遇 | B02、B04、B06 | 已分配角色；未启动 |
-| B08 | 树木切削、几何和木体运动 | 木体几何 | B02、B03、B06；导航消费接口取 B04 | 已分配角色；未启动 |
-| B09 | 火雨湿、材料环境与年代交接 | 环境 | B02、B03、B06；与 B08 按已固定事务接口并行 | 已分配角色；未启动 |
-| B10 | 回访、叙事与媒体聚合 | 回访内容 | B02、B03、B05 的控制/视口接口 | InProgress。`revisit` 由 `e53a29d` 启动。回访布局与媒体聚合已受控验证，七条文本已定稿，正式过渡和语音待接入。 |
-| B11 | 音频运行时与语音实例 | 音频运行时 | B02；最终绑定依赖 B10 的文本清单、B13 资源 | InProgress，接入 B02 媒体身份，见[登记](../../progress/CURRENT.md)。 |
-| B12 | 完整快照、文件提交与恢复 | 持久化/恢复 | B02；各领域装入接入随 B03–B11 交付 | InProgress，Session 恢复入口在主线复核通过，见[登记](../../progress/CURRENT.md)。 |
-| B13 | 独立声音素材准备 | 素材 agent | B02；对白须 B10 的准确文本/版本；B11 资源需求 | InProgress，已收到[世界音效与对白请求](../../contracts/art/REQUEST-0.1.0.md)，16 个世界音效保留当前版，七条对白依 `7002840` 准备。 |
+| B04 | 球面导航与共用移动 | 导航/移动 | B02、B03 | InProgress。共用移动已在 [#62](https://github.com/nilesthump/UEgame/pull/62) 合入并通过主线实景复核，球面导航投影已在 [#63](https://github.com/nilesthump/UEgame/pull/63) 合入。[#65](https://github.com/nilesthump/UEgame/pull/65) 的导航跟随与恢复已在主线复核，导航已用于追击、倒木和回访恢复，继续验证联合场景。 |
+| B05 | 玩家输入、相机与闪避 | 玩家控制 | B02、B03、B04 的共用移动接口 | InProgress。[#65](https://github.com/nilesthump/UEgame/pull/65) 的控制、视口、瞄准、落地及取消接口已在主线复核。角色快照与恢复已在主线复核，三条正式路线采用模拟键鼠。 |
+| B06 | 战斗、弹道与有序结算 | 战斗 | B02、B03、B05 的输入/瞄准/落地接口 | InProgress。`combat` 由 `e53a29d` 启动。核心已合入。三路真实战斗、回访战斗与未救援结局已在候选执行，见验收记录。 |
+| B07 | 哥布林与遭遇行为 | AI/遭遇 | B02、B04、B06 | InProgress。`goblin` 由 `a980554` 启动，共同目标、受阻转徒手与原棒重试、退役名册恢复已实测。 |
+| B08 | 树木切削、几何和木体运动 | 木体几何 | B02、B03、B06；导航消费接口取 B04 | InProgress。`trees` 由 `a980554` 启动，正式地图镇中挥剑的切口与导航更新已在候选执行。 |
+| B09 | 火雨湿、材料环境与年代交接 | 环境 | B02、B03、B06；与 B08 按已固定事务接口并行 | InProgress。协调者由 `a980554` 启动，已实测火雨、跨年代结算、待命恢复及小镇冷读。 |
+| B10 | 回访、叙事与媒体聚合 | 回访内容 | B02、B03、B05 的控制/视口接口 | InProgress。`revisit` 由 `e53a29d` 启动。三路主动静音回访与结果导出已实测，正式语音待接入。 |
+| B11 | 音频运行时与语音实例 | 音频运行时 | B02；最终绑定依赖 B10 的文本清单、B13 资源 | InProgress。已复核回访音频代次和语音二次冻结，世界事件和正式素材待接入。 |
+| B12 | 完整快照、文件提交与恢复 | 持久化/恢复 | B02；各领域装入接入随 B03–B11 交付 | InProgress。已在候选实测救援冷读、回访自动回退和继续点恢复，包内验证待补。 |
+| B13 | 独立声音素材准备 | 素材 agent | B02；对白须 B10 的准确文本/版本；B11 资源需求 | InProgress。16 个世界音效保留当前版，`e4031bf` 交付七份对白源。设备听辨、导入和包内试听待验。 |
 | B14 | 四层验收工具、共享检查与证据 | 验证集成 | B00、B01；随各领域加入用例 | Integrated。[#59](https://github.com/nilesthump/UEgame/pull/59) 合入，主线工具验收见 [PROD-B14](../../evidence/evidence.md)。后续领域用例继续由此入口注册。 |
 | B15 | 全场集成、性能及交付验收 | 总集成/验证 | B00–B14 所需交付；实际本人反馈另行取得 | 已分配角色；未启动 |
 
@@ -138,7 +138,7 @@
 
 - owner：AI/遭遇。A07 的行为部分。
 - 代码范围：UE/World/Goblin/**；CoreH/Goblin/**、CoreS/Goblin/**（GoblinRules）；UUnarmedAttackComponent 位于本任务目录并由本 owner 实现。
-- Tests：SharedTests/Goblin/**、WorldTests/Goblin/**。Content：Content/UEgame/Goblin/**。Config：无直接写权。
+- Tests：SharedTests/Goblin/**、WorldTests/Goblin/**。Content：Content/UEgame/World/Goblin/**。Config：无直接写权。
 - 交付：EncounterBehavior、GoblinCharacter/Behavior/AIController/Config/Mapper 与徒手攻击实例；通过 B04 求路/移动，通过 B06 真实攻击与伤害。
 - 验收：共同目标/指向事实、脱战、原棒对应和拾取失败/无进展游标符合规则；拾取失败不清空历史、徒手只由 Combat 推进；快照保留逻辑目标，恢复重求路径，不复用旧句柄。
 

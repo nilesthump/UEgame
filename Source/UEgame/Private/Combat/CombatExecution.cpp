@@ -66,13 +66,19 @@ FPlayerCombatSnapshot UExperimentCombatWorldComponent::CaptureThreats(const FSph
 
 bool UExperimentCombatWorldComponent::RegisterStoryParticipant(FSphericalMotionKey Key,UPrimitiveComponent& Contact)
 {
+    return !Bindings.bRevisit && !bFrozen && !bProcessing && IsCombatReady() && AddStoryMember(Key,Contact);
+}
+
+bool UExperimentCombatWorldComponent::AddStoryMember(FSphericalMotionKey Key,UPrimitiveComponent& Contact)
+{
     const auto& K=Bindings.PlayerKey;
-    if (bFrozen || bProcessing || !IsCombatReady() || !Key.Entity || !Key.BindingRevision ||
+    if (!Key.Entity || !Key.BindingRevision ||
         Key.Run!=K.Run || Key.SpatialRevision!=K.SpatialRevision || Key.RecoveryGeneration!=K.RecoveryGeneration ||
         Reserved.Contains(Key.Entity) || !IsValid(&Contact) || Contact.GetWorld()!=GetWorld() ||
         !Contact.IsRegistered() || !Contact.IsQueryCollisionEnabled() || !IsValid(Contact.GetOwner()) ||
         Members.ContainsByPredicate([&](const auto& M){
-            return M.StoryContact.Get()==&Contact || M.Character.Get()==Contact.GetOwner();
+            return M.StoryContact.Get()==&Contact || M.Character.Get()==Contact.GetOwner() ||
+                (M.StoryContact.IsValid() && M.StoryContact->GetOwner()==Contact.GetOwner());
         })) return false;
     auto& M=Members.Emplace_GetRef();
     M.Key=Key;
@@ -193,7 +199,8 @@ bool UExperimentCombatWorldComponent::StartPlayer(const FPlayerAttackIntent& Int
         if (!M.bStory && M.Vital->CaptureState().State.role==CombatRole::Goblin)
             Targets.push_back({M.Key.Entity,M.Key.BindingRevision,FCombatDataMapper::Meters(M.Character->GetActorLocation()),
                 M.Vital->IsAlive()});
-    const auto Directed=AttackDirectionRules::EvaluateTowardGoblin({Frame,FCombatDataMapper::Meters(Origin),
+    const auto Directed=Bindings.bRevisit ? std::optional<bool>{false} :
+        AttackDirectionRules::EvaluateTowardGoblin({Frame,FCombatDataMapper::Meters(Origin),
         FCombatDataMapper::Direction(Aim),bSword ? AttackAxis::Swing : AttackAxis::Projectile,
         FMath::DegreesToRadians(Settings->DirectedHalfAngleDegrees),Targets,5});
     if (!Directed)
@@ -210,6 +217,10 @@ bool UExperimentCombatWorldComponent::StartPlayer(const FPlayerAttackIntent& Int
     {
         FHitResult Hit;
         FCollisionQueryParams Params(SCENE_QUERY_STAT(CombatMuzzle),true,Hero.Get());
+        // Match the flight sampler: a retired standing capsule cannot block
+        // only the first few centimetres of a shot over a fallen character.
+        for (const auto& M:Members)
+            if (!M.bStory && !M.Vital->IsAlive()) Params.AddIgnoredActor(M.Character.Get());
         const auto Shape=FCollisionShape::MakeSphere(float(Settings->ProjectileRadiusCm));
         const auto Mask=FCollisionObjectQueryParams::AllObjects;
         if (GetWorld()->SweepSingleByObjectType(Hit,Center,Origin,FQuat::Identity,Mask,Shape,Params) && Hit.Time<1.f)
@@ -232,6 +243,7 @@ bool UExperimentCombatWorldComponent::StartPlayer(const FPlayerAttackIntent& Int
         }
         Flights.Add(P);
     }
+    if (Bindings.bRevisit) return true;
     Batch.Executions.Add({*Time,Key.serial,*CombatRules::PlayerMethod(Move),*Directed,Intent.Input});
     if (*Directed && Bindings.Encounter.OnDirected)
     {

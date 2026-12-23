@@ -47,6 +47,7 @@ protected:
     virtual void PerformMovement(float DeltaSeconds) override;
     virtual FVector GetFallingLateralAcceleration(float DeltaSeconds) override;
 private:
+    friend class FGoblinCheckpointParticipant;
     TWeakObjectPtr<ASphericalWorldRoot> SpatialRoot;
     FSphericalLocomotionProfile Speeds;
     FSphericalMotionKey MotionKey;

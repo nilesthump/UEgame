@@ -14,6 +14,20 @@
 
 using namespace experiment::media;
 
+namespace
+{
+void RetireVoiceAudio(URevisitVoiceComponent& Owner, TObjectPtr<UAudioComponent>& Audio)
+{
+    if (IsValid(Audio))
+    {
+        Audio->OnAudioFinishedNative.RemoveAll(&Owner);
+        Audio->Stop();
+        if (IsValid(Audio)) Audio->DestroyComponent();
+    }
+    Audio = nullptr;
+}
+}
+
 UExperimentSubsystem* URevisitVoiceComponent::FindCurrentHost(const RevisitPlaybackKey& Playback) const
 {
     auto* Director = Cast<AExperimentWorldDirector>(GetOwner());
@@ -217,6 +231,15 @@ experiment::checkpoint::StepResult URevisitVoiceComponent::FreezeForCheckpoint(u
     {
         if (!bChangedWhilePaused && HasDevice() && !Audio->IsVirtualized() &&
             Audio->GetPlayState() == EAudioComponentPlayState::Paused) return Step::Done;
+        if (bPausedForCheckpoint && PauseToken == Token)
+        {
+            // Presentation has already sealed this pause. A new notice here
+            // would wait forever for that frozen reader. Silence the instance
+            // now and let ResumeOrFault report the loss once at release.
+            bChangedWhilePaused = true;
+            RetireVoiceAudio(*this, Audio);
+            return Step::Done;
+        }
         Fail("Paused voice lost its device or stopped during checkpoint");
         return Step::Deferred;
     }
@@ -255,13 +278,7 @@ void URevisitVoiceComponent::RevokeWorldVoice()
     Notices.Reset();
     PauseToken = 0;
     bPausedForCheckpoint = false;
-    if (IsValid(Audio))
-    {
-        Audio->OnAudioFinishedNative.RemoveAll(this);
-        Audio->Stop();
-        Audio->DestroyComponent();
-    }
-    Audio = nullptr;
+    RetireVoiceAudio(*this, Audio);
 }
 
 void URevisitVoiceComponent::EndPlay(const EEndPlayReason::Type Reason)

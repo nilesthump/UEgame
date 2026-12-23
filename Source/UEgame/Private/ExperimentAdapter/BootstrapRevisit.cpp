@@ -1,6 +1,7 @@
 #include "ExperimentWorldDirector.h"
 #include "BootstrapMarker.h"
 #include "ExperimentSubsystem.h"
+#include "Revisit/RevisitNarrativeComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/GameViewportClient.h"
@@ -98,9 +99,34 @@ void AExperimentWorldDirector::Tick(float DeltaSeconds)
     if (bChoosingRun) { UpdateRecoveryPresentation(); return; }
     if (!Adapter.IsValid() || !Adapter->IsCurrentBinding(this, BindingRun)) return;
     RefreshPlayerAssembly();
+    RefreshEncounter();
     Adapter->PumpCheckpoint(this);
     UpdateRecoveryPresentation();
     if (!Adapter->AllowsGameplay()) return;
+    if (UsesEncounter())
+    {
+        const auto State=Adapter->View();
+        if (!State) return;
+        if (State->phase==experiment::ExperimentPhase::TimeSkip)
+        {
+            if (SkipToken) AdvanceEraChange();
+            return;
+        }
+        if (State->phase==experiment::ExperimentPhase::Revisit)
+        {
+            UpdateLandscape();
+            if (TransitionStep==ETransitionStep::Restoring && BindTownDialogue())
+                TransitionStep=ETransitionStep::Complete;
+            if (TransitionStep==ETransitionStep::Complete) Narrative->AdvanceNarrative();
+            return;
+        }
+        if (State->phase==experiment::ExperimentPhase::Rescue)
+        {
+            UpdateLandscape();
+            ObserveEncounter();
+            return;
+        }
+    }
     switch (TransitionStep)
     {
     case ETransitionStep::Idle:

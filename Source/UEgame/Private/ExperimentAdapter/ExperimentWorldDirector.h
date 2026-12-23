@@ -17,6 +17,14 @@ class URevisitNarrativeComponent;
 class URevisitPresentationComponent;
 class URevisitConfig;
 class UExperimentCombatWorldComponent;
+class UEncounterBehaviorComponent;
+class UGoblinConfig;
+class UTreeWorldComponent;
+class UTreeGeometryConfig;
+class UEnvironmentConfig;
+class UEnvironmentWorldComponent;
+class UEnvironmentPresentationComponent;
+class UEnvironmentTransitionComponent;
 struct FCombatWorldBindings;
 class UExperimentCombatConfig;
 class UExperimentAudioWorldComponent;
@@ -29,7 +37,7 @@ class SWidget;
 class SBootstrapTransitionCover;
 class SBootstrapDialogueText;
 
-// B01 bootstrap only. No encounter health, navigation or media readiness is asserted.
+// The normal map owns gameplay and recovery. B01 markers are opt-in fixtures.
 UCLASS()
 class AExperimentWorldDirector final : public AActor
 {
@@ -40,6 +48,9 @@ public:
     bool HasObservableAftermath() const;
     URevisitVoiceComponent* GetVoiceComponent() const { return VoiceComponent; }
     UExperimentCombatWorldComponent* GetCombatWorld() const { return CombatWorld; }
+    UEncounterBehaviorComponent* GetEncounter() const { return Encounter; }
+    UTreeWorldComponent* GetForest() const { return Forest; }
+    UEnvironmentWorldComponent* GetEnvironment() const { return Environment; }
     bool BindRescueCombat(FCombatWorldBindings In);
     URevisitLayoutComponent* GetRevisitLayout() const { return RevisitLayout; }
     URevisitNarrativeComponent* GetNarrative() const { return Narrative; }
@@ -116,6 +127,32 @@ private:
     void CreateSpatialWorld();
     void ReleaseSpatialWorld();
     bool UsesPlayerPawn() const;
+    bool UsesEncounter() const { return UsesPlayerPawn() && !bIsolatedPlayer; }
+    bool bIsolatedPlayer = false;
+    void RefreshEncounter();
+    void ObserveEncounter();
+    void ReleaseEncounter();
+    bool BindTownCombat();
+    bool BindTownDialogue();
+    bool BeginEraChange(const experiment::ExperimentEffect& Effect);
+    void AdvanceEraChange();
+    bool StartSettlement();
+    bool PlaceTown();
+    bool HasTownControlBindings() const;
+    bool bResumeEra=false, bSettlementStarted=false, bLayoutPublished=false;
+    bool bEnvironmentReported=false, bTownReported=false;
+    uint64 SkipGeneration=0, PlacementFrame=0;
+    bool bAftermathPending = false;
+    bool PrepareLandscape(uint64 Run,uint64 Recovery);
+    bool bLandscapeStarted=false, bLandscapeFailed=false;
+    bool UpdateLandscape();
+    void ReleaseLandscape();
+    UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<UTreeGeometryConfig> TreeConfig;
+    UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<UEnvironmentConfig> EnvironmentConfig;
+    UPROPERTY() TObjectPtr<UTreeWorldComponent> Forest;
+    UPROPERTY() TObjectPtr<UEnvironmentWorldComponent> Environment;
+    UPROPERTY() TObjectPtr<UEnvironmentPresentationComponent> Weather;
+    UPROPERTY() TObjectPtr<UEnvironmentTransitionComponent> Era;
     void RefreshPlayerAssembly();
     void ReleasePlayerAssembly();
     TWeakObjectPtr<AExperimentCharacter> PlayerCharacter;
@@ -124,6 +161,7 @@ private:
     void BindWorldAudio(uint64 Run, uint64 Generation);
     UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<UExperimentAudioConfig> AudioConfig;
     UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<UExperimentCombatConfig> CombatConfig;
+    UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<UGoblinConfig> EncounterConfig;
     UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<URevisitConfig> RevisitConfig;
     UPROPERTY(Transient) TObjectPtr<URevisitConfig> RevisitContent;
     UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<USphericalWorldConfig> SphericalConfig;
@@ -137,6 +175,7 @@ private:
     UPROPERTY() TArray<TObjectPtr<ABootstrapMarker>> Markers;
     UPROPERTY() TObjectPtr<URevisitVoiceComponent> VoiceComponent;
     UPROPERTY() TObjectPtr<UExperimentCombatWorldComponent> CombatWorld;
+    UPROPERTY() TObjectPtr<UEncounterBehaviorComponent> Encounter;
     UPROPERTY() TObjectPtr<URevisitLayoutComponent> RevisitLayout;
     UPROPERTY() TObjectPtr<URevisitPresentationComponent> Presentation;
     UPROPERTY() TObjectPtr<URevisitNarrativeComponent> Narrative;
