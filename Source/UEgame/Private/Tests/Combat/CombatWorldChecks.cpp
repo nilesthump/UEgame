@@ -290,7 +290,8 @@ bool FCombatParryCheck::RunTest(const FString&)
     Floor.bBlockingHit=true;
     const auto Health=Victim.State.health;
     GoblinActor->Landed(Floor);
-    return TestTrue(TEXT("Further callbacks cannot reapply that launch"),F.Step(.03f) && Victim.State.health==Health);
+    if (!TestTrue(TEXT("Further callbacks cannot reapply that launch"),F.Step(.03f) && Victim.State.health==Health)) return false;
+    return F.CheckConsumedLanding(*this);
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatEncounterCheck,"UEgame.B06.World.EncounterTiming",

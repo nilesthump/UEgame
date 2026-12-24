@@ -13,6 +13,8 @@
 #include "World/Player/ExperimentMovementComponent.h"
 #include "World/Player/ExperimentPlayerConfig.h"
 
+class FAutomationTestBase;
+
 struct FCombatWorldFixture
 {
     UWorld* World{};
@@ -28,6 +30,7 @@ struct FCombatWorldFixture
     FVector Origin{};
     double Now=5;
     uint64 NextEntity=100,Order{};
+    bool CheckConsumedLanding(FAutomationTestBase& Test);
     ~FCombatWorldFixture()
     {
         if (Driver) Driver->StopRun();
