@@ -72,8 +72,7 @@ std::uint64_t findOpening(const TreeMaterial& wood,const TreeCutRequest& q,const
     double best=-std::numeric_limits<double>::infinity();
     auto id=q.freshId;
     for (const auto& cut:wood.cuts) {
-        // A previous fracture can leave the old opening on a child's end cap.
-        if (cut.anchor<=wood.base+minStep || cut.anchor>=wood.top-minStep) continue;
+        // A clipped opening still owns the contact and its swing allowance on either child.
         for (const auto& gap:cut.removed) {
             auto overlap=G::Intersect(gap,trace);
             if (!overlap) continue;
@@ -179,7 +178,10 @@ TreeCutPlan TreeCutRules::Plan(const TreeMaterial& source,const TreeCutRequest& 
         const auto projection=G::Projection(wood.outline,cut->removed);
         if (!projection) return {};
         plan.charged.push_back({p.id,q.limit-prior(q,p.id)-p.remaining});
-        if (!plan.breakCut && projection->exceeds) {
+        // Only an interior anchor can sever this piece. A previously split
+        // opening may exceed the threshold on both caps without another break.
+        if (!plan.breakCut && projection->exceeds &&
+            wood.base+minStep<cut->anchor && cut->anchor<wood.top-minStep) {
             plan.breakCut=p.id;
             anchor=cut->anchor;
         }

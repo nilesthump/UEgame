@@ -138,11 +138,50 @@ inline bool TreeCutLineage() {
     if (TreeCutRules::Plan(log,more).decision!=TreeCutDecision::Blocked) return false;
     more.stroke.vertical=true;
     const auto final=TreeCutRules::Plan(log,more);
+    if (final.decision!=TreeCutDecision::Severed || final.breakCut!=14 || final.result.size()!=2 ||
+        final.charged.size()!=1 || final.charged[0].cut!=14 || !close(final.charged[0].used,.3)) return false;
+    for (std::size_t i=0;i<final.result.size();++i) {
+        const auto& child=final.result[i];
+        if (child.kind!=TimberKind::Log || child.lineage!=21) return false;
+        auto resume=stroke(.35,.4,17,1.7);
+        resume.stroke.vertical=true;
+        resume.prior=final.charged;
+        resume.limit=final.charged[0].used;
+        const auto stopped=[](const TreeCutPlan& plan,double fraction) {
+            return plan.decision==TreeCutDecision::Blocked && close(plan.fraction,fraction) &&
+                plan.charged.empty() && plan.result.empty() && !plan.breakCut;
+        };
+        const auto deepened=[&](const TreeCutPlan& plan,double depth) {
+            return plan.decision==TreeCutDecision::Carved && !plan.breakCut && plan.result.size()==1 &&
+                plan.result[0].lineage==child.lineage && plan.result[0].cuts.size()==child.cuts.size() &&
+                plan.charged.size()==1 && plan.charged[0].cut==14 && close(plan.charged[0].used,depth);
+        };
+
+        // Both end caps share the opening's allowance, even after a new entity is issued.
+        if (!stopped(TreeCutRules::Plan(child,resume),0.)) return false;
+        resume.limit+=.02;
+        if (!stopped(TreeCutRules::Plan(child,resume),.4)) return false;
+        resume.stroke.end=.37;
+        const auto accepted=TreeCutRules::Plan(child,resume);
+        if (!deepened(accepted,.02)) return false;
+        const std::array<TreeAllowance,1> spent{{{14,resume.limit}}};
+        resume.prior=spent;
+        resume.stroke.end=.4;
+        if (!stopped(TreeCutRules::Plan(final.result[1-i],resume),0.)) return false;
+
+        // A later swing can deepen that same cut without severing the cap again.
+        resume.prior={};
+        resume.freshId=18;
+        resume.stroke.begin=.37;
+        const auto next=TreeCutRules::Plan(accepted.result[0],resume);
+        if (!deepened(next,.03)) return false;
+        auto elsewhere=stroke(-.5,.31,19,(child.base+child.top)*.5);
+        elsewhere.stroke.vertical=true;
+        const auto separate=TreeCutRules::Plan(next.result[0],elsewhere);
+        if (separate.decision!=TreeCutDecision::Severed || separate.breakCut!=19) return false;
+    }
     const auto along=TreeCutRules::FallDirection({1.,0.,3.},{0.,1.,0.},{0.,0.,1.});
     const auto vertical=TreeCutRules::FallDirection({0.,0.,-1.},{0.,1.,0.},{0.,0.,1.});
-    return final.decision==TreeCutDecision::Severed && final.breakCut==14 &&
-        final.result[0].kind==TimberKind::Log && final.result[1].kind==TimberKind::Log &&
-        final.result[0].lineage==21 && final.result[1].lineage==21 &&
-        along==Vec3d{1.,0.,0.} && vertical==Vec3d{0.,1.,0.};
+    return along==Vec3d{1.,0.,0.} && vertical==Vec3d{0.,1.,0.};
 }
 }
