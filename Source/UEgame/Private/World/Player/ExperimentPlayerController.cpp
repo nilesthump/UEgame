@@ -4,6 +4,7 @@
 #include "World/Player/ExperimentPlayerCameraManager.h"
 #include "World/Player/PlayerDataMapper.h"
 #include "World/Player/ViewSwitchTrace.h"
+#include "World/Player/PlayerAxisTrace.h"
 #include "World/Spherical/SphericalMinimapComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -17,6 +18,14 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 FViewSwitchTrace::FObserver& FViewSwitchTrace::Observed()
+{
+    static FObserver Observer;
+    return Observer;
+}
+#endif
+
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+FPlayerAxisTrace::FObserver& FPlayerAxisTrace::Observed()
 {
     static FObserver Observer;
     return Observer;
@@ -141,6 +150,10 @@ void AExperimentPlayerController::SetPawn(APawn* InPawn)
 void AExperimentPlayerController::InterruptPlayerInput(EPlayerInterruption Reason)
 {
     ++Epoch;
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    if (FPlayerAxisTrace::Observed().IsBound())
+        FPlayerAxisTrace::Observed().Broadcast(*this,{FPlayerAxisTrace::EPoint::Interrupted,Epoch});
+#endif
     AwaitRelease.Append(PhysicalDown);
     Sources.Reset();
     ObservedActions.Reset();
@@ -174,6 +187,16 @@ void AExperimentPlayerController::FlushPressedKeys()
 bool AExperimentPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
     const uint64 ReceivedCycles = Params.EventTimestamp ? Params.EventTimestamp : FPlatformTime::Cycles64();
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    if (FPlayerAxisTrace::Observed().IsBound() &&
+        (Params.Event!=IE_Axis || Params.AmountDepressed!=0.f))
+    {
+        // Axis events are not FInputEdges. Never allocate from NextInput.
+        static uint64 AxisInputId=uint64(1)<<62;
+        FPlayerAxisTrace::Observed().Broadcast(*this,
+            {FPlayerAxisTrace::EPoint::Raw,Epoch,0,{},&Params,++AxisInputId});
+    }
+#endif
     const bool bPress = Params.Event == IE_Pressed;
     if (!bPress && Params.Event != IE_Released) return Super::InputKey(Params);
     const bool HadPress = PhysicalDown.Contains(Params.Key);
@@ -275,6 +298,19 @@ void AExperimentPlayerController::Edge(const FInputEdge& E)
 
 void AExperimentPlayerController::Axis(const FInputActionValue& Value,FName Name)
 {
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    const uint64 Entered=FPlayerAxisTrace::Observed().IsBound() ? FPlatformTime::Cycles64() : 0;
+    if (Entered && (Name==TEXT("MoveStick") || Name==TEXT("LookStick")))
+    {
+        const auto Stick=Value.Get<FVector2D>();
+        if (!Stick.IsZero())
+        {
+            using Point=FPlayerAxisTrace::EPoint;
+            const auto Source=Name==TEXT("MoveStick") ? Point::MoveStick : Point::LookStick;
+            FPlayerAxisTrace::Observed().Broadcast(*this,{Source,Epoch,Entered,Stick});
+        }
+    }
+#endif
     if (!Config || !CanAccept()) return;
     const float Dt = GetWorld()->GetDeltaSeconds();
     if (bInspecting)
@@ -288,12 +324,23 @@ void AExperimentPlayerController::Axis(const FInputActionValue& Value,FName Name
         if (Name == TEXT("RotateMouse")) MapDragDelta += Value.Get<FVector2D>();
         return;
     }
-    if (Name == TEXT("Move") && CanAct()) Move = Value.Get<FVector2D>();
+    if (Name == TEXT("Move") && CanAct())
+    {
+        Move = Value.Get<FVector2D>();
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+        if (Entered && !Move.IsNearlyZero())
+            FPlayerAxisTrace::Observed().Broadcast(*this,{FPlayerAxisTrace::EPoint::MoveAxis,Epoch,Entered,Move});
+#endif
+    }
     if (Name == TEXT("MoveStick") && CanAct()) MoveStick = Value.Get<FVector2D>();
     if (bLookArmed && (Name == TEXT("LookMouse") || Name == TEXT("LookStick"))) {
         const auto V = Value.Get<FVector2D>()*(Name == TEXT("LookMouse") ? Config->MouseDegrees : Config->StickDegreesPerSecond*Dt);
         AddYawInput(V.X);
         AddPitchInput(V.Y);
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+        if (Entered && Name==TEXT("LookMouse") && !V.IsZero())
+            FPlayerAxisTrace::Observed().Broadcast(*this,{FPlayerAxisTrace::EPoint::MouseLookApplied,Epoch,Entered,V});
+#endif
     }
 }
 void AExperimentPlayerController::ApplyMove()
@@ -323,6 +370,16 @@ void AExperimentPlayerController::ApplyMove()
     C->PlayerMovement()->SetLocomotionGait(C->PlayerMovement()->GetMotionKey(),Gait);
     C->AddMovementInput(LastHeading,AxisValue.Y);
     C->AddMovementInput(FVector::CrossProduct(Up,LastHeading),AxisValue.X);
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    if (FPlayerAxisTrace::Observed().IsBound())
+    {
+        // A held stick can still contribute even without a fresh raw event.
+        using Point=FPlayerAxisTrace::EPoint;
+        if (!MoveStick.IsZero())
+            FPlayerAxisTrace::Observed().Broadcast(*this,{Point::MoveStick,Epoch,0,MoveStick});
+        FPlayerAxisTrace::Observed().Broadcast(*this,{Point::MoveApplied,Epoch,0,AxisValue});
+    }
+#endif
 }
 void AExperimentPlayerController::PostProcessInput(float DeltaTime,bool bGamePaused)
 {
