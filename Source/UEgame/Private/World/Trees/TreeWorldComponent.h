@@ -1,4 +1,5 @@
 #pragma once
+#include "Audio/WorldAudioFrame.h"
 #include "Components/ActorComponent.h"
 #include "Combat/CombatWorldBindings.h"
 #include "World/Trees/TreeWorldTypes.h"
@@ -35,6 +36,8 @@ public:
         const FTreeEnvironmentRequest& Request,experiment::material::EnvironmentParticipant& Participant);
     bool CommitPreparedStep(const FCombatEnvironmentSpan& Input);
     void AbortPreparedStep();
+    void AppendAudioFrame(FWorldAudioFrame& Out);
+    void DiscardPendingAudio();
     FTreeCheckpointParticipant& GetCheckpointParticipant();
 #if WITH_DEV_AUTOMATION_TESTS
     void FailNextActivationForTest() { bFailActivation=true; }
@@ -50,6 +53,10 @@ private:
     UPROPERTY() TArray<TObjectPtr<ATreeMaterialActor>> NewActors;
     UPROPERTY() TArray<TObjectPtr<UTreeGeometryComponent>> Staged;
     TSharedPtr<FPreparedTreeTransaction> Pending;
+    TArray<FWorldAudioEvent> PendingAudio;
+    uint64 AudioSerial{},AudioBindingRevision{1};
+    FWorldAudioSource AudioSource() const;
+    void CollectCommittedAudio(const FPreparedTreeTransaction& Transaction);
     TSharedPtr<FTreeCheckpointParticipant> Checkpoint;
     TWeakObjectPtr<USphericalNavigationComponent> Navigation;
     TFunction<uint64()> Reserve;

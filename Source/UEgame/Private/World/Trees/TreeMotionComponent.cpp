@@ -97,7 +97,7 @@ bool UTreeMotionComponent::PlanMotionSegment(double Seconds,const UTreeGeometryC
         const auto Step=Config.DropCmPerSecond*Dt;
         const double Margin=Config.CollisionToleranceCm;
         double Distance{};
-        if (FTreeMotionQuery::FindSupport(Body,Up,Step+Margin,Distance))
+        if (FTreeMotionQuery::FindSupport(Body,Up,Step+Margin,Distance,Out.SupportPointCm))
         {
             Out.TravelCm=FMath::Max(0.,Distance-Margin);
             Out.Next.Mode=ETreeMotion::Settled;

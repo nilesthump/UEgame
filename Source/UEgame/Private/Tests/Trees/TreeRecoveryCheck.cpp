@@ -22,6 +22,7 @@ bool FTreeRecoveryCheck::RunTest(const FString&)
         !F.Prepare().IsSet())) return false;
     const auto Captured=Owner.CaptureCheckpointValue(Manifest,Proof);
     Owner.ReleaseFreeze(Barrier);
+    TestTrue(TEXT("Release does not flush events from before the freeze"),F.ReadAudio().Events.IsEmpty());
     TArray<uint8> Bytes;
     if (!TestTrue(TEXT("Captured all cut geometry in the B12 payload"),
         Captured && FTreeCheckpointValue::Encode(*Captured,Bytes))) return false;
@@ -67,6 +68,9 @@ bool FTreeRecoveryCheck::RunTest(const FString&)
         Log->CaptureMaterial().Wood.cuts[0].id==F.Find()->CaptureMaterial().Wood.cuts[0].id);
     TestTrue(TEXT("Retired recovery generation cannot move the restored log"),!F.Prepare().IsSet());
     F.Input.Recovery=1;
+    const auto Resumed=F.ReadAudio({17,1,1});
+    TestTrue(TEXT("Recovery registers the current source without replaying historical cuts"),
+        Resumed.Sources.Num()==1 && Resumed.Events.IsEmpty() && F.ReadAudio().Sources.IsEmpty());
     TestTrue(TEXT("A fresh world driver can move the recovered wood"),F.Advance());
     return true;
 }

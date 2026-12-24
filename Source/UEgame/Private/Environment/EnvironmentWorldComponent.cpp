@@ -1,8 +1,11 @@
 #include "Environment/EnvironmentWorldComponent.h"
+#include "Audio/WorldAudioFrame.h"
+#include "Components/SceneComponent.h"
 #include "Environment/EnvironmentConfig.h"
 #include "Environment/EnvironmentDataMapper.h"
 #include "Environment/EnvironmentCheckpointParticipant.h"
 #include "World/Trees/TreeWorldComponent.h"
+#include "World/Trees/TreeMaterialActor.h"
 #include "Engine/World.h"
 
 UEnvironmentWorldComponent::UEnvironmentWorldComponent()
@@ -47,6 +50,54 @@ AGrassPatchActor* UEnvironmentWorldComponent::FindGrass(uint64 Entity) const
 {
     const int32 I=Runtime.Layout.IndexOfByPredicate([Entity](const auto& Layout){ return Layout.Entity==Entity; });
     return Patches.IsValidIndex(I) ? Patches[I].Get() : nullptr;
+}
+
+void UEnvironmentWorldComponent::AppendAudioFrame(FWorldAudioFrame& Out) const
+{
+    const auto& Lease=Runtime.Lease;
+    if (bFrozen || Pending || Runtime.Mode!=EEnvironmentMode::Live || !IsEnvironmentReady() ||
+        Out.World!=FWorldAudioBinding{Lease.Run,Lease.Epoch,Lease.Recovery}) return;
+
+    // One material actor may own many convex regions. Keep the strongest
+    // flame on that body without multiplying gain when clipping a region.
+    TMap<uint64,float> Heat;
+    const int32 Start=Out.Sources.Num();
+    for (size_t I=0;I<Runtime.Materials.size();++I)
+    {
+        const auto& Key=Runtime.Bindings[I].Key;
+        const auto& Fuel=Runtime.Materials[I];
+        const float Strength=float(Fuel.intensity);
+        if (auto* Existing=Heat.Find(Key.entity))
+        {
+            *Existing=FMath::Max(*Existing,Strength);
+            continue;
+        }
+        AActor* Owner=nullptr;
+        if (Fuel.kind==experiment::FuelKind::Grass)
+            Owner=FindGrass(Key.entity);
+        else
+        {
+            auto* Wood=Cast<ATreeMaterialActor>(Forest->FindMaterialActor(Key.entity));
+            if (IsValid(Wood) && Wood->CaptureMaterial().Key==Key) Owner=Wood;
+        }
+        auto* Anchor=IsValid(Owner) ? Owner->GetRootComponent() : nullptr;
+        if (!IsValid(Anchor) || !Anchor->IsRegistered()) continue;
+        // Geometry and pose revisions can change on every burn step. The
+        // actor root survives those changes. A split creates a new entity.
+        Out.Sources.Add({Key.entity,Key.generation,Anchor,EWorldAudioDomain::Environment});
+        Heat.Add(Key.entity,Strength);
+    }
+    if (!Out.bAudible || Out.Sources.Num()==Start) return;
+    for (int32 I=Start;I<Out.Sources.Num();++I)
+    {
+        const auto& Source=Out.Sources[I];
+        const float Intensity=Heat.FindChecked(Source.Entity);
+        if (Intensity>0.f)
+            Out.Loops.Add({Source,TEXT("fire"),WorldAudioCueId(EWorldAudioCue::Fire),Intensity});
+    }
+    // Match the rain presentation's origin and the committed rain boundary.
+    if (Runtime.Clock.schedule==experiment::RainSchedule::Rescue && Runtime.Clock.rainEvents==1)
+        Out.Loops.Add({Out.Sources[Start],TEXT("rain"),WorldAudioCueId(EWorldAudioCue::Rain),1.f});
 }
 
 bool UEnvironmentWorldComponent::SpawnPatch(const FGrassLayout& Layout)

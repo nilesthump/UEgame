@@ -187,7 +187,13 @@ bool UExperimentCombatWorldComponent::TickCombat(double Dt)
     {
         if (M.bStory) continue;
         M.Current=FCombatSegment::Body(*M.Character->GetCapsuleComponent());
+        const double Health=M.Vital->CaptureState().State.health;
         if (!M.Vital->SettleLanding(*Settings)) return false;
+        if (M.Vital->CaptureState().State.health<Health)
+        {
+            StageAudio(M,EWorldAudioCue::Hit,M.Character->GetActorLocation());
+            if (!M.Vital->IsAlive()) StageAudio(M,EWorldAudioCue::Defeat,M.Character->GetActorLocation());
+        }
     }
 
     for (double Elapsed=0;Elapsed<Dt;)

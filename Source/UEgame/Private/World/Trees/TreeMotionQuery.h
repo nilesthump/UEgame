@@ -14,5 +14,5 @@ struct FTreeMotionQuery
     static bool Projectile(const FCombatWoodQuery& Query,const FTreeMotionSample& Path,TArray<FCombatWoodHit>& Out);
     static bool MayCross(const UTreeGeometryComponent& A,const FTreeMotionSample& First,
         const UTreeGeometryComponent& B,const FTreeMotionSample& Second,double ToleranceCm);
-    static bool FindSupport(UTreeGeometryComponent& Body,FVector Up,double SearchCm,double& DropCm);
+    static bool FindSupport(UTreeGeometryComponent& Body,FVector Up,double SearchCm,double& DropCm,FVector& PointCm);
 };

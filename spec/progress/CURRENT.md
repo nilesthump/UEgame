@@ -4,7 +4,7 @@
 
 ## 工作包状态
 
-B00、B01、B02、B14 已集成。当前主线是 [PR #67](https://github.com/nilesthump/UEgame/pull/67) 的 `a980554`，战斗组件和会话绑定、回访组件、七条定稿文本及对白请求已合入。B06 战斗接口已完成主线复核。[PR #66](https://github.com/nilesthump/UEgame/pull/66) 的 `85910bf`，已接收并复核 B05 玩家快照、B12 续存与遮罩、B06 战斗核心、B10 回访方向及媒体规则。[PR #65](https://github.com/nilesthump/UEgame/pull/65) 的 `e53a29d`，已接入玩家输入、相机、导航、音频运行时和存档恢复。B05 接口已在主线复核，B06 与 B10 启动。上批 [PR #64](https://github.com/nilesthump/UEgame/pull/64) 的 `7b6489f`，已接收导航几何和参数、跨进程存档发布、快照编解码及领域冻结与恢复组件。[PR #63](https://github.com/nilesthump/UEgame/pull/63) 接收导航投影规则和音量分组资产。[PR #62](https://github.com/nilesthump/UEgame/pull/62) 的共用移动已通过主线实景复核，B05 已开始实施。[PR #61](https://github.com/nilesthump/UEgame/pull/61) 接收七项动作音修订和 B12 技术终止及回退规则。B03 地表与小地图已完成主线复核，导航与弹道共用空间的跨域验证随 B04 和 B06 推进。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
+B00、B01、B02、B14 已集成。当前主线是 [PR #68](https://github.com/nilesthump/UEgame/pull/68) 的 `352142b`，已复核正式救援、三路文字回访、跨进程恢复和未救援结局。[PR #67](https://github.com/nilesthump/UEgame/pull/67) 的 `a980554`，战斗组件和会话绑定、回访组件、七条定稿文本及对白请求已合入。B06 战斗接口已完成主线复核。[PR #66](https://github.com/nilesthump/UEgame/pull/66) 的 `85910bf`，已接收并复核 B05 玩家快照、B12 续存与遮罩、B06 战斗核心、B10 回访方向及媒体规则。[PR #65](https://github.com/nilesthump/UEgame/pull/65) 的 `e53a29d`，已接入玩家输入、相机、导航、音频运行时和存档恢复。B05 接口已在主线复核，B06 与 B10 启动。上批 [PR #64](https://github.com/nilesthump/UEgame/pull/64) 的 `7b6489f`，已接收导航几何和参数、跨进程存档发布、快照编解码及领域冻结与恢复组件。[PR #63](https://github.com/nilesthump/UEgame/pull/63) 接收导航投影规则和音量分组资产。[PR #62](https://github.com/nilesthump/UEgame/pull/62) 的共用移动已通过主线实景复核，B05 已开始实施。[PR #61](https://github.com/nilesthump/UEgame/pull/61) 接收七项动作音修订和 B12 技术终止及回退规则。B03 地表与小地图已完成主线复核，导航与弹道共用空间的跨域验证随 B04 和 B06 推进。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
 
 当前任务共用既有分支 `pipeline/maintenance` 和完整工作树 `.worktrees/pipelines/maintenance`。集成协调者独占进度、任务表及 Git 索引，按功能分开提交。下列分工按集成基线记录。
 
@@ -75,7 +75,35 @@ B07、B08、B09 以 `a980554` 的 B06 接触、批次与恢复接口为基线，
 
 B13 对白源交付 `e4031bf` 后，B11 的 `trees` 接手 `Private/Audio/RevisitVoiceComponent.cpp` 与 `Tests/Revisit/RevisitVoiceBindingChecks.cpp` 的语音二次冻结修正，不再修改声音源。协调者负责 ExperimentAdapter、回访布局的跳时代次重绑与存档验证。`environment` 在 EraRecoveryChecks.cpp 复核回访环境与声音代次。
 
-`3543857` 接通正式救援地图。`9a5413b` 通过三路主动静音回访与结果导出，`0b83124` 修复暂停语音的二次冻结，`6320f32` 和 `cd64f79` 对齐跨年代恢复，`fe1602c` 核对两条未救援路径。候选仍待主线接收与复核，执行记录见[验收证据](../evidence/evidence.md#正式地图的救援和回访)。后续接入实际世界事件、核对正式声音资源并验证独立包。
+`3543857` 接通正式救援地图。`9a5413b` 通过三路主动静音回访与结果导出，`0b83124` 修复暂停语音的二次冻结，`6320f32` 和 `cd64f79` 对齐跨年代恢复，`fe1602c` 核对两条未救援路径。本批已在主线复核，执行记录见[验收证据](../evidence/evidence.md#正式地图的救援和回访)。后续接入实际世界事件、核对正式声音资源并验证独立包。
+
+### 352142b 后的验证与声音生产接入
+
+[PR #68](https://github.com/nilesthump/UEgame/pull/68) 于 `352142b` 合入。以下开发继续使用 `pipeline/maintenance` 与 `.worktrees/pipelines/maintenance`。主线快照只用于复核。
+
+- B14 由 `trees` 负责普通地图的可复现测试编排，仅写 `Scripts/Validation` 的 Unreal 验证模块、入口与测试以及 `Validation/Cases/UnrealSuites.json`。保留现有四层入口与既有灰盒验证要求。
+- B07 由 `goblin` 在 `Private/World/Goblin` 与 `Tests/Combat/CombatFailureChecks.cpp` 负责倒地角色的观察位置与遮挡用例。协调者维护 `ExperimentAdapter/RescueEncounter.cpp` 的视线消费。
+- B11 由 `environment` 在 `Private/Audio` 与 `Tests/Audio` 负责集中提交世界声音事件和期望循环的运行接口，使用现有配置与测试资源。协调者维护各领域生产端、共享装配及配置入口。正式素材导入待设备听辨，现版 16 项世界音效保持不变。
+
+B06 的 `goblin` 在 `Private/Combat` 和 `Tests/Combat` 负责收集已提交的战斗短音与在途弹体位置。协调者在 `ExperimentAdapter`、`World/Player`、`World/Trees`、`Environment` 和 `Tests/Audio/WorldAudioAssemblyChecks.cpp` 负责移动、树木、火雨、区域环境与集中提交。现有音量设置与配置资产保持不变。
+
+协调者将本批 B08 的树木声音生产端移交给 `trees`，限 `Private/World/Trees` 和 `Private/Tests/Trees`。B11 的 `environment` 接手环境声音生产端，限 `Private/Environment` 和 `Private/Tests/Environment`。共享装配仍由协调者负责。
+
+协调者在 `Tests/Revisit/TownDeliveryChecks.cpp` 补充三条回访的年代循环验证，并在 `Tests/Audio/WorldAudioAssemblyChecks.cpp` 验证普通地图的移动及施法声音链路。
+
+### B15 的分阶段准备
+
+使用已合入的 `352142b` 救援、回访和存档接口。协调者串行负责 B15 正式地图装配与包内技术验证。先准备 B15 采样工具和 B12 包内复测，最终验收继续依赖各包和用户实际体验。实验记录及技术包只放工作树的 `.build`，不发布。
+
+- `trees` 在 `Scripts/Performance` 和 `Validation/Performance` 负责 PresentMon 1.8 按进程和 QPC 区间关联呈现的读取脚本与失败用例。无实际显示事件的输入保留为未匹配。不能把单个 Present 调用当作屏幕反馈。
+- `goblin` 在 `.build/package11` 准备独立包恢复与正式地图技术复测。协调者保留运行 UBT、UAT、UE 和包程序的唯一执行权。
+- 协调者在 B05 的 `Private/World/Player`、`Private/Tests/Player` 与共享工程入口准备按需开启的输入到反馈帧观测。B14 原验收入口及契约不放宽。
+
+协调者在 `Scripts/Performance/Invoke-ViewPresentation.ps1` 串行接入视角测试和指定进程的采样，锁定本轮进程、报告与实际呈现记录。
+
+协调者接手 B11 的 `Private/Tests/Audio/SettingsChecks.cpp`，将恢复后的模拟推进断言接到正式救援地图实际提交的环境时钟。
+
+`288e461` 修复倒地视线。`64e8221` 汇合移动、战斗、树木、环境声音及当前年代底噪。`29e3aa9` 将设置恢复用例切换到正式环境时钟。见[执行记录](../evidence/evidence.md#正式地图声音与进程恢复)。`21bce41`、`5e4ce61`、`9596726` 和 `013586b` 提供按套件执行和视角切换采样。后续继续独立包和跨场景验证，正式声音仍待设备听辨与导入。
 
 ## B01 集成记录
 

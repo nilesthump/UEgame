@@ -55,7 +55,7 @@ bool FTreeMotionQuery::CheckSupportChange(const UTreeGeometryComponent& Body,
     return false;
 }
 
-bool FTreeMotionQuery::FindSupport(UTreeGeometryComponent& Body,FVector Up,double SearchCm,double& DropCm)
+bool FTreeMotionQuery::FindSupport(UTreeGeometryComponent& Body,FVector Up,double SearchCm,double& DropCm,FVector& PointCm)
 {
     FComponentQueryParams Params(SCENE_QUERY_STAT(TreeSupport),Body.GetOwner());
     Params.bFindInitialOverlaps=true;
@@ -67,7 +67,11 @@ bool FTreeMotionQuery::FindSupport(UTreeGeometryComponent& Body,FVector Up,doubl
     {
         if (!Hit.bBlockingHit || Hit.bStartPenetrating || Hit.ImpactNormal.Dot(Up)<.5 ||
             !IsValid(Hit.GetComponent()) || Hit.GetComponent()->GetCollisionObjectType()!=ECC_WorldStatic) continue;
-        DropCm=FMath::Min(DropCm,SearchCm*Hit.Time);
+        if (SearchCm*Hit.Time<DropCm)
+        {
+            DropCm=SearchCm*Hit.Time;
+            PointCm=Hit.ImpactPoint;
+        }
     }
     return DropCm<MAX_dbl;
 }

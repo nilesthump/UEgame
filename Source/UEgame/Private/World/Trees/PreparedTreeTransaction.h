@@ -32,6 +32,14 @@ struct FPreparedTreeTransaction final : experiment::material::TreeParticipant
         std::vector<experiment::material::MappedVertex> Vertices;
         std::vector<std::array<std::uint32_t,3>> Triangles;
     };
+    struct FSound
+    {
+        EWorldAudioCue Cue;
+        FVector Position;
+        uint64 Lineage{};
+    };
+    TArray<FSound> Sounds;
+    void StageAudio(const FSource& Source,const FTreeMotionSample& Path,const experiment::TreeCutPlan& Plan);
 
     UTreeWorldComponent& World;
     experiment::material::EnvironmentParticipant& Environment;

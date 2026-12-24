@@ -140,6 +140,7 @@ bool UExperimentCombatWorldComponent::BindRun(AExperimentCharacter& Player,ASphe
     Player.SampleCombat.BindUObject(this,&UExperimentCombatWorldComponent::CaptureThreats);
     Player.SampleStatus.BindUObject(this,&UExperimentCombatWorldComponent::CaptureStatus);
     if (auto* PC=Player.GetController()) AddTickPrerequisiteActor(PC);
+    if (AudioBindingRevision!=MAX_uint64) ++AudioBindingRevision;
     bReady=true;
     SetComponentTickEnabled(true);
     return true;
@@ -173,6 +174,7 @@ bool UExperimentCombatWorldComponent::IsCombatReady() const
 
 void UExperimentCombatWorldComponent::StopRun()
 {
+    DiscardPendingAudio();
     bReady=false;
     SetComponentTickEnabled(false);
     if (bProcessing) { bStopPending=true; return; }
@@ -217,7 +219,9 @@ void UExperimentCombatWorldComponent::TickComponent(float DeltaTime,ELevelTick T
     bProcessing=true;
     // A recovery can retire the spatial binding before this participant is
     // drained. Closed frames discard requests and must not simulate that cut.
-    const bool bValid=Bindings.Gameplay && (!Bindings.Gameplay() || (IsCombatReady() && TickCombat(DeltaTime)));
+    const bool bGameplay=Bindings.Gameplay && Bindings.Gameplay();
+    const bool bValid=Bindings.Gameplay && (!bGameplay || (IsCombatReady() && TickCombat(DeltaTime)));
+    if (!bGameplay || !bValid || bStopPending) DiscardPendingAudio();
     Requests.Reset();
     NpcRequests.Reset();
     bProcessing=false;

@@ -1,5 +1,6 @@
 #pragma once
 #include "GameFramework/Character.h"
+#include "Audio/WorldAudioFrame.h"
 #include "World/Player/PlayerCombatInput.h"
 #include "World/Player/PlayerCheckpointParticipant.h"
 #include "ExperimentCharacter.generated.h"
@@ -40,6 +41,9 @@ public:
     FConsumePlayerLanding ConsumeLanding;
     virtual void CalcCamera(float DeltaSeconds, FMinimalViewInfo& OutResult) override;
     virtual void Landed(const FHitResult& Hit) override;
+    virtual void OnJumped_Implementation() override;
+    void AppendAudioFrame(FWorldAudioFrame& Out);
+    void DiscardPendingAudio();
 protected:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
@@ -54,4 +58,10 @@ private:
     TFunction<bool()> Gameplay;
     TFunction<std::optional<double>()> Clock;
     uint64 NextOccurrence{};
+    void QueueMovementCue(EWorldAudioCue Cue,FVector At);
+    TArray<FWorldAudioEvent> PendingMovement;
+    uint64 MovementSerial{};
+    TWeakObjectPtr<UPrimitiveComponent> LastSupport;
+    FVector LastSupportPosition=FVector::ZeroVector;
+    double StrideCm{};
 };

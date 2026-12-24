@@ -172,6 +172,7 @@ StepResult FCombatCheckpointParticipant::FreezeForCapture(const CaptureBarrier& 
         return StepResult::Deferred;
     for (const auto& M:World.Members)
         if (!M.bStory && M.Vital->PendingLanding) return StepResult::Deferred;
+    World.DiscardPendingAudio();
     World.bFrozen=true;
     Frozen=B;
     P={B,GetVersion(),true,true,true};
@@ -338,6 +339,7 @@ StepResult FCombatCheckpointParticipant::CancelAndDrain(const RestoreKey& K)
     Target=K;
     ReadySerial=0;
     Installed.reset();
+    World.DiscardPendingAudio();
     World.bFrozen=true;
     World.Requests.Reset();
     World.NpcRequests.Reset();

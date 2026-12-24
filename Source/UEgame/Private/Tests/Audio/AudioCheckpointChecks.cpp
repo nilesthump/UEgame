@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
+#include "Components/SceneComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
@@ -33,12 +34,24 @@ bool FAudioCheckpointChecks::RunTest(const FString&)
         Voice && Audio->GetCheckpointBinding().Run==Run)) return false;
     FAudioCheckpointParticipant Owner(*Audio,*Voice);
     Owner.BindForRun(Config);
+    FWorldAudioFrame Before;
+    Before.World=Audio->GetCheckpointBinding();
+    Before.Serial=70;
+    const FWorldAudioSource Source{17,1,Director->GetRootComponent(),EWorldAudioDomain::Environment};
+    Before.Events.Add({Source,5,WorldAudioCueId(EWorldAudioCue::TreeBreak),Director->GetActorLocation()});
+    Before.Loops.Add({Source,TEXT("weather"),WorldAudioCueId(EWorldAudioCue::Rain),.75f});
+    const auto& Accepted=Audio->GetCommittedFrame();
+    if (!TestTrue(TEXT("The active cut contains a short event and ongoing weather"),
+        Audio->CommitFrame(Before) && Accepted.Events.Num()==1 && Accepted.Loops.Num()==1)) return false;
     const auto Version=Owner.GetVersion();
     const CaptureBarrier Cut{Run,0,4,5,0,0};
     const CheckpointManifest M{Cut,1,{&Version,1},{}};
     FreezeProof Proof;
     if (!TestTrue(TEXT("A healthy logical audio binding closes media admission"),Owner.FreezeForCapture(Cut,Proof)==StepResult::Done &&
         CanCapture(M,Proof,Version) && Audio->IsCheckpointMediaFrozen(Audio->GetCheckpointBinding()))) return false;
+    ++Before.Serial;
+    TestTrue(TEXT("A cut clears the frame receipt and rejects new world sounds"),
+        !Accepted.Serial && !Audio->CommitFrame(Before) && Accepted.Loops.IsEmpty());
     const media::RevisitPlaybackKey OldPlayback{Run,1,0,1,1,1,1,"town","checkpoint-check",1,1};
     TestFalse(TEXT("A new voice cannot be admitted through the closed media gate"),
         Voice->PrepareVoice(OldPlayback,*Config,TEXT("unavailable-test-segment"),1).has_value());
@@ -53,6 +66,9 @@ bool FAudioCheckpointChecks::RunTest(const FString&)
     TestFalse(TEXT("Truncated media section rejected"),FAudioCheckpointValue::Decode(Bytes).has_value());
     Owner.ReleaseFreeze(Cut);
     TestFalse(TEXT("Released barrier cannot recapture audio"),Owner.CaptureCheckpointValue(M,Proof).has_value());
+    ++Before.Serial;
+    TestTrue(TEXT("An ordinary thaw rebuilds weather without replaying the tree break"),
+        Audio->CommitFrame(Before) && Accepted.Events.IsEmpty() && Accepted.Loops.Num()==1);
     const auto OldKey=Voice->PrepareVoice(OldPlayback,*Config,TEXT("unavailable-test-segment"),1);
     if (!OldKey) return false;
     const CaptureBarrier NextCut{Run,0,6,7,0,0};
@@ -84,12 +100,25 @@ bool FAudioCheckpointChecks::RunTest(const FString&)
     TestTrue(TEXT("Old media keys and late notifications cannot resume or acquire a new duck lease"),
         Voice->CaptureVoiceStatus(*OldKey).IsEmpty() && !Voice->StartPreparedVoice(*OldKey) && !Audio->AcquireVoiceDuck(*OldKey));
     const auto RestoredBinding=Audio->GetCheckpointBinding();
+    auto Restored=Before;
+    Restored.World=RestoredBinding;
+    Restored.Serial=1;
+    Restored.Events.Reset();
+    TestTrue(TEXT("The reconstructed generation stays silent until the continuation cut opens"),
+        !Audio->CommitFrame(Restored) && !Accepted.Serial && Owner.CaptureReadiness(Target).has_value());
     Audio->ResumeMedia(RestoredBinding);
+    ++Before.Serial;
+    ++Restored.Serial;
+    TestTrue(TEXT("A high serial from the previous world cannot replace the current cut"),
+        !Audio->CommitFrame(Before) && Audio->CommitFrame(Restored) && Accepted.World==RestoredBinding &&
+        Accepted.Events.IsEmpty() && Accepted.Loops.Num()==1);
     TestFalse(TEXT("A still-bound component that opened early cannot attest to a frozen continuation"),
         Owner.CaptureReadiness(Target).has_value());
     Audio->FreezeMedia(RestoredBinding);
     TestTrue(TEXT("Rechecking the actual closed media gate restores readiness"),Owner.CaptureReadiness(Target).has_value());
     Audio->ResetForBinding();
+    TestTrue(TEXT("A released world cannot retain or accept frames"),
+        !Accepted.Serial && !Audio->GetSourceCountForTest() && !Audio->CommitFrame(Restored));
     TestFalse(TEXT("Unbinding invalidates prior readiness immediately"),Owner.CaptureReadiness(Target).has_value());
     return true;
 }

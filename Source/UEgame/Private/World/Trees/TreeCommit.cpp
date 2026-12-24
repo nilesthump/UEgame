@@ -156,6 +156,7 @@ bool UTreeWorldComponent::CommitPreparedStep(const FCombatEnvironmentSpan& Input
         if (S.bRetire) S.Tree->Destroy();
         else if (S.bReplace) S.Body->DestroyComponent();
     }
+    CollectCommittedAudio(*Pending);
     Pending.Reset();
     // A navigation publication fault closes future admission. The prefix,
     // environment patch and blade ledger above have already been committed.

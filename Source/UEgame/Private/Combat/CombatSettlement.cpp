@@ -135,7 +135,12 @@ bool UExperimentCombatWorldComponent::ApplyGroup(const experiment::CombatGroupSn
         if (M.bStory) continue;
         const auto Key=Snapshot.roster[I].key;
         double Total=0;
-        for (const auto& Damage:Plan.damage) if (Damage.hit.target==Key) Total+=Damage.amount;
+        for (const auto& Damage:Plan.damage)
+            if (Damage.hit.target==Key)
+            {
+                Total+=Damage.amount;
+                if (Damage.amount>0) StageAudio(M,EWorldAudioCue::Hit,M.Character->GetActorLocation());
+            }
         FVector Launch=FVector::ZeroVector;
         for (const auto& Pair:Plan.parries)
             if (Pair.club.source==Key)
@@ -143,9 +148,12 @@ bool UExperimentCombatWorldComponent::ApplyGroup(const experiment::CombatGroupSn
                 Launch=FCombatDataMapper::ToUEPlan(Frame,M.Character->GetActorLocation(),Hero->GetActorLocation(),
                     Settings->LaunchUpCmPerSecond,Settings->LaunchAwayCmPerSecond);
                 M.Weapon->Drop(Launch*.6);
+                StageAudio(M,EWorldAudioCue::Parry,M.Weapon->GetActorLocation());
             }
         const double Until=I==0 && bParry ? Snapshot.when.seconds+Settings->StaggerSeconds : 0;
         if (Total>0 || Until>0 || !Launch.IsNearlyZero()) M.Vital->ApplyPlan(Total,Until,Launch);
+        if (Snapshot.roster[I].health>0 && !M.Vital->IsAlive())
+            StageAudio(M,EWorldAudioCue::Defeat,M.Character->GetActorLocation());
         if (!M.Vital->IsAlive() || Until>0)
         {
             if (M.Weapon.IsValid()) M.Weapon->Runtime.Swing.Reset();

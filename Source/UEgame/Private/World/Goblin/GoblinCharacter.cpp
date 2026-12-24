@@ -43,15 +43,27 @@ AEncounterChild::AEncounterChild(const FObjectInitializer& Init)
 void AEncounterChild::ConfigureVisuals(UGoblinConfig& Data)
 {
     Torso=EncounterShape(*this,Data,GetRootComponent(),false,{0,0,-18},{.38,.38,.66},{.1,.31,.9});
-    EncounterShape(*this,Data,Torso,true,{6,0,67},{1.,1.,.58},{1,.63,.4});
+    Head=EncounterShape(*this,Data,Torso,true,{6,0,67},{1.,1.,.58},{1,.63,.4});
     for (int Side : {-1,1})
         EncounterShape(*this,Data,Torso,true,{36,26.*Side,52},{.37,.36,.35},{.96,.55,.3});
 }
 
 void AEncounterChild::ShowCondition()
 {
-    if (Life->IsAlive()) return;
+    if (Life->IsAlive() || bShowingAftermath) return;
     Torso->SetRelativeLocationAndRotation({0,0,-32},FRotator(88,0,0));
+    bShowingAftermath=true;
+}
+
+bool AEncounterChild::GetAftermathPoints(FVector& TorsoLocation,FVector& HeadLocation) const
+{
+    // A fatal batch can settle before the next AI tick applies the fallen pose.
+    if (!bShowingAftermath || Life->IsAlive() || !IsValid(Torso) || !IsValid(Head) ||
+        !Torso->IsRegistered() || !Head->IsRegistered() || !Torso->ShouldRender() || !Head->ShouldRender())
+        return false;
+    TorsoLocation=Torso->GetComponentLocation();
+    HeadLocation=Head->GetComponentLocation();
+    return true;
 }
 
 AGoblinCharacter::AGoblinCharacter(const FObjectInitializer& Init)

@@ -159,6 +159,8 @@ private:
     UPROPERTY(Transient) TObjectPtr<UExperimentPlayerConfig> PlayerConfig;
     uint64 PlayerBindingRevision = 0;
     void BindWorldAudio(uint64 Run, uint64 Generation);
+    void PublishWorldAudio();
+    uint64 AudioFrameSerial{};
     UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<UExperimentAudioConfig> AudioConfig;
     UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<UExperimentCombatConfig> CombatConfig;
     UPROPERTY(EditDefaultsOnly) TSoftObjectPtr<UGoblinConfig> EncounterConfig;

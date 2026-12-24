@@ -72,6 +72,7 @@ StepResult FTreeCheckpointParticipant::FreezeForCapture(const FBarrier& B,FProof
         !World.DriverGeneration || !World.bReady || !IsInGameThread()) return StepResult::Fault;
     if (World.bBarrier || World.Pending || (Frozen && *Frozen!=B)) return StepResult::Deferred;
     Frozen=B;
+    World.DiscardPendingAudio();
     World.bFrozen=true;
     Proof={B,GetVersion(),true,true,true};
     return StepResult::Done;
@@ -203,6 +204,7 @@ StepResult FTreeCheckpointParticipant::CancelAndDrain(const FRestore& K)
     if (Target==K) return StepResult::Done;
     if (K.recoveryGeneration<=World.RecoveryId) return StepResult::Fault;
     World.bReady=false;
+    World.DiscardPendingAudio();
     World.AbortPreparedStep();
     World.bFrozen=false;
     World.RecoveryId=K.recoveryGeneration;

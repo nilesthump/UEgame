@@ -19,8 +19,11 @@ public:
     UPROPERTY() TObjectPtr<UExperimentCombatantComponent> Life;
     void ConfigureVisuals(UGoblinConfig& Data);
     void ShowCondition();
+    bool GetAftermathPoints(FVector& TorsoLocation,FVector& HeadLocation) const;
 private:
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Torso;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Head;
+    bool bShowingAftermath{};
 };
 
 UCLASS()

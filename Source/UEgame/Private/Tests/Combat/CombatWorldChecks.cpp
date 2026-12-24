@@ -139,6 +139,13 @@ bool FCombatParryCheck::RunTest(const FString&)
         bAdvanced && Player.State.health==F.Data->PlayerHealth && Player.StaggerUntil>F.Now &&
         Club->ReadWeapon().bDropped && !Sword->ReadWeapon().Swing &&
         Victim.LaunchSerial==1 && Victim.ConsumedLaunch==0 && Victim.State.health==F.Data->GoblinHealth)) return false;
+    FWorldAudioFrame Clash;
+    Clash.World={81,1,0};
+    F.Driver->AppendAudioFrame(Clash);
+    if (!TestTrue(TEXT("A blade crossing emits one player swing and one parry without a body hit"),
+        Clash.Events.Num()==2 && Clash.Events[0].Cue==WorldAudioCueId(EWorldAudioCue::SwordSwing) &&
+        Clash.Events[1].Cue==WorldAudioCueId(EWorldAudioCue::Parry) &&
+        Clash.Events[1].Source.Entity==Goblin.Entity)) return false;
     if (!TestTrue(TEXT("The committed launch is consumed by CharacterMovement"),
         Motion->HandlePendingLaunch() && Motion->IsFalling() && Motion->Velocity.Z>0)) return false;
     if (!TestTrue(TEXT("An intent pending at stagger has no execution"),
@@ -157,6 +164,12 @@ bool FCombatParryCheck::RunTest(const FString&)
         Apex>150 && GoblinActor->GetActorLocation().X>Start.X+100 && Motion->IsMovingOnGround() &&
         Victim.ConsumedLaunch==1 && Victim.State.health<F.Data->GoblinHealth && Victim.State.health>0 &&
         F.Driver->FindWeapon(Goblin)->ReadWeapon().bResting)) return false;
+    FWorldAudioFrame Landing;
+    Landing.World={81,1,0};
+    F.Driver->AppendAudioFrame(Landing);
+    if (!TestTrue(TEXT("A failed cast and a damaging fall produce only a single hit sound"),
+        Landing.Events.Num()==1 && Landing.Events[0].Cue==WorldAudioCueId(EWorldAudioCue::Hit) &&
+        Landing.Events[0].Source.Entity==Goblin.Entity)) return false;
     FHitResult Floor;
     Floor.bBlockingHit=true;
     const auto Health=Victim.State.health;

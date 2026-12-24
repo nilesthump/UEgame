@@ -243,6 +243,7 @@ bool UExperimentCombatWorldComponent::StartPlayer(const FPlayerAttackIntent& Int
         }
         Flights.Add(P);
     }
+    StageAudio(Player,bSword ? EWorldAudioCue::SwordSwing : EWorldAudioCue::Cast,Origin);
     if (Bindings.bRevisit) return true;
     Batch.Executions.Add({*Time,Key.serial,*CombatRules::PlayerMethod(Move),*Directed,Intent.Input});
     if (*Directed && Bindings.Encounter.OnDirected)
