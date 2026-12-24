@@ -44,6 +44,125 @@ bool StaysSealedWhileMissing(const FString& Path,UExperimentRecoveryCoordinator&
         !Recovery.CanBeginNewRun() && Recovery.GetPendingEndingCommitId()==Pending;
     return Files.MoveFile(*Path,*Held) && Closed;
 }
+
+bool VerifyContinuationFailure(FAutomationTestBase& Test,UExperimentSubsystem& Host,AExperimentWorldDirector& Director,
+    uint64 Run,const FString& Runs,TFunctionRef<bool(EExperimentRecoveryState)> PumpTo)
+{
+    using State=EExperimentRecoveryState;
+    using Purpose=experiment::checkpoint::CommitPurpose;
+    auto* Recovery=Host.GetRecoveryCoordinator();
+    auto* Spatial=Director.GetSpatialRoot();
+    if (!Test.TestTrue(TEXT("Start a separate rescue with a complete baseline in the isolated world"),
+        Recovery && Spatial && PumpTo(State::Idle) && Host.NotifyBootstrapReady(&Director,Run) &&
+        Recovery->RequestCheckpoint() && PumpTo(State::Commit))) return false;
+    const FString RunPath=Runs / LexToString(Run);
+    const FString Checkpoints=RunPath / TEXT("Checkpoints");
+    const auto Directory=[&](FGuid Id){return Checkpoints / Id.ToString(EGuidFormats::Digits);};
+    const FGuid SourceId=Recovery->PendingCheckpointForTest();
+    const FGuid SourceCommit=Recovery->PendingCommitForTest();
+    const FString Manifest=Directory(SourceId) / TEXT("commit.json");
+    const FString Bundle=Directory(SourceId) / TEXT("bundle.bin");
+    TArray<uint8> OriginalManifest,OriginalBundle;
+    if (!Test.TestTrue(TEXT("The playable rescue head is durable and admits movement"),
+        SourceId.IsValid() && SourceCommit.IsValid() && PumpTo(State::Idle) && Spatial->CanDriveMovement(Run,0) &&
+        FindManifests(Checkpoints).Num()==2 && FFileHelper::LoadFileToArray(OriginalManifest,*Manifest) &&
+        FFileHelper::LoadFileToArray(OriginalBundle,*Bundle))) return false;
+    auto SourceIntact=[&](int32 ExpectedCount)
+    {
+        TArray<uint8> Receipt,Payload;
+        return FindManifests(Checkpoints).Num()==ExpectedCount &&
+            FFileHelper::LoadFileToArray(Receipt,*Manifest) && Receipt==OriginalManifest &&
+            FFileHelper::LoadFileToArray(Payload,*Bundle) && Payload==OriginalBundle;
+    };
+    // Block only each new directory. The store can still read every earlier commitment.
+    const TArray<uint8> Marker{12,4,1};
+    auto Exhaust=[&](Purpose Why)
+    {
+        const auto Id=Recovery->PendingCheckpointForTest(Why);
+        const auto Commit=Recovery->PendingCommitForTest();
+        const auto Serial=Spatial->GetCheckpointParticipant().GetCaptureSerial();
+        if (!Id.IsValid() || !Commit.IsValid() || Commit==SourceCommit ||
+            !FFileHelper::SaveArrayToFile(Marker,*Directory(Id),&IFileManager::Get(),FILEWRITE_NoReplaceExisting))
+            return false;
+        for (int32 Attempt=0;Attempt<4;++Attempt)
+        {
+            if (Recovery->PendingCheckpointForTest(Why)!=Id || Recovery->PendingCommitForTest()!=Commit ||
+                Spatial->GetCheckpointParticipant().GetCaptureSerial()!=Serial || Host.AllowsGameplay()) return false;
+            Host.PumpCheckpoint(&Director);
+        }
+        return SourceIntact(2);
+    };
+    if (!Recovery->RequestCheckpoint() || !PumpTo(State::Commit)) return false;
+    const auto Ordinary=Recovery->PendingCheckpointForTest();
+    if (!Test.TestTrue(TEXT("Four failed ordinary writes start exactly one automatic restore"),
+        Exhaust(Purpose::Checkpoint) && Recovery->GetState()==State::Restore && Recovery->GetCoverGeneration()==1 &&
+        !Host.AllowsGameplay() && PumpTo(State::Commit) && Host.View()->recoveryGeneration==1)) return false;
+    const auto Failed=Recovery->PendingCheckpointForTest(Purpose::RecoveryContinuation);
+    const auto FailedCommit=Recovery->PendingCommitForTest();
+    const auto FrozenSerial=Spatial->GetCheckpointParticipant().GetCaptureSerial();
+    auto& Files=FPlatformFileManager::Get().GetPlatformFile();
+    auto StaysPaused=[&]()
+    {
+        const auto View=Host.View();
+        return View && View->runId==Run && View->recoveryGeneration==1 &&
+            Recovery->GetState()==State::RecoveryPaused && Recovery->GetCoverGeneration()==1 &&
+            !Host.AllowsGameplay() && !Recovery->CanBeginNewRun() && !Spatial->CanDriveMovement(Run,1) &&
+            Spatial->GetCheckpointParticipant().GetCaptureSerial()==FrozenSerial &&
+            Files.DirectoryExists(*(RunPath / TEXT("RecoveryGenerations/1"))) &&
+            !Files.DirectoryExists(*(RunPath / TEXT("RecoveryGenerations/2")));
+    };
+    if (!Test.TestTrue(TEXT("Four failed continuation writes pause the restored generation without another rollback"),
+        Failed!=Ordinary && Exhaust(Purpose::RecoveryContinuation) && StaysPaused())) return false;
+    for (int32 I=0;I<12;++I)
+    {
+        Host.PumpCheckpoint(&Director);
+        if (!Test.TestTrue(TEXT("A paused incident cannot recapture, reserve another generation or allow movement"),
+            StaysPaused())) return false;
+    }
+    for (const auto& Id:{Ordinary,Failed})
+    {
+        TArray<uint8> Bytes;
+        const auto Path=Directory(Id);
+        if (!Test.TestTrue(TEXT("Repair removes only the two intact test obstructions"),
+            FFileHelper::LoadFileToArray(Bytes,*Path) && Bytes==Marker && IFileManager::Get().Delete(*Path))) return false;
+    }
+    Host.PumpCheckpoint(&Director);
+    if (!Test.TestTrue(TEXT("Storage repair alone cannot resume the incident or replace the rescue head"),
+        StaysPaused() && SourceIntact(2) && !Recovery->RequestCheckpoint())) return false;
+    if (!Test.TestTrue(TEXT("Explicit recovery captures the same installed generation for a fresh continuation"),
+        Recovery->RequestRecovery() && Recovery->GetState()==State::Capture && PumpTo(State::Commit) &&
+        Host.View()->recoveryGeneration==1 && !Host.AllowsGameplay())) return false;
+    const auto Replacement=Recovery->PendingCheckpointForTest(Purpose::RecoveryContinuation);
+    const auto NewCommit=Recovery->PendingCommitForTest();
+    if (!Test.TestTrue(TEXT("The retry replaces both the exhausted directory and commit IDs"),
+        Replacement.IsValid() && Replacement!=Failed && NewCommit.IsValid() && NewCommit!=FailedCommit)) return false;
+    Host.PumpCheckpoint(&Director);
+    if (!Test.TestTrue(TEXT("The new continuation reaches disk before verification and cannot yet open movement"),
+        Recovery->GetState()==State::Commit && SourceIntact(3) && !Host.AllowsGameplay() &&
+        !Spatial->CanDriveMovement(Run,1))) return false;
+    Host.PumpCheckpoint(&Director);
+    if (!Test.TestTrue(TEXT("Only a verified continuation can activate the same branch"),
+        Recovery->GetState()==State::Activate && !Host.AllowsGameplay() && !Spatial->CanDriveMovement(Run,1) &&
+        PumpTo(State::Idle) && Host.AllowsGameplay() && Host.View()->recoveryGeneration==1 &&
+        Spatial->CanDriveMovement(Run,1) && !Spatial->CanDriveMovement(Run,0))) return false;
+
+    Host.UnbindWorld(&Director);
+    FExperimentCheckpointStore Audit;
+    TOptional<FVerifiedCommittedCheckpoint> Head;
+    FCheckpointEnvelope Continued;
+    if (!Test.TestTrue(TEXT("A fresh lease verifies one continuation from the original playable head"),
+        Audit.AcquireExistingRunLease(Runs,Run) && Audit.LoadVerified({},Head)==ECheckpointHistory::Verified &&
+        Head && Head->Get().GetSerial()==3 && Head->Get().GetCheckpointId()==Replacement &&
+        Head->Get().GetCommitId()==NewCommit && Head->Get().GetParent()==SourceCommit &&
+        Head->Get().GetRecoverySource()==SourceCommit && FExperimentSnapshotCodec::DecodeVerified(*Head,Continued) &&
+        Continued.LatestRecoverySource==SourceCommit && Continued.RecoveryTiming.recoveries==1 &&
+        Continued.Session.source.generation==1 && Continued.Session.state.phase==experiment::ExperimentPhase::Rescue))
+        return false;
+    Test.AddInfo(FString::Printf(TEXT("Run %llu paused after 4 checkpoint and 4 continuation failures. ")
+        TEXT("Explicit recovery activated generation %llu with verified commit serial %llu."),
+        Run,Continued.Session.source.generation,Head->Get().GetSerial()));
+    return true;
+}
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCheckpointLifecycle,"UEgame.B12.Checkpoint.Lifecycle",
@@ -229,7 +348,12 @@ bool FCheckpointLifecycle::RunTest(const FString&)
         !FPlatformFileManager::Get().GetPlatformFile().DirectoryExists(
             *(Root / TEXT("Runs") / LexToString(Run) / TEXT("RecoveryGenerations/3"))));
     AddInfo(TEXT("Isolated lifecycle data: ")+Root);
-    return true;
+    Adapter->UnbindWorld(Director);
+    Director=World->SpawnActor<AExperimentWorldDirector>();
+    const uint64 FaultRun=Adapter->BindPersistentWorld(Director,Root,0);
+    Coordinator=Adapter->GetRecoveryCoordinator();
+    return FaultRun && FaultRun!=Run &&
+        VerifyContinuationFailure(*this,*Adapter,*Director,FaultRun,Root / TEXT("Runs"),PumpTo);
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCheckpointTechnicalSeal,"UEgame.B12.Checkpoint.TechnicalSeal",

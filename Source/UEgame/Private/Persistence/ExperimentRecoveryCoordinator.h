@@ -48,10 +48,15 @@ public:
     const FString& GetLastDiagnostic() const { return LastDiagnostic; }
     FGuid GetPendingEndingCommitId() const { return PendingEnding ? PendingEnding->GetCommitId() : FGuid{}; }
 #if WITH_DEV_AUTOMATION_TESTS
-    FGuid PendingCheckpointForTest() const
+    FGuid PendingCheckpointForTest(
+        experiment::checkpoint::CommitPurpose Expected = experiment::checkpoint::CommitPurpose::Checkpoint) const
     {
-        return State == EExperimentRecoveryState::Commit && CommitJob && CurrentPurpose == Purpose::Checkpoint
+        return State == EExperimentRecoveryState::Commit && CommitJob && CurrentPurpose == Expected
             ? PendingCheckpointIdForTest : FGuid{};
+    }
+    FGuid PendingCommitForTest() const
+    {
+        return State == EExperimentRecoveryState::Commit && CommitJob ? PendingCommit : FGuid{};
     }
 #endif
     TFunction<bool(experiment::SessionRestoreKey,experiment::ExperimentMoment)> ActivateVerifiedCut;
