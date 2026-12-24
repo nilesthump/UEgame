@@ -12,6 +12,7 @@
     {"Name": "againwin", "Host": "Viewport", "Cases": ["UEgame.B12.World.RestartAfterSuccess"]},
     {"Name": "defeat", "Host": "Viewport", "Cases": ["UEgame.B06.World.PlayerDefeat"]},
     {"Name": "teacherreturn", "Host": "Viewport", "Cases": ["UEgame.B10.World.TeacherReturn"]},
+    {"Name": "raincut", "Host": "Offscreen", "Cases": ["UEgame.B09.World.RainCutInheritance"]},
     {"Name": "pursuit", "Host": "Offscreen", "Cases": ["UEgame.B04.Navigation.FallenPursuit"]},
     {"Name": "occluded", "Host": "Viewport", "Cases": ["UEgame.B06.World.OccludedAftermath"]},
     {"Name": "standby", "Host": "Viewport", "Cases": ["UEgame.B09.EraRecovery.Standby"]},
