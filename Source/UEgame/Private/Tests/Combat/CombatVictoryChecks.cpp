@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Combat/ExperimentCombatWorldComponent.h"
 #include "Combat/ExperimentCombatantComponent.h"
+#include "Combat/ExperimentProjectile.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -38,6 +39,8 @@ class FPlayMagicRescue final : public IAutomationLatentCommand
     TWeakObjectPtr<ACharacter> Child;
     TArray<TWeakObjectPtr<ACharacter>> Enemies;
     FKey Rock;
+    FVector WalkStart{};
+    bool bObservedFlight{};
     double Deadline;
     double NextCast{};
     uint64 InputFrame{};
@@ -71,6 +74,47 @@ class FPlayMagicRescue final : public IAutomationLatentCommand
     {
         auto* Life=IsValid(Character) ? Character->FindComponentByClass<UExperimentCombatantComponent>() : nullptr;
         return Life && Life->IsAlive();
+    }
+
+    // Sample the existing rescue on the game thread without delaying the next input.
+    bool FlightCheckFailed(const AExperimentCharacter& Hero,FSphericalMotionKey Key)
+    {
+        for (TActorIterator<AExperimentProjectile> It(Hero.GetWorld());It;++It)
+        {
+            const auto& Flight=It->ReadFlight();
+            if (Flight.bEnded || Flight.Move!=experiment::CombatMove::Rock || Flight.Travelled<=0.) continue;
+            const auto* Root=Director->GetSpatialRoot();
+            const auto* Nav=Director->GetWorldNavigation();
+            const auto* Frame=Root ? Root->GetResolvedFrameForRun(Key.Run,Key.RecoveryGeneration,Key.SpatialRevision) : nullptr;
+            const experiment::CombatEntityKey Source{Key.Run,Key.Entity,Key.BindingRevision};
+            if (!Frame || !Hero.IsBoundToRoot(Root) || !Nav || Flight.Action.source!=Source ||
+                Flight.SpatialRevision!=Key.SpatialRevision || Flight.Launch.frame!=*Frame)
+                return Fail(TEXT("Live rock and player do not share the active spherical frame"));
+            const auto Binding=Nav->GetBinding();
+            if (Binding.Run!=Key.Run || Binding.WorldGeneration!=Key.RecoveryGeneration ||
+                Binding.SpatialRevision!=Key.SpatialRevision)
+                return Fail(TEXT("Navigation belongs to a different run, recovery or spatial revision"));
+            const auto Revision=Nav->GetPublishedRevision();
+            if (!Revision) continue; // A landscape update may temporarily withdraw the route revision.
+            // Convert independently of the production mapper used by both navigation and flight.
+            const auto Cm=[](experiment::Vec3d V) { return FVector(V.x,V.y,V.z)*100.; };
+            const FVector Center=Cm(Frame->centerMeters);
+            const FVector Up=(Hero.GetActorLocation()-Center).GetSafeNormal();
+            const double Moved=FVector::VectorPlaneProject(Hero.GetActorLocation()-WalkStart,Up).Size();
+            if (Moved<=1. || !Nav->GetSphereCenterCm().Equals(Center,.1) ||
+                !Hero.PlayerMovement()->GetGravityDirection().Equals(-Up,.003) || !Hero.GetActorUpVector().Equals(Up,.003))
+                return Fail(TEXT("Expected real displacement, radial movement and the navigation center in centimeters"));
+            const auto Point=experiment::LatitudeTrajectory::SampleAtDistance(Flight.Launch,Flight.Travelled);
+            if (!Point || !It->GetActorLocation().Equals(Cm(Point->positionMeters),.1))
+                return Fail(TEXT("Live rock pose differs from its meter trajectory converted to centimeters"));
+            Test.AddInfo(FString::Printf(TEXT("Shared sphere frame=%llu run=%llu recovery=%llu spatial=%llu nav=%llu "
+                "player moved %.1f cm, rock=%llu at %.3f m, pose error %.4f cm"),
+                uint64(GFrameCounter),Key.Run,Key.RecoveryGeneration,Key.SpatialRevision,Revision,Moved,Flight.Entity,
+                Flight.Travelled,FVector::Distance(It->GetActorLocation(),Cm(Point->positionMeters))));
+            bObservedFlight=true;
+            break;
+        }
+        return false;
     }
 
     // Only steer the view. A release still has to pass the viewport, Enhanced
@@ -139,6 +183,7 @@ public:
             for (const auto& Map:Config->Gameplay->GetMappings())
                 if (Map.Action==Config->Action(TEXT("Rock")) && !Map.Key.IsGamepadKey()) { Rock=Map.Key; break; }
             if (!Rock.IsValid() || Enemies.Num()!=5) return Fail(TEXT("Missing keyboard rock action or five enemies"));
+            WalkStart=Hero->GetActorLocation();
             Input(EKeys::W,true);
             bWalking=true;
             ++Step;
@@ -165,6 +210,7 @@ public:
             if (!Alive(Child.Get()) || !Alive(Hero)) return Fail(TEXT("A protected actor died"));
             if (View.phase==Phase::Rescue)
             {
+                if (!bObservedFlight && Attempts && FlightCheckFailed(*Hero,Key)) return true;
                 if (!Closest || !PC->HasGameplayControl() || !Hero->CanPlay()) { Release(); return false; }
                 Aim(*PC,*Hero,*Closest);
                 if (!bCharging && World.Clock.seconds<NextCast) return false;
@@ -178,6 +224,7 @@ public:
                 return false;
             }
             Release();
+            if (!bObservedFlight) return Fail(TEXT("No in-flight rock observed with a published navigation revision"));
             if (View.phase!=Phase::TimeSkip || LastLiving || Attempts<5 || !View.firstAttackAt ||
                 !View.magicUsed || View.swordUsed || Hero->CanPlay() ||
                 Host->LockedRescueMethod(Director.Get(),View.runId)!=experiment::RescueMethod::Magic)

@@ -12,6 +12,8 @@
     {"Name": "againwin", "Host": "Viewport", "Cases": ["UEgame.B12.World.RestartAfterSuccess"]},
     {"Name": "defeat", "Host": "Viewport", "Cases": ["UEgame.B06.World.PlayerDefeat"]},
     {"Name": "teacherreturn", "Host": "Viewport", "Cases": ["UEgame.B10.World.TeacherReturn"]},
+    {"Name": "raincut", "Host": "Offscreen", "Cases": ["UEgame.B09.World.RainCutInheritance"]},
+    {"Name": "pursuit", "Host": "Offscreen", "Cases": ["UEgame.B04.Navigation.FallenPursuit"]},
     {"Name": "occluded", "Host": "Viewport", "Cases": ["UEgame.B06.World.OccludedAftermath"]},
     {"Name": "standby", "Host": "Viewport", "Cases": ["UEgame.B09.EraRecovery.Standby"]},
     {"Name": "EraRecovery", "Host": "Viewport", "Cases": ["UEgame.B09.EraRecovery.Rollback", "UEgame.B09.EraRecovery.Resume"]},
@@ -41,6 +43,8 @@
     {"Name": "checkpoint", "Host": "Editor", "Cases": ["UEgame.B12.Checkpoint.FileCommit", "UEgame.B12.Checkpoint.BundleAndExport", "UEgame.B12.Checkpoint.FreezeRestore", "UEgame.B12.Checkpoint.Lifecycle", "UEgame.B12.Checkpoint.TechnicalSeal", "UEgame.B12.Checkpoint.LegacyRecovery", "UEgame.B11.Audio.CheckpointBinding", "UEgame.B11.Audio.VoiceBinding"]},
     {"Name": "settings", "Host": "Offscreen", "Cases": ["UEgame.WorldScenario.B11.AudioSettings", "UEgame.WorldScenario.B12.RunSelectionRefresh"]},
     {"Name": "voices", "Host": "Offscreen", "Audio": true, "Cases": ["UEgame.B11.Audio.PauseAndFinish"]},
+    {"Name": "turnpresent", "Host": "Viewport", "Cases": ["UEgame.B05.World.TurnPresentation"]},
+    {"Name": "movepresent", "Host": "Viewport", "Cases": ["UEgame.B05.World.MovePresentation"]},
     {"Name": "viewpresent", "Host": "Viewport", "Cases": ["UEgame.B05.World.ViewPresentation"]},
     {"Name": "soundmap", "Host": "Viewport", "Audio": true, "Cases": ["UEgame.B11.Audio.WorldAssembly"]},
     {"Name": "sources", "Host": "Offscreen", "Audio": true, "Cases": ["UEgame.B11.Audio.WorldSources", "UEgame.B11.Audio.WorldFrame"]}

@@ -2,6 +2,8 @@
 #include "Misc/AutomationTest.h"
 #include "Tests/Trees/TreeWorldFixture.h"
 #include "Components/BoxComponent.h"
+#include "World/Trees/TreeCheckpointParticipant.h"
+#include "Persistence/ExperimentWorldSnapshotComponent.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTreeGeometryCheck,"UEgame.B08.World.Geometry",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
@@ -157,10 +159,220 @@ bool FTreeBarrierCheck::RunTest(const FString&)
     return true;
 }
 
+namespace
+{
+bool FellOnSphere(FTreeWorldFixture& F,double SphereCm,double LeanDegrees,double RootDropCm=0.)
+{
+    if (!F.Open()) return false;
+    // Move the root and radial up relative to the fixture's fixed blade.
+    const auto Root=F.Origin-FVector(0,0,RootDropCm);
+    F.Center=Root-FVector::UpVector.RotateAngleAxis(-LeanDegrees,FVector::RightVector)*SphereCm;
+    F.Next=1000;
+    const TArray<FTransform> Poses{FTransform(Root)};
+    if (!F.Trees->ResetForest(17,0,F.Center,SphereCm,*F.Config,Poses,[&F](){return F.Next++;},nullptr) ||
+        !F.Trees->BindDriver(1,1) || !F.Fell()) return false;
+    auto* Floor=NewObject<UBoxComponent>(F.Host);
+    Floor->SetBoxExtent(FVector(200,100,10));
+    Floor->SetWorldLocation(Root+FVector(240,0,-10));
+    Floor->SetCollisionProfileName(TEXT("BlockAll"));
+    Floor->RegisterComponent();
+    return true;
+}
+
+bool CheckHighCutSweep(FAutomationTestBase& Test)
+{
+    FTreeWorldFixture F;
+    constexpr double SphereCm=18000.;
+    if (!Test.TestTrue(TEXT("Cut a 40 cm top with its actor origin 400 cm below the cap"),
+        FellOnSphere(F,SphereCm,0.,300.) && FMath::IsNearlyEqual(F.Find(1001)->CaptureMaterial().Wood.base,4.,1.e-6)))
+        return false;
+    // The real back face only moves away from this wall. A coarse sweep
+    // of the actor origin can move the top backwards across the 0.15 cm gap.
+    auto* Wall=NewObject<UBoxComponent>(F.Host);
+    Wall->SetBoxExtent(FVector(10,12,16));
+    Wall->SetWorldLocation(F.Find()->GetActorLocation()+FVector(-38.15,0,430));
+    Wall->SetCollisionProfileName(TEXT("BlockAll"));
+    Wall->RegisterComponent();
+    const auto* Log=F.Find(1001);
+    FTreeMotionSample Turn;
+    if (!Test.TestTrue(TEXT("The short top clears the rear wall during its first 4.5 degrees"),
+        Log->Motion()->PlanMotionSegment(F.Input.Seconds,*F.Config,F.Center,SphereCm,F.Input.Bodies,Turn) &&
+        !Turn.bBlocked && Turn.TravelCm>0.)) return false;
+    const double Tolerance=F.Config->CollisionToleranceCm;
+    const double Count=FMath::CeilToDouble(Turn.TravelCm/(2.*Tolerance));
+    double Worst=0.;
+    for (int32 I=0;I<int32(Count);++I)
+    {
+        const auto A=Turn.Sample(I/Count);
+        const auto B=Turn.Sample((I+1)/Count);
+        const auto Mid=Turn.Sample((I+.5)/Count);
+        for (const double U:{0.,.25,.5,.75,1.})
+        {
+            const auto Exact=Turn.Sample((I+U)/Count);
+            const FTransform Sweep(Mid.GetRotation(),FMath::Lerp(A.GetLocation(),B.GetLocation(),U));
+            for (const auto& Hull:Log->Geometry()->CollisionSnapshot().Hulls)
+                for (const auto& V:Hull.LocalCm)
+                    Worst=FMath::Max(Worst,FVector::Dist(Exact.TransformPosition(V),Sweep.TransformPosition(V)));
+        }
+    }
+    return Test.TestTrue(TEXT("The fixed orientation and origin chord together stay within tolerance"),
+        Worst>0. && Worst<=Tolerance+1.e-7);
+}
+
+bool CheckTiltedHinge(FAutomationTestBase& Test,double LeanDegrees)
+{
+    FTreeWorldFixture F;
+    constexpr double SphereCm=18000.;
+    if (!Test.TestTrue(TEXT("Fell a trunk with an accepted nonradial axis"),
+        FellOnSphere(F,SphereCm,LeanDegrees))) return false;
+    auto* Log=F.Find(1001);
+    FTreeMotionSample First;
+    if (!Test.TestTrue(TEXT("Plan the tilted hinge"),
+        Log->Motion()->PlanMotionSegment(F.Input.Seconds,*F.Config,F.Center,SphereCm,F.Input.Bodies,First) &&
+        !First.bBlocked && First.PivotLocal.X>0.)) return false;
+    const auto Hinge=First.Begin.TransformPosition(First.PivotLocal);
+    // A forward lean of 0.8 degrees aligns with the locked direction at
+    // 89.2 degrees and passes it at 89.5. Neither step may change the hinge.
+    for (const double Angle:{89.2,.3,.5})
+    {
+        F.Input.Seconds=Angle/F.Config->FallDegreesPerSecond;
+        if (!Test.TestTrue(TEXT("Keep the fixed pivot through and beyond alignment"),
+            F.Advance() && Log->Motion()->CaptureMotion().Block==ETreeBlock::None &&
+            Log->GetActorTransform().TransformPosition(First.PivotLocal).Equals(Hinge,.001))) return false;
+    }
+    if (!Test.TestTrue(TEXT("The tilted fall completes without reversing"),
+        Log->Motion()->CaptureMotion().Mode==ETreeMotion::Drop &&
+        Log->GetActorTransform().GetUnitAxis(EAxis::Z).Equals(FVector::ForwardVector,.00001))) return false;
+    F.Input.Seconds=.05;
+    for (int32 I=0;I<24 && Log->Motion()->CaptureMotion().Mode!=ETreeMotion::Settled;++I)
+        if (!Test.TestTrue(TEXT("A tilted root still clears the stump on radial descent"),
+            F.Advance() && Log->Motion()->CaptureMotion().Block==ETreeBlock::None)) return false;
+    return Test.TestTrue(TEXT("The tilted log lands on the floor"),
+        Log->Motion()->CaptureMotion().Mode==ETreeMotion::Settled);
+}
+
+bool CheckRadialLanding(FAutomationTestBase& Test)
+{
+    using namespace experiment::checkpoint;
+    FTreeWorldFixture F;
+    constexpr double SphereCm=18000.;
+    if (!Test.TestTrue(TEXT("Fell the full trunk on the small sphere"),FellOnSphere(F,SphereCm,0.))) return false;
+    auto* Log=F.Find(1001);
+    const double BaseCm=Log->CaptureMaterial().Wood.base*100.;
+    FTreeMotionSample First;
+    if (!Test.TestTrue(TEXT("Plan a sweep from the installed cut hulls"),
+        Log->Motion()->PlanMotionSegment(F.Input.Seconds,*F.Config,F.Center,SphereCm,F.Input.Bodies,First) &&
+        !First.bBlocked && First.TravelCm>0)) return false;
+    const auto Hinge=First.Begin.TransformPosition(First.PivotLocal);
+    double Reach=0.;
+    for (const auto& Hull:Log->Geometry()->CollisionSnapshot().Hulls)
+        for (const auto& V:Hull.LocalCm)
+            Reach=FMath::Max(Reach,FVector2D(V.X-First.PivotLocal.X,V.Z-BaseCm).Size());
+    const double Arc=Reach*FMath::DegreesToRadians(F.Config->FallDegreesPerSecond)*F.Input.Seconds;
+    Test.TestTrue(TEXT("Travel covers every vertex around the actual hinge"),Reach>0. && First.TravelCm+1.e-7>=Arc);
+
+    FTreeMotionSample Tick;
+    if (!Test.TestTrue(TEXT("Plan a small turn at 60 Hz"),
+        Log->Motion()->PlanMotionSegment(1./60.,*F.Config,F.Center,SphereCm,F.Input.Bodies,Tick) &&
+        !Tick.bBlocked && Tick.TravelCm>0.)) return false;
+    constexpr double Width=.25;
+    const auto A=Tick.Sample(.5-Width*.5);
+    const auto B=Tick.Sample(.5+Width*.5);
+    auto CoversMiddle=[&](TConstArrayView<FTreeRegionSample> Regions){
+        double Furthest=0.;
+        for (const auto& Region:Regions)
+            for (const auto& V:Region.LocalCm)
+                Furthest=FMath::Max3(Furthest,FVector::Dist(A.TransformPosition(V),B.TransformPosition(V)),
+                    FVector::Dist(A.TransformVectorNoScale(V),B.TransformVectorNoScale(V)));
+        return Furthest>0. && Furthest<=Tick.TravelCm*Width+1.e-7;
+    };
+    Test.TestTrue(TEXT("The middle quarter bounds every source vertex at 60 Hz"),CoversMiddle(Tick.Regions));
+    Test.TestTrue(TEXT("The middle quarter bounds every cooked vertex at 60 Hz"),
+        CoversMiddle(Log->Geometry()->CollisionSnapshot().Hulls));
+
+    for (int32 I=0;I<10;++I)
+        if (!Test.TestTrue(TEXT("Advance toward the middle of the fall"),F.Advance())) return false;
+    const auto& Mid=Log->Motion()->CaptureMotion();
+    if (!Test.TestTrue(TEXT("At 45 degrees the original hinge is stationary"),
+        Mid.Mode==ETreeMotion::Fall && FMath::IsNearlyEqual(Mid.Remaining,UE_DOUBLE_PI/4.,1.e-7) &&
+        Log->GetActorTransform().TransformPosition(First.PivotLocal).Equals(Hinge,.001))) return false;
+
+    auto* Wall=NewObject<UBoxComponent>(F.Host);
+    Wall->SetBoxExtent(FVector(12,40,10));
+    Wall->SetWorldLocation(F.Origin+FVector(240,0,220));
+    Wall->SetCollisionProfileName(TEXT("BlockAll"));
+    Wall->RegisterComponent();
+    FTreeMotionSample Blocked;
+    const bool bHit=Log->Motion()->PlanMotionSegment(.5,*F.Config,F.Center,SphereCm,F.Input.Bodies,Blocked) &&
+        Blocked.Next.Block==ETreeBlock::Obstacle && Blocked.End.Equals(Blocked.Begin) && Blocked.TravelCm==0.;
+    Wall->DestroyComponent();
+    if (!Test.TestTrue(TEXT("A wall only inside the remaining arc stops the whole sweep"),bHit)) return false;
+
+    auto& Owner=F.Trees->GetCheckpointParticipant();
+    const CaptureBarrier Barrier{17,0,5,6,7,F.Now};
+    const DomainVersion Version[]{Owner.GetVersion()};
+    const EntityVersion Entities[]{{1000,1,EntityState::Present,true},{1001,1,EntityState::Present,false}};
+    const CheckpointManifest Manifest{Barrier,1,Version,Entities};
+    const RestoreKey Target{17,5,8,1,10};
+    FreezeProof Proof;
+    if (!Test.TestTrue(TEXT("Freeze during the fall"),Owner.FreezeForCapture(Barrier,Proof)==StepResult::Done))
+        return false;
+    const auto Captured=Owner.CaptureCheckpointValue(Manifest,Proof);
+    Owner.ReleaseFreeze(Barrier);
+    TArray<uint8> Bytes;
+    if (!Test.TestTrue(TEXT("Encode the live hinge pose"),Captured && FTreeCheckpointValue::Encode(*Captured,Bytes)))
+        return false;
+    const auto Saved=FTreeCheckpointValue::Decode(Bytes);
+    const auto Group=F.Input.Group;
+    const auto Revision=F.Revision;
+    auto Land=[&](){
+        auto* Wood=F.Find(1001);
+        if (!Wood) return false;
+        for (int32 I=0;I<36;++I)
+        {
+            const auto Mode=Wood->Motion()->CaptureMotion().Mode;
+            if (Mode==ETreeMotion::Settled) return true;
+            if (Mode==ETreeMotion::Fall &&
+                !Wood->GetActorTransform().TransformPosition(First.PivotLocal).Equals(Hinge,.001)) return false;
+            if (!F.Advance() || Wood->Motion()->CaptureMotion().Block!=ETreeBlock::None) return false;
+        }
+        return false;
+    };
+    if (!Test.TestTrue(TEXT("The radial drop clears its own stump and reaches the floor"),Land())) return false;
+    const auto End=Log->GetActorTransform();
+    const auto Key=Log->CaptureMaterial().Key;
+    const auto Foot=End.TransformPosition(FVector(0,0,BaseCm));
+    Test.TestTrue(TEXT("The drop retracts inward and retains clearance beyond the stump"),
+        Foot.X<Hinge.X && Foot.X-F.Origin.X>F.Config->RadiusCm+F.Config->CollisionToleranceCm);
+
+    // Move the near end close enough for a real radial sweep to enter its own stump.
+    const auto Near=F.Origin+FVector(F.Config->RadiusCm+.1,0,65);
+    Log->SetActorLocation(End.GetLocation()+Near-Foot);
+    Log->Motion()->CommitMotionSegment({ETreeMotion::Drop});
+    FTreeMotionSample Contact;
+    Test.TestTrue(TEXT("A genuine same-lineage obstruction still blocks the radial drop"),
+        Log->Motion()->PlanMotionSegment(.2,*F.Config,F.Center,SphereCm,F.Input.Bodies,Contact) &&
+        Contact.Next.Block==ETreeBlock::Obstacle && Contact.End.Equals(Contact.Begin) && Contact.TravelCm==0.);
+
+    if (!Test.TestTrue(TEXT("Rebuild the two collision bodies from the mid-fall checkpoint"),
+        Saved && Owner.ValidateCheckpointValue(*Saved,Manifest,Target) && Owner.CancelAndDrain(Target)==StepResult::Done &&
+        Owner.RestoreCheckpointValue(*Saved,Manifest,Target)==StepResult::Done &&
+        Owner.RebuildBindings(Target)==StepResult::Done)) return false;
+    F.Now=Barrier.logicalWorldSeconds;
+    F.Input.Group=Group;
+    F.Input.Recovery=Target.recoveryGeneration;
+    F.Revision=Revision;
+    return Test.TestTrue(TEXT("The restored hinge reaches the same landing pose and material revision"),
+        Land() && F.Find(1001)->GetActorTransform().Equals(End,.001) && F.Find(1001)->CaptureMaterial().Key==Key);
+}
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTreeFractureCheck,"UEgame.B08.World.FractureMotion",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FTreeFractureCheck::RunTest(const FString&)
 {
+    if (!CheckRadialLanding(*this) || !CheckHighCutSweep(*this)) return false;
+    if (!CheckTiltedHinge(*this,.8) || !CheckTiltedHinge(*this,-.8)) return false;
     FTreeWorldFixture F;
     if (!TestTrue(TEXT("Three separately accepted strokes create a stump and a log"),
         F.Open() && F.Fell() && F.Find()->CaptureMaterial().Wood.kind==experiment::TimberKind::Stump &&

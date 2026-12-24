@@ -3,7 +3,47 @@
 #include "World/Trees/TreeMaterialActor.h"
 #include "World/Trees/TreeMotionQuery.h"
 #include "World/Trees/TreeGeometryConfig.h"
+#include "World/Trees/TreeWorldComponent.h"
 #include "Combat/CombatWorldBindings.h"
+
+namespace
+{
+constexpr double SurfaceBandCm=20.;
+
+const ATreeMaterialActor* FindFallStump(const ATreeMaterialActor& Tree)
+{
+    const auto& Material=Tree.CaptureMaterial();
+    const TInlineComponentArray<UTreeWorldComponent*> Forests(Tree.GetOwner());
+    for (const auto* Forest:Forests)
+        if (IsValid(Forest) && Forest->FindMaterialActor(Material.Key.entity)==&Tree)
+            return Cast<ATreeMaterialActor>(Forest->FindMaterialActor(Material.Wood.lineage));
+    return nullptr;
+}
+
+double FallPivotCm(const UTreeGeometryConfig& Config,double SphereCm,double BaseCm,double HalfLengthCm,
+    const FVector& RootFromCenter,const FVector& LipAxis)
+{
+    // The drop follows the radius through the horizontal log's midpoint.
+    // Keep its near end beyond the original stump even if either has burned thinner.
+    const double Lip=Config.RadiusCm+4.*Config.CollisionToleranceCm;
+    // A slightly tilted trunk can add to the inward drift or reverse it.
+    const double Along=RootFromCenter.Dot(LipAxis);
+    const double Offset=Along+Lip+HalfLengthCm;
+    if (Offset<=0.) return Lip;
+    const double Ground=SphereCm-SurfaceBandCm;
+    // No finite offset can give this clearance on a very small sphere.
+    // Keep the ordinary hinge and let the installed bodies block the drop.
+    if (Ground<=Offset) return Lip;
+    const double Depth=FMath::Sqrt((Ground-Offset)*(Ground+Offset));
+    if (Depth<=Offset) return Lip;
+    // At the inner edge of the surface band, require a slope of at least
+    // Offset/Depth. Solve (Along+P+HalfLengthCm)/(RootDepth+BaseCm+P)
+    // >= Offset/Depth for the fixed hinge P, allowing for surface relief.
+    const double RootDepth=(RootFromCenter-LipAxis*Along).Size()+SurfaceBandCm;
+    const double Extra=Offset*((RootDepth-Depth)+BaseCm+Lip)/(Depth-Offset);
+    return Lip+FMath::Max(0.,Extra);
+}
+}
 
 FTransform FTreeMotionSample::Sample(double Alpha) const
 {
@@ -63,15 +103,51 @@ bool UTreeMotionComponent::PlanMotionSegment(double Seconds,const UTreeGeometryC
     if (State.Mode==ETreeMotion::Fall)
     {
         const double Step=FMath::Min(State.Remaining,FMath::DegreesToRadians(Config.FallDegreesPerSecond)*Dt);
-        const auto Local=Out.Begin.InverseTransformVectorNoScale(State.Direction);
-        // Hinge at the downstream lip. The rest of the cap lifts clear of the stump.
-        Out.PivotLocal=FVector(Local.X,Local.Y,0).GetSafeNormal()*(Radius+Config.CollisionToleranceCm*4);
-        Out.PivotLocal.Z=Wood.base*100.;
-        const auto Axis=FVector::CrossProduct(Out.Begin.GetUnitAxis(EAxis::Z),State.Direction).GetSafeNormal();
-        if (Axis.IsNearlyZero()) return Block(ETreeBlock::Unresolved);
+        // The moving trunk can parallel and then pass the locked direction
+        // before 90 degrees. The stump retains the original material frame.
+        const auto* Stump=FindFallStump(*Tree);
+        if (!IsValid(Stump) || Stump->CaptureMaterial().Wood.kind!=experiment::TimberKind::Stump)
+            return Block(ETreeBlock::Unresolved);
+        const auto& Site=Stump->GetActorTransform();
+        const auto Local=Site.InverseTransformVectorNoScale(State.Direction);
+        const auto LipAxis=FVector(Local.X,Local.Y,0).GetSafeNormal();
+        if (LipAxis.IsNearlyZero()) return Block(ETreeBlock::Unresolved);
+        const double BaseCm=Wood.base*100.;
+        const auto Root=Site.InverseTransformVectorNoScale(Site.GetLocation()-CenterCm);
+        Out.PivotLocal=LipAxis*FallPivotCm(Config,RadiusCm,BaseCm,(Wood.top-Wood.base)*50.,Root,LipAxis);
+        Out.PivotLocal.Z=BaseCm;
+        const auto LocalAxis=FVector::CrossProduct(FVector::UpVector,LipAxis);
+        const auto Axis=Out.Begin.TransformVectorNoScale(LocalAxis);
         const auto Q=(FQuat(Axis,Step)*Out.Begin.GetRotation()).GetNormalized();
         Out.End=FTransform(Q,Out.Begin.TransformPosition(Out.PivotLocal)-Q.RotateVector(Out.PivotLocal));
-        Out.TravelCm=Step*((Wood.top-Wood.base)*100+Radius*2+1);
+        // Cooking can shift or merge vertices. Bound both the source regions
+        // used by contacts/projectiles and the actual Chaos collision hulls.
+        double ReachSquared=0.;
+        auto IncludeReach=[&](TConstArrayView<FTreeRegionSample> Regions){
+            for (const auto& Region:Regions)
+                for (const auto& Vertex:Region.LocalCm)
+                {
+                    // The real path rotates around the hinge. ComponentSweepMulti
+                    // fixes the midpoint rotation relative to the moving origin.
+                    const auto HingeArm=FVector::CrossProduct(Vertex-Out.PivotLocal,LocalAxis);
+                    const auto OriginArm=FVector::CrossProduct(Vertex,LocalAxis);
+                    ReachSquared=FMath::Max3(ReachSquared,HingeArm.SizeSquared(),OriginArm.SizeSquared());
+                }
+        };
+        IncludeReach(Out.Regions);
+        IncludeReach(Body.CollisionSnapshot().Hulls);
+        if (!(ReachSquared>0.) || !FMath::IsFinite(ReachSquared)) return Block(ETreeBlock::Unresolved);
+        // Sample uses Slerp, which normalizes a linear blend for small turns.
+        // Its peak angular speed at alpha=.5 also bounds constant-speed Slerp.
+        const double AngularBound=4.*FMath::Tan(Step*.25);
+        // For a chord of width h put d=AngularBound*h/2. At normalized distance
+        // x in [0,1] from its midpoint, fixing the orientation costs <= d*x*Reach.
+        // Both blends have |angle''| <= AngularBound^2, so the origin's chord
+        // error is <= d^2*(1-x^2)*Orbit, with Orbit (origin to hinge) <= 2*Reach.
+        // CheckSweptMotion gives d <= tolerance/Reach, so the chord error costs
+        // <= d*(1-x)*4*tolerance. The floor keeps the combined error <= d*Reach.
+        const double Reach=FMath::Max(FMath::Sqrt(ReachSquared),4.*Config.CollisionToleranceCm);
+        Out.TravelCm=AngularBound*Reach;
         Out.Next.Remaining-=Step;
         if (Out.Next.Remaining<=1.e-8) Out.Next.Mode=ETreeMotion::Drop;
     }
@@ -93,7 +169,6 @@ bool UTreeMotionComponent::PlanMotionSegment(double Seconds,const UTreeGeometryC
                 Clearance=FMath::Min(Clearance,Up.Dot(Out.Begin.TransformPosition(Vertex)-CenterCm)-RadiusCm);
         // A tangent sphere only bounds the search. Settling needs an actual
         // supporting hit on the installed scene at the current radial down.
-        constexpr double SurfaceBandCm=20.;
         const auto Step=Config.DropCmPerSecond*Dt;
         const double Margin=Config.CollisionToleranceCm;
         double Distance{};
