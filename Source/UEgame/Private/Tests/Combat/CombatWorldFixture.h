@@ -35,7 +35,7 @@ struct FCombatWorldFixture
         if (Root) Root->Destroy();
     }
     bool Open(FVector First,FVector Child,FVector Next=FVector(1200,650,0),FCombatEncounterPort Encounter={},
-        FCombatEnvironmentPort Environment={})
+        FCombatEnvironmentPort Environment={},TOptional<double> CapLatitudeDegrees={})
     {
         for (const auto& Context:GEngine->GetWorldContexts())
             if (Context.WorldType==EWorldType::Game) World=Context.World();
@@ -45,7 +45,17 @@ struct FCombatWorldFixture
         auto* Player=LoadObject<UExperimentPlayerConfig>(nullptr,PlayerPath);
         if (!World || !Spatial || !Player) return false;
         Root=World->SpawnActor<ASphericalWorldRoot>(FVector(-190000,160000,80000),FRotator::ZeroRotator);
-        if (!Root || !Root->InitializeSpatial(Spatial)) return false;
+        if (!Root) return false;
+        if (CapLatitudeDegrees)
+        {
+            // Rotate only the geographic basis. Keep the authored mesh, walls and scale.
+            Spatial=DuplicateObject<USphericalWorldConfig>(Spatial,Root);
+            if (!Spatial) return false;
+            const double Angle=FMath::DegreesToRadians(*CapLatitudeDegrees);
+            Spatial->NorthAxisLocal=Spatial->NorthLocal*FMath::Cos(Angle)+Spatial->UpLocal*FMath::Sin(Angle);
+            Spatial->PrimeMeridianLocal=Spatial->UpLocal*FMath::Cos(Angle)-Spatial->NorthLocal*FMath::Sin(Angle);
+        }
+        if (!Root->InitializeSpatial(Spatial)) return false;
         Root->BindCheckpointRun(81,0);
         const auto* Frame=Root->GetResolvedFrame();
         if (!Frame) return false;
