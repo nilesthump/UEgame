@@ -1,0 +1,285 @@
+#Requires -Version 7.2
+<#
+.SYNOPSIS
+Inspect a B14 RunFull archive, or run selected product cases on a private Win64 copy.
+.EXAMPLE
+./Scripts/Validation/Invoke-PackagedSuite.ps1 -Archive '<RunFull directory>/packaging/archive'
+.EXAMPLE
+./Scripts/Validation/Invoke-PackagedSuite.ps1 -Archive '<RunFull directory>/packaging/archive' -Suite againfail,againwin -Execute
+.NOTES
+The default prints a plan without launching processes or writing files.
+-Execute records technical evidence under .build/packaged. No manual results are imported.
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Archive,
+    [string[]]$Suite=@('ColdStart','EraRecovery','standby','soundmap','occluded','endmagic','endsword','endmixed',
+        'againfail','againwin','defeat','teacherreturn'),
+    [switch]$Execute,
+    [ValidateRange(30,3600)][int]$TimeoutSeconds=420
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+if ($Execute -and !$IsWindows) { throw 'Running the Win64 game requires Windows.' }
+$root=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+$modules=Join-Path $root 'Scripts/Validation'
+Import-Module (Join-Path $modules 'ValidationEvidence.psm1')
+$manual=Import-Module (Join-Path $modules 'ValidationManualEvidence.psm1') -PassThru
+$native=Import-Module (Join-Path $modules 'ValidationUnrealEvidence.psm1') -PassThru
+$delivery=Import-Module (Join-Path $modules 'ValidationDelivery.psm1') -PassThru
+$map='/Game/UEgame/Maps/B01Bootstrap'
+$binary='Windows/UEgame/Binaries/Win64/UEgame.exe'
+$selected=@($Suite -split ',' | ForEach-Object { $_.Trim() })
+$outcomes=@{occluded='ChildDied'; againfail='ChildDied'; defeat='PlayerDied'; againwin='Magic'
+    teacherreturn='Magic'; endmagic='Magic'; endsword='Sword'; endmixed='Mixed'}
+$allowed=@('ColdStart','EraRecovery','standby','soundmap') + $outcomes.Keys
+if ($selected | Where-Object { $_ -notin $allowed }) { throw 'Unsupported package suite.' }
+$plans=@(& $native { New-UnrealSuitePlan $args[0] $args[1] } $root $selected)
+if (!$plans.Count) { throw 'No planned tests.' }
+
+function Assert-SamePackage($Expected,$Actual) {
+    foreach ($field in 'BuildId','SourceIdentity','Configuration','Engine','PackageDigest') {
+        if ($Expected[$field] -cne $Actual[$field]) { throw "Package identity mismatch for $field." }
+    }
+}
+
+function Read-ArchiveIdentity([string]$Path) {
+    $pathToIdentity=Get-ValidationPath (Join-Path $Path 'BUILD-IDENTITY.json')
+    $identity=Get-Content -Raw -LiteralPath $pathToIdentity | ConvertFrom-Json -AsHashtable
+    $workspace=Get-ValidationPath (Join-Path $Path '../..')
+    $buildId=Split-Path -Leaf $workspace
+    if ($buildId -cnotmatch '^[0-9a-f]{32}$' -or $identity.buildId -cne $buildId -or
+        $identity.configuration -cne 'Win64 Development' -or $identity.engine -cnotmatch '^5\.6\.1 CL[0-9]+$' -or
+        $identity.map -cne $map -or $identity.sourceContentId -cnotmatch '^[0-9a-f]{64}$') {
+        throw 'Expected a B14 Win64 Development 5.6.1 archive.'
+    }
+    $candidate=& $delivery { Read-DeliveryCandidate $args[0] $args[1] } $workspace $buildId
+    $build=$candidate.PackageBuild
+    $inputPlan=Get-Content -Raw -LiteralPath (Get-ValidationPath (Join-Path $workspace 'delivery-plan.json')) |
+        ConvertFrom-Json -AsHashtable
+    if ($build.Archive -ine $Path -or $build.Standalone.Status -cne 'Passed' -or $inputPlan.RunId -cne $buildId -or
+        $inputPlan.GameMap -cne $map -or $inputPlan.Source.ContentId -cne $identity.sourceContentId -or
+        $identity.sourceCommit -cne ($inputPlan.Source.Commit ?? $inputPlan.Source.ContentId)) {
+        throw 'Archive does not match the successful B14 run and source plan.'
+    }
+    $actual=Get-PackageManifest $Path
+    Assert-SamePackage $build.Manifest $actual
+    $actual
+}
+
+function New-OwnedFolder([string]$Path) {
+    $destination=Get-ValidationPath $Path
+    [void](New-Item -ItemType Directory -Path $destination -ErrorAction Stop)
+    $destination
+}
+
+function Save-Record($Object,[string]$Path) {
+    $Object | ConvertTo-Json -Depth 15 | Set-Content -LiteralPath $Path -Encoding utf8
+}
+
+function Invoke-PackageProcess([string]$Folder,[string[]]$Launch) {
+    # Discovery and execution can exit immediately after the final log line.
+    # Synchronous logging is for these functional checks only.
+    $Launch += '-FORCELOGFLUSH'
+    $attempt=Start-ValidationProcess -Program $program -ArgumentList $Launch -WorkingDirectory (Split-Path $program) -OutputDirectory $Folder -TimeoutSeconds $TimeoutSeconds
+    $receipt=Wait-ValidationProcess $attempt
+    Save-Record $receipt (Join-Path $Folder 'process.json')
+    & $native { Assert-UnrealProcess $args[0] } $receipt
+    $receipt
+}
+
+function Assert-HostLog([string]$Log,[string]$Token) {
+    if ($Log -cnotmatch 'LogRHI: Loading RHI module D3D12RHI' -or
+        $Log -cnotmatch ('LogGlobalStatus: UEngine::LoadMap Load map complete ' + [regex]::Escape($map) + '\s') -or
+        $Log -cnotmatch 'LogInit: Build Configuration: Development' -or $Log -cnotmatch 'LogInit: Engine Version: 5\.6\.1-' -or
+        $Log -cnotmatch ('LogInit: Command Line:[^\r\n]*-ExperimentTestRun=' + [regex]::Escape($Token) + '\b')) {
+        throw 'Missing default cooked map, D3D12, engine, configuration or run identity.'
+    }
+}
+
+function Read-TerminalResult([string]$User,[string]$Name,[string]$Log) {
+    if (!$outcomes.ContainsKey($Name)) { return $null }
+    $results=Get-ValidationPath (Join-Path $User 'Saved/Experiment/001/Results')
+    $files=@(Get-ChildItem -LiteralPath $results -File -Filter '*.jsonl' -Force)
+    if ($files.Count -ne 1) { throw 'Expected exactly one committed JSONL export.' }
+    $path=Get-ValidationPath $files[0].FullName
+    $row=& $manual { Read-CommittedResult $args[0] } $path
+    # A restart retains the OLD run's one export and establishes a different live run.
+    $runs=@([regex]::Matches($Log,'B01 bootstrap world ready: Run=([1-9][0-9]*)\b') |
+        ForEach-Object { $_.Groups[1].Value })
+    $restart=$Name -in 'againfail','againwin'
+    if ($runs.Count -ne (1+[int]$restart) -or ($restart -and $runs[0] -ceq $runs[1]) -or
+        $row.RunId -isnot [string] -or $row.RunId -cne $runs[0] -or $row.RunId -cne $files[0].BaseName -or
+        $row.Ending -cne 'Normal' -or $row.Outcome -cne $outcomes[$Name] -or
+        $row.EndReasons -isnot [array] -or $row.EndReasons.Count -ne 1 -or
+        [guid]::ParseExact($row.ResultId,'N') -eq [guid]::Empty -or [guid]::ParseExact($row.CommitId,'N') -eq [guid]::Empty) {
+        throw 'Result identity or terminal outcome mismatch.'
+    }
+    foreach ($flag in 'PlayerDied','ChildDied','SwordUsed','MagicUsed','TeacherRecallDelivered','CrowdContentDelivered') {
+        if ($row[$flag] -isnot [bool]) { throw "Missing or invalid result field $flag." }
+    }
+    if ($row.Outcome -in 'ChildDied','PlayerDied') {
+        $defeat=$row.Outcome -ceq 'PlayerDied'
+        $times=$row.SecondsFromWorldStart
+        if ($row.PlayerDied -ne $defeat -or $row.ChildDied -eq $defeat -or $row.EndReasons[0] -cne $row.Outcome -or
+            $row.FinalBranch -cne 'Unrescued' -or $row.RescueOutcome -cne 'Failed' -or $row.SwordUsed -ne $defeat -or
+            $row.MagicUsed -or $row.TeacherRecallDelivered -or $row.CrowdContentDelivered -or
+            $row.TimeSkipStatus -cne 'NotOccurred' -or $row.RevisitStatus -cne 'NotOccurred' -or
+            $defeat -ne ($null -ne $times.ThreatDiscovered) -or $defeat -ne ($null -ne $times.FirstAttack) -or
+            ($defeat -and ($row.RescueStatus -cne 'Completed' -or $row.RescueSeconds -le 0)) -or
+            (!$defeat -and ($row.RescueStatus -cne 'NotStarted' -or $null -ne $row.RescueSeconds))) {
+            throw 'Defeat result, combat timing or revisit mismatch.'
+        }
+    } elseif ($row.FinalBranch -cne $row.Outcome -or $row.LockedTeacherBranch -cne $row.Outcome -or
+        $row.PlayerDied -or $row.ChildDied -or $row.RescueOutcome -cne 'Succeeded' -or $row.RevisitStatus -cne 'Completed' -or
+        !$row.TeacherRecallDelivered -or !$row.CrowdContentDelivered -or $row.EndReasons[0] -cne 'RevisitCompleted' -or
+        $row.SwordUsed -ne ($row.Outcome -ne 'Magic') -or $row.MagicUsed -ne ($row.Outcome -ne 'Sword')) {
+        throw 'Unexpected revisit result or delivery.'
+    }
+    [ordered]@{Path=$path; RunId=$row.RunId; ResultId=$row.ResultId; CommitId=$row.CommitId; Outcome=$row.Outcome
+        Branch=$row.FinalBranch; NextRunId=$(if ($restart) { $runs[1] })}
+}
+
+$source=Get-ValidationPath (Get-Item -LiteralPath $Archive -ErrorAction Stop).FullName
+$id=[guid]::NewGuid().ToString('N')
+$dir=Get-ValidationPath (Join-Path $root ".build/packaged/$id")
+if ($dir.StartsWith($source.TrimEnd('\','/')+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) -or $source -ieq $dir) {
+    throw 'Evidence must be outside the input archive.'
+}
+$manifest=Read-ArchiveIdentity $source
+$summary=[ordered]@{SchemaVersion=1; ValidationRunId=$id; Status='NotRun'; Reason='Plan only'; TechnicalOnly=$true; Archive=$source
+    BuildId=$manifest.BuildId; SourceIdentity=$manifest.SourceIdentity; PackageDigest=$manifest.PackageDigest
+    Output=$dir; Discovery=$null; Stages=@(); OriginalVerified=$false; CopyVerified=$false
+    PackageObservation='NotRun'; InputToPresent='NotRun'; PhysicalGamepad='NotRun'; Listening='NotRun'; PlayerExperience='NotRun'}
+foreach ($run in $plans) {
+    if ($run.Cases.Count -ne 1 -or $run.Host -eq 'Editor' -or $run.IsolatedPlayer -or $run.RescueGraybox) {
+        throw "Unexpected suite host or filter for $($run.Name)."
+    }
+    $summary.Stages+=[ordered]@{Plan=$run; Status='NotRun'; Reason='Pending discovery'; Directory=$null
+        ProcessId=$null; WriterProcessId=$null; Marker=$null; Device=$null; Duration=$null; Export=$null}
+}
+if (!$Execute) {
+    $summary | ConvertTo-Json -Depth 10
+    return
+}
+
+Import-Module (Join-Path $modules 'ValidationProcessRunner.psm1')
+$dir=New-OwnedFolder $dir
+$copy=Join-Path $dir 'copy'
+$summary.Reason=''
+Save-Record $summary (Join-Path $dir 'plan.json')
+try {
+    # Execute the inner process in a private byte-for-byte copy. The launcher
+    # would report its own PID, not the automation worker's PID.
+    foreach ($name in $manifest.Files.Keys) {
+        $from=Get-ValidationPath (Join-Path $source $name)
+        $to=Get-ValidationPath (Join-Path $copy $name)
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to))
+        [IO.File]::Copy($from,$to,$false)
+    }
+    [IO.File]::Copy((Join-Path $source 'BUILD-IDENTITY.json'),(Join-Path $copy 'BUILD-IDENTITY.json'),$false)
+    Assert-SamePackage $manifest (Get-PackageManifest $copy)
+    $program=Get-ValidationPath (Join-Path $copy $binary)
+    $list=New-OwnedFolder (Join-Path $dir 'inventory')
+    $user=New-OwnedFolder (Join-Path $list 'user')
+    $inventory=Join-Path $list 'discovery.log'
+    $process=Invoke-PackageProcess $list @('-dx12','-windowed','-ResX=1280','-ResY=720','-unattended','-nosplash','-NoSaveConfig',
+        '-Multiprocess','-nop4',"-UserDir=$user","-ExperimentTestRun=$id","-abslog=$inventory",'-ExecCmds=Automation List;Quit','-TestExit=Automation Test Queue Empty')
+    $log=Get-Content -Raw -LiteralPath $inventory
+    Assert-HostLog $log $id
+    $found=@([regex]::Matches($log,"(?m)LogAutomationCommandLine: Display:\s+'(UEgame\.[^'\r\n]+)'\s*$") | ForEach-Object { $_.Groups[1].Value })
+    $summary.Discovery=[ordered]@{ProcessId=$process.ProcessId; Log=$inventory; Count=$found.Count; ProductCases=$found}
+    if ($found.Count -and ($log -cnotmatch 'LogAutomationCommandLine: Display: Found [1-9][0-9]* Automation Tests' -or
+        $log -cnotmatch 'LogAutomationCommandLine: Display: \*+ TEST COMPLETE\. EXIT CODE: 0 \*+')) {
+        throw 'Incomplete automation discovery.'
+    }
+    $writers=@{}
+    foreach ($item in $summary.Stages) {
+        $run=$item.Plan
+        $expected=@($plans | Where-Object TestRunId -eq $run.TestRunId | ForEach-Object { $_.Cases[0] })
+        if (!$found.Count) { $item.Reason='No UEgame product inventory in the package'; continue }
+        $absent=@($expected | Where-Object { $found -cnotcontains $_ })
+        if ($absent.Count) { $item.Reason="Not discovered: $($absent -join ', ')"; continue }
+        if ($run.Resume -and !$writers.ContainsKey($run.TestRunId)) { $item.Reason='No verified writer'; continue }
+        try {
+            foreach ($case in $expected) {
+                if (@($found -ceq $case).Count -ne 1) { throw "Ambiguous discovery for $case." }
+            }
+            $folder=New-OwnedFolder (Join-Path $dir $run.CaseId)
+            $item.Directory=$folder
+            [IO.File]::Copy($inventory,(Join-Path $folder 'discovery.log'),$false)
+            $plan=@{Kind='Native'; Project='unused.uproject'; NativeCase=('^'+$run.Cases[0]+'$')
+                NativeRun=$run; TestRunId=$run.TestRunId; Directory=$folder}
+            # Reuse the catalog's viewport/audio flags, shared pair user root,
+            # exact test filter and report locations. Omit editor and map args.
+            $options=@(& $native { Get-SuiteArguments $args[0] $false } $plan)
+            if ($options[0] -cne $plan.Project -or $options[1] -cne $map -or $options[2] -cne '-game') {
+                throw 'Unexpected catalog argument layout.'
+            }
+            $launch=@($options | Select-Object -Skip 3)
+            $user=Get-ValidationPath (Join-Path $dir "data-$($run.TestRunId)/user")
+            if ($launch -cnotcontains "-UserDir=$user") { throw 'Unexpected worker user root.' }
+            if (!$run.Resume) { [void](New-OwnedFolder $user) }
+            else {
+                $writer=$writers[$run.TestRunId]
+                $item.WriterProcessId=$writer.ProcessId
+                if ($writer.Marker -cne (& $native { Read-SuiteMarker $args[0] $args[1] $args[2] } $dir $run $writer.ProcessId)) {
+                    throw 'Writer marker changed before resume.'
+                }
+            }
+            $process=Invoke-PackageProcess $folder $launch
+            $item.ProcessId=$process.ProcessId
+            $executionLog=Get-Content -Raw -LiteralPath (Join-Path $folder 'execution.log')
+            Assert-HostLog $executionLog $run.TestRunId
+            $device=& $native { Read-UnrealNativeReport $args[0] $args[1] } $plan $process.ProcessId
+            $item.Device=$device
+            $test=(Get-Content -Raw -LiteralPath (Join-Path $folder 'report/index.json') | ConvertFrom-Json).tests[0]
+            if ($device.platform -cne 'Windows' -or $test.duration -le 0) { throw 'Invalid platform or test duration.' }
+            $item.Duration=$test.duration
+            if ($run.Restart) {
+                $pidOfWriter=if ($run.Resume) { $writer.ProcessId } else { $process.ProcessId }
+                $item.Marker=& $native { Read-SuiteMarker $args[0] $args[1] $args[2] } $dir $run $pidOfWriter
+                if ($run.Resume) {
+                    if ($process.ProcessId -eq $writer.ProcessId -or $writer.Marker -cne $item.Marker) {
+                        throw 'Cold continuation must retain the original marker in another process.'
+                    }
+                } else { $writers[$run.TestRunId]=$item }
+            }
+            $item.Export=Read-TerminalResult $user $run.Name $executionLog
+            $item.Status='Passed'
+            $item.Reason=''
+        } catch { $item.Status='Failed'; $item.Reason=$_.Exception.Message }
+        Save-Record $summary (Join-Path $dir 'progress.json')
+    }
+    Assert-SamePackage $manifest (Get-PackageManifest $copy)
+    $summary.CopyVerified=$true
+    $states=@($summary.Stages | ForEach-Object { $_.Status })
+    $summary.Status=if ($states -contains 'Failed') { 'Failed' } elseif ($states -contains 'NotRun') { 'NotRun' } else { 'Passed' }
+    if ($summary.Status -eq 'NotRun') { $summary.Reason='At least one requested product test was not executed. See discovery and stage reasons.' }
+} catch {
+    $summary.Status='Failed'
+    $summary.Reason=$_.Exception.Message
+} finally {
+    try {
+        Assert-SamePackage $manifest (Get-PackageManifest $source)
+        $summary.OriginalVerified=$true
+    } catch {
+        $summary.Status='Failed'
+        $summary.Reason+=" $($_.Exception.Message)"
+    }
+    $result=Join-Path $dir 'summary.json'
+    Save-Record $summary $result
+    $bound=Get-Content -Raw -LiteralPath $result | ConvertFrom-Json
+    @("# Win64 packaged suites · $($bound.Status)", '', "Build $($bound.BuildId)", $bound.Reason,
+        'Technical checks only. Manual observation, presentation latency, physical gamepad and listening remain untested.', ''
+        foreach ($stage in $bound.Stages) {
+            "- $($stage.Plan.Cases[0]) — $($stage.Status) $($stage.Reason)"
+        }
+    ) | Set-Content -LiteralPath (Join-Path $dir 'summary.md') -Encoding utf8
+    $summary.Stages | ForEach-Object {
+        [pscustomobject]@{Case=$_.Plan.Cases[0]; Status=$_.Status; ProcessId=$_.ProcessId; Writer=$_.WriterProcessId; Reason=$_.Reason}
+    } | Format-Table -AutoSize -Wrap
+    "Status=$($summary.Status) $($summary.Reason)"
+    "Report=$result"
+}
+if ($summary.Status -ne 'Passed') { exit 1 }

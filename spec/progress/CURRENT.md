@@ -4,7 +4,7 @@
 
 ## 工作包状态
 
-B00、B01、B02、B14 已集成。当前主线是 [PR #68](https://github.com/nilesthump/UEgame/pull/68) 的 `352142b`，已复核正式救援、三路文字回访、跨进程恢复和未救援结局。[PR #67](https://github.com/nilesthump/UEgame/pull/67) 的 `a980554`，战斗组件和会话绑定、回访组件、七条定稿文本及对白请求已合入。B06 战斗接口已完成主线复核。[PR #66](https://github.com/nilesthump/UEgame/pull/66) 的 `85910bf`，已接收并复核 B05 玩家快照、B12 续存与遮罩、B06 战斗核心、B10 回访方向及媒体规则。[PR #65](https://github.com/nilesthump/UEgame/pull/65) 的 `e53a29d`，已接入玩家输入、相机、导航、音频运行时和存档恢复。B05 接口已在主线复核，B06 与 B10 启动。上批 [PR #64](https://github.com/nilesthump/UEgame/pull/64) 的 `7b6489f`，已接收导航几何和参数、跨进程存档发布、快照编解码及领域冻结与恢复组件。[PR #63](https://github.com/nilesthump/UEgame/pull/63) 接收导航投影规则和音量分组资产。[PR #62](https://github.com/nilesthump/UEgame/pull/62) 的共用移动已通过主线实景复核，B05 已开始实施。[PR #61](https://github.com/nilesthump/UEgame/pull/61) 接收七项动作音修订和 B12 技术终止及回退规则。B03 地表与小地图已完成主线复核，导航与弹道共用空间的跨域验证随 B04 和 B06 推进。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
+B00、B01、B02、B14 已集成。当前主线是 [PR #69](https://github.com/nilesthump/UEgame/pull/69) 的 `a3b857c`，合入倒地观察遮挡、世界声音运行时、设置恢复及视角切换呈现采样工具。[PR #68](https://github.com/nilesthump/UEgame/pull/68) 的 `352142b`，已复核正式救援、三路文字回访、跨进程恢复和未救援结局。[PR #67](https://github.com/nilesthump/UEgame/pull/67) 的 `a980554`，战斗组件和会话绑定、回访组件、七条定稿文本及对白请求已合入。B06 战斗接口已完成主线复核。[PR #66](https://github.com/nilesthump/UEgame/pull/66) 的 `85910bf`，已接收并复核 B05 玩家快照、B12 续存与遮罩、B06 战斗核心、B10 回访方向及媒体规则。[PR #65](https://github.com/nilesthump/UEgame/pull/65) 的 `e53a29d`，已接入玩家输入、相机、导航、音频运行时和存档恢复。B05 接口已在主线复核，B06 与 B10 启动。上批 [PR #64](https://github.com/nilesthump/UEgame/pull/64) 的 `7b6489f`，已接收导航几何和参数、跨进程存档发布、快照编解码及领域冻结与恢复组件。[PR #63](https://github.com/nilesthump/UEgame/pull/63) 接收导航投影规则和音量分组资产。[PR #62](https://github.com/nilesthump/UEgame/pull/62) 的共用移动已通过主线实景复核，B05 已开始实施。[PR #61](https://github.com/nilesthump/UEgame/pull/61) 接收七项动作音修订和 B12 技术终止及回退规则。B03 地表与小地图已完成主线复核，导航与弹道共用空间的跨域验证随 B04 和 B06 推进。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
 
 当前任务共用既有分支 `pipeline/maintenance` 和完整工作树 `.worktrees/pipelines/maintenance`。集成协调者独占进度、任务表及 Git 索引，按功能分开提交。下列分工按集成基线记录。
 
@@ -104,6 +104,36 @@ B06 的 `goblin` 在 `Private/Combat` 和 `Tests/Combat` 负责收集已提交�
 协调者接手 B11 的 `Private/Tests/Audio/SettingsChecks.cpp`，将恢复后的模拟推进断言接到正式救援地图实际提交的环境时钟。
 
 `288e461` 修复倒地视线。`64e8221` 汇合移动、战斗、树木、环境声音及当前年代底噪。`29e3aa9` 将设置恢复用例切换到正式环境时钟。见[执行记录](../evidence/evidence.md#正式地图声音与进程恢复)。`21bce41`、`5e4ce61`、`9596726` 和 `013586b` 提供按套件执行和视角切换采样。后续继续独立包和跨场景验证，正式声音仍待设备听辨与导入。
+
+### a3b857c 后的复测与角色表现
+
+[PR #69](https://github.com/nilesthump/UEgame/pull/69) 合入 `a3b857c`。仍使用 `pipeline/maintenance` 与 `.worktrees/pipelines/maintenance`。归档快照只用于验证。
+
+- B12 手动下一轮由协调者负责 `Private/ExperimentAdapter` 的 Subsystem、Director、存档装配、控制及世界生命周期。协调者串行维护 B14 的 `Validation/Cases/UnrealSuites.json` 和集成用例登记、当前进度、验收记录、任务表和 Git 索引。
+- B12 的 `environment` 负责 `Private/Tests/Checkpoint` 内正常结束后的原世界下一轮实测，必要时在协调者移交后维护 `Private/Persistence` 的恢复协议。B06 的 `goblin` 负责 `Private/Tests/Combat/CombatFailureChecks.cpp` 导出失败结局的测试驱动函数，不改动其他人的测试。
+- B07 的 `trees` 在 `Private/World/Goblin/GoblinCharacter.h`、`GoblinCharacter.cpp` 与 `Private/Tests/Goblin` 负责孩子抱头瘫坐哭泣的灰盒动作及恢复，保留可见部位与接触身份。16 项声音源保持不变。
+
+协调者在 `Private/Tests/Revisit/TownDeliveryChecks.cpp` 为 B12 导出既有魔法回访驱动。B05 的 `goblin` 负责 `Private/World/Player` 中的角色可见轮廓与翻滚／快步表现及 `Private/Tests/Player` 的验证。玩家跨轮复位由协调者在 Director 的角色生成与控制交接处串行处理。各工作区保持原有分配。
+
+B07 的 `trees` 同步维护 `Private/World/Goblin/EncounterBehaviorComponent.cpp` 的动作步长传递。B14 主线归档回归由协调者维护 `Private/Tests/Framework/ExperimentWorldScenarioTest.cpp` 及 `Scripts/Validation` 的宿主启动和证据验证。
+
+B05 六个文件交付后，协调者接管 `Private/World/Player/PlayerSilhouette.cpp` 的 MSVC 编译修正和验证。协调者接收 B12 的 `Private/World/Player/ExperimentPlayerCameraManager.{h,cpp}` 新轮视角复位。B06 由 `loss12` 在 `Private/Tests/Combat/PlayerDefeatChecks.cpp` 补救援中玩家战死的完整失败路径。B10 由 `town12` 在 `Private/Tests/Revisit/TeacherReturnChecks.cpp` 补相见后离开与返回的送达测试。两人仅维护各自测试，B14 登记、装配、运行与取证仍由协调者负责。
+
+B14 由 `pkg12` 在 `Scripts/Validation/Invoke-PackagedSuite.ps1` 和 `Scripts/Validation/Test-PackagedSuite.ps1` 固化 Win64 Development 副本的原生场景检查。仅本地验证，不能更新人工验收或发布状态。协调者负责对照原包和复测。
+
+协调者接管已交付的 `Private/Tests/Combat/CombatFailureChecks.cpp` 和 `Private/World/Goblin/EncounterBehaviorComponent.cpp`，核对已发现情况下的孩子终态表现及其回归。
+
+B06 由协调者在 `Private/Tests/Combat/CombatMeleeVictoryChecks.cpp` 修正真实视口驱动的绕行选边，复测混合与剑术路线。战斗规则、时限与结局断言保持不变。
+
+至 `2f44143` 的 B05、B06、B07、B10、B12 与 B14 变更已在既有工作树完成分项审查，详见[本批验证范围](../evidence/evidence.md#角色与重开技术包)。B15 仍待正式声音、实际设备、全场呈现数据及本人反馈。
+
+### 联合场景准备
+
+依托主线 `a3b857c`，在同一 `pipeline/maintenance` 工作树的 `.build/field13-input` 先行准备两个独立验证场景。B04、B07、B08 的 `pursuit13` 负责 `Private/Tests/Integration/FallenPursuitChecks.cpp`，B08、B09 的 `rain13` 负责 `Private/Tests/Environment/RainCutChecks.cpp`，并在同一草案目录提取 `EnvironmentFixture.h`、适配 `EnvironmentWorldChecks.cpp`。角色与手动重开批次复核后再由协调者串行接收至正式测试目录，维护注册、实测与 Git 索引。
+
+B05、B15 由 `probe13` 在同一草案目录的 `Private/World/Player/ExperimentPlayerController.cpp`、诊断头和 `Private/Tests/Player/ViewPresentationChecks.cpp` 扩展起步及转向的场景采样，避免改变真实输入顺序。B15 由协调者串行负责 `Scripts/Performance` 与登记、呈现关联和实跑。尚未校准的测量不作为性能结论。
+
+B08 由 `tree13` 在同一草案目录的 `Private/World/Trees/TreeMotionComponent.cpp` 和 `Private/Tests/Trees/TreeWorldChecks.cpp` 准备树桩与径向下落间隙的修正和断言。由协调者安排新旧版倒木、遮挡和恢复对照。
 
 ## B01 集成记录
 

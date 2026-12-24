@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Tests/Goblin/GoblinFixture.h"
+#include "Tests/Goblin/ChildPoseChecks.h"
 #include "Persistence/ExperimentWorldSnapshotComponent.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGoblinRestoreCheck,"UEgame.B07.World.RestoreEncounter",
@@ -18,6 +19,7 @@ class FRestoreGoblinWorld final : public IAutomationLatentCommand
     const double Deadline=FPlatformTime::Seconds()+60.;
     int32 Phase{};
     FSphericalMotionKey Initial;
+    TWeakObjectPtr<ACharacter> PriorChild;
     FVector Place{};
     uint64 Goal{},Epoch{};
     experiment::GoblinTargetCursor Target;
@@ -78,6 +80,10 @@ public:
             if (!Test.TestTrue(TEXT("Install six poses before CombatWorld samples its sweep origins"),
                 F.Bind(1) && AI.RebuildBindings(K)==FStep::Done && Combat.RebuildBindings(K)==FStep::Done &&
                 AI.RebuildBindings(K)==FStep::Done && AI.CaptureReadiness(K).has_value())) return true;
+            const auto& Child=*CastChecked<AEncounterChild>(F.Encounter->GetChild());
+            if (!Test.TestTrue(TEXT("Recovery retires the old pose and starts a new seated child before play"),
+                !PriorChild.IsValid() && Child.Life->GetBinding().RecoveryGeneration==1 &&
+                FChildPoseChecks::Seated(Child) && !FChildPoseChecks::InMotion(Child))) return true;
             const auto* Restored=CastChecked<AGoblinCharacter>(F.Encounter->GetGoblins()[int32(Initial.Entity)-3]);
             if (!Test.TestTrue(TEXT("No old handle, player execution replay or target reset"),
                 F.Executions==1 && F.Encounter->ReadTarget()==Target && Restored->Behavior->State().Cadence==Cadence &&
@@ -133,6 +139,9 @@ bool FRestoreGoblinWorld::CaptureAndDrain()
         Spatial.FreezeForCapture(B,S)==StepResult::Done && Nav.FreezeForCapture(B,N)==StepResult::Done &&
         Combat.FreezeForCapture(B,C)==StepResult::Done &&
         AI.FreezeForCapture(B,A)==StepResult::Done)) return false;
+    PriorChild=F.Encounter->GetChild();
+    Test.TestTrue(TEXT("The checkpoint freeze also holds the child's pose and animation clock"),
+        FChildPoseChecks::Still(*F.Encounter));
     const auto Space=Spatial.CaptureCheckpointValue(M,S);
     const auto Route=Nav.CaptureCheckpointValue(M,N);
     const auto Fight=Combat.CaptureCheckpointValue(M,C);

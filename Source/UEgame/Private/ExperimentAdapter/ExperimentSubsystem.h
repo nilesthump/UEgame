@@ -80,7 +80,6 @@ private:
     UPROPERTY(Transient) TObjectPtr<UExperimentCheckpointConfig> CheckpointConfig;
     TSharedPtr<FAudioCheckpointParticipant> AudioCheckpoint;
     TWeakObjectPtr<AExperimentWorldDirector> PendingRunSelection;
-    bool bStartNewOnTravel = false;
     bool CanBindWorld(const AExperimentWorldDirector* Director) const;
     experiment::RunId FinishWorldBinding(AExperimentWorldDirector* Director, experiment::RunId Run);
     void ReleaseRecovery();

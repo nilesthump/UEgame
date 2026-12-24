@@ -5,7 +5,6 @@
 #include "Audio/ExperimentAudioWorldComponent.h"
 #include "Audio/RevisitVoiceComponent.h"
 #include "Engine/World.h"
-#include "Kismet/GameplayStatics.h"
 #include "Persistence/ExperimentCheckpointConfig.h"
 #include "Persistence/ExperimentLogWriter.h"
 #include "Persistence/ExperimentRecoveryCoordinator.h"
@@ -312,11 +311,8 @@ experiment::RunId UExperimentSubsystem::BindPersistentWorld(AExperimentWorldDire
     };
     Recovery->BeginNextRun = [this, Director, Run]()
     {
-        if (IsCurrentBinding(Director, Run))
-        {
-            bStartNewOnTravel = true;
-            UGameplayStatics::OpenLevel(Director, FName(*UGameplayStatics::GetCurrentLevelName(Director)));
-        }
+        // Finish dispatching the terminal widget's input before releasing its coordinator.
+        if (IsCurrentBinding(Director, Run)) Director->PendingNextRun = Run;
     };
     return Run;
 }

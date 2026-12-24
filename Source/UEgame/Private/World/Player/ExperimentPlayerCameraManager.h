@@ -9,6 +9,7 @@ class AExperimentPlayerCameraManager final : public APlayerCameraManager
 {
     GENERATED_BODY()
 public:
+    void ResetForNewRun(AExperimentCharacter& Character);
     void ApplyView(AExperimentCharacter& Character,bool bToggle);
     uint64 GetViewRevision() const { return Revision; }
     uint64 GetViewSerial() const { return Serial; }

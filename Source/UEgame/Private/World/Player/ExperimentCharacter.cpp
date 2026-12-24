@@ -24,6 +24,7 @@ AExperimentCharacter::AExperimentCharacter(const FObjectInitializer& Init)
     Arm->bDoCollisionTest = true;
     Chase = CreateDefaultSubobject<UCameraComponent>(TEXT("ThirdPersonCamera"));
     Chase->SetupAttachment(Arm,USpringArmComponent::SocketName);
+    CreateSilhouette();
 }
 UExperimentMovementComponent* AExperimentCharacter::PlayerMovement() const
 {
@@ -85,6 +86,7 @@ void AExperimentCharacter::ReleasePlayerBinding()
     Gameplay = {};
     Clock = {};
     PlayerConfig = nullptr;
+    RefreshSilhouette();
     SpatialRoot.Reset();
     SampleCombat.Unbind();
     SampleStatus.Unbind();
@@ -129,10 +131,16 @@ void AExperimentCharacter::ApplyPlayerView(bool bFirstPerson)
 {
     Eye->SetActive(bFirstPerson);
     Chase->SetActive(!bFirstPerson);
+    RefreshSilhouette();
 }
 void AExperimentCharacter::CalcCamera(float Delta,FMinimalViewInfo& View)
 {
-    if (!Eye->IsActive() || !PlayerConfig) { Super::CalcCamera(Delta,View); return; }
+    if (!Eye->IsActive() || !PlayerConfig)
+    {
+        Super::CalcCamera(Delta,View);
+        RefreshSilhouette(&View);
+        return;
+    }
     Eye->GetCameraView(Delta,View);
     FHitResult Hit;
     const FVector Start = GetActorLocation();
@@ -158,6 +166,7 @@ void AExperimentCharacter::StopPlayerActions(EPlayerInterruption Reason)
     if (Reason == EPlayerInterruption::Phase || Reason == EPlayerInterruption::World) PlayerMovement()->ClearDodge();
     if (Reason == EPlayerInterruption::Stagger || Reason == EPlayerInterruption::Phase)
         PlayerMovement()->StopVoluntaryMotionForStagger();
+    RefreshSilhouette();
 }
 void AExperimentCharacter::Landed(const FHitResult& Hit)
 {

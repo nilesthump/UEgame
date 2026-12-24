@@ -11,6 +11,7 @@ class ASphericalWorldRoot;
 class UExperimentPlayerConfig;
 class UExperimentMovementComponent;
 class UExperimentCombatantComponent;
+class UStaticMeshComponent;
 
 UCLASS()
 class AExperimentCharacter final : public ACharacter
@@ -44,7 +45,11 @@ public:
     virtual void OnJumped_Implementation() override;
     void AppendAudioFrame(FWorldAudioFrame& Out);
     void DiscardPendingAudio();
+#if WITH_DEV_AUTOMATION_TESTS
+    const USceneComponent* GetSilhouetteForTest() const { return Silhouette.Get(); }
+#endif
 protected:
+    virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
     friend class FPlayerCheckpointParticipant;
@@ -52,6 +57,10 @@ private:
     UPROPERTY() TObjectPtr<UCameraComponent> Eye;
     UPROPERTY() TObjectPtr<USpringArmComponent> Arm;
     UPROPERTY() TObjectPtr<UCameraComponent> Chase;
+    UPROPERTY() TObjectPtr<USceneComponent> Silhouette;
+    UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> BodyParts;
+    void CreateSilhouette();
+    void RefreshSilhouette(const FMinimalViewInfo* View=nullptr);
     UPROPERTY() TObjectPtr<UExperimentCombatantComponent> Combatant;
     UPROPERTY(Transient) TObjectPtr<UExperimentPlayerConfig> PlayerConfig;
     TWeakObjectPtr<ASphericalWorldRoot> SpatialRoot;

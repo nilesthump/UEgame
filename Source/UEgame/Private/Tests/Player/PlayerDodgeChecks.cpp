@@ -3,7 +3,9 @@
 #include "World/Player/ExperimentMovementComponent.h"
 #include "World/Player/ExperimentPlayerConfig.h"
 #include "World/Player/ExperimentPlayerController.h"
+#include "Camera/CameraTypes.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
@@ -12,6 +14,24 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlayerDodgeCheck,"UEgame.B05.World.DodgeExecut
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 namespace
 {
+bool VisibleDodgeClearsRay(const USceneComponent& Body,const FMinimalViewInfo& View)
+{
+    if (!Body.IsVisible() || Body.GetNumChildrenComponents()==0) return false;
+    const FVector Ray=View.Rotation.Vector();
+    for (int32 I=0;I<Body.GetNumChildrenComponents();++I)
+    {
+        const auto* Part=Cast<UStaticMeshComponent>(Body.GetChildComponent(I));
+        if (!Part || !Part->IsVisible()) return false;
+        const auto& Bounds=Part->Bounds;
+        // World-space bounding spheres must clear the live view during both
+        // forward lean and inversion, independent of the local pose test.
+        const FVector Offset=Bounds.Origin-View.Location;
+        const double Depth=FMath::Max(0.,Offset.Dot(Ray));
+        if ((Offset-Depth*Ray).SizeSquared()<=FMath::Square(Bounds.SphereRadius)) return false;
+    }
+    return true;
+}
+
 class FDriveDodge final : public IAutomationLatentCommand
 {
 public:
@@ -62,7 +82,16 @@ public:
             if (!Test.TestTrue(TEXT("Custom movement sweeps the real capsule and aligns it to local gravity"),
                 Moved>5. && Move->MovementMode==MOVE_Custom &&
                 C->GetActorUpVector().Equals(-Move->GetGravityDirection(),.025))) return true;
+            FMinimalViewInfo View;
+            C->CalcCamera(0.f,View);
+            const auto* Body=C->GetSilhouetteForTest();
+            if (!Test.TestTrue(TEXT("The quickstep leans forward without inverting the visible torso"),
+                Body && VisibleDodgeClearsRay(*Body,View) && Body->GetRelativeLocation().Z<-20. &&
+                Body->GetUpVector().Dot(C->GetActorUpVector())>.8 &&
+                Body->GetUpVector().Dot(C->GetActorUpVector())<.99)) return true;
             C->StopVoluntaryMotionForStagger();
+            Test.TestTrue(TEXT("Stagger immediately restores the upright pose on the local sphere"),
+                Body->GetUpVector().Equals(C->GetActorUpVector(),.001));
             const auto Interrupted=Move->CaptureDodgeProtection(Key,C->OrderOccurrence());
             Test.TestTrue(TEXT("Stagger interrupts displacement while its original protection still has a live interval"),
                 Move->MovementMode!=MOVE_Custom && Interrupted.DodgeSerial==Protection.DodgeSerial && Interrupted.bProtected);
@@ -78,7 +107,17 @@ public:
             Test.TestTrue(TEXT("Roll replaces the previous instance immediately and uses its own longer protection"),
                 Current.DodgeSerial>First && Current.bProtected && Move->CaptureDodgeProtection(Key,
                     {Now.Seconds+.5*(C->GetPlayerConfig()->QuickstepProtection+C->GetPlayerConfig()->RollProtection),Now.Order+1}).bProtected);
+            Move->StartNewPhysics(.5f*C->GetPlayerConfig()->RollSeconds,0);
+            FMinimalViewInfo View;
+            C->CalcCamera(0.f,View);
+            const auto* Body=C->GetSilhouetteForTest();
+            if (!Test.TestTrue(TEXT("Halfway through a roll only the tucked body is upside down"),
+                Body && VisibleDodgeClearsRay(*Body,View) && Body->GetRelativeLocation().Z<-35. &&
+                Body->GetUpVector().Dot(C->GetActorUpVector())<-.96 && Move->MovementMode==MOVE_Custom &&
+                C->GetActorUpVector().Equals(-Move->GetGravityDirection(),.025))) return true;
             C->StopPlayerActions(EPlayerInterruption::Phase);
+            Test.TestTrue(TEXT("A phase stop unwinds the visual roll immediately"),
+                Body->GetUpVector().Equals(C->GetActorUpVector(),.001));
             Test.TestFalse(TEXT("Phase stop releases every prior window"),Move->CaptureDodgeProtection(Key,C->OrderOccurrence()).bProtected);
             C->LaunchCharacter(-Move->GetGravityDirection()*400.f,false,false);
             ++Step;

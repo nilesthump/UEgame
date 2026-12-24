@@ -5,8 +5,10 @@
 #include "World/Player/ExperimentPlayerConfig.h"
 #include "World/Player/ExperimentPlayerController.h"
 #include "World/Spherical/SphericalMinimapRig.h"
+#include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
@@ -22,6 +24,21 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlayerInputCheck, "UEgame.B05.World.PlayerInpu
 
 namespace
 {
+bool HasPlayerSilhouette(const AExperimentCharacter& Pawn,bool bVisible)
+{
+    const auto* Body=Pawn.GetSilhouetteForTest();
+    if (!Body || !Body->IsRegistered() || Body->GetAttachParent()!=Pawn.GetCapsuleComponent() ||
+        Body->IsVisible()!=bVisible || Body->GetNumChildrenComponents()<8) return false;
+    for (int32 I=0;I<Body->GetNumChildrenComponents();++I)
+    {
+        const auto* Piece=Cast<UStaticMeshComponent>(Body->GetChildComponent(I));
+        if (!Piece || !Piece->IsRegistered() || !Piece->GetStaticMesh() || !Piece->GetMaterial(0) ||
+            Piece->IsVisible()!=bVisible || Piece->GetGenerateOverlapEvents() || Piece->CanEverAffectNavigation() ||
+            Piece->GetCollisionEnabled()!=ECollisionEnabled::NoCollision) return false;
+    }
+    return true;
+}
+
 class FDrivePlayerInput final : public IAutomationLatentCommand
 {
 public:
@@ -29,7 +46,9 @@ public:
         : Test(TestIn),Controller(&ControllerIn),Deadline(FPlatformTime::Seconds()+50.) {}
     ~FDrivePlayerInput()
     {
+        if (BoomStop.IsValid()) BoomStop->DestroyComponent();
         if (!Controller.IsValid()) return;
+        if (Step>30) Controller->SetControlRotation(BeforePitch);
         Controller->InterruptPlayerInput(EPlayerInterruption::Focus);
         for (const auto Key : Down.Array()) Send(Key,false);
         Axis(EKeys::Gamepad_LeftX,0);
@@ -65,6 +84,8 @@ public:
             Test.TestTrue(TEXT("Normal GameMode owns one possessed character and one capsule movement component"),
                 Actors.Num()==1 && Movement.Num()==1 &&
                 C->PlayerMovement()->UpdatedComponent==C->GetCapsuleComponent());
+            Test.TestTrue(TEXT("The initial third-person body is visible and entirely cosmetic"),
+                HasPlayerSilhouette(*C,true));
             Character = C;
             OriginalSample = C->SampleCombat;
             OriginalStatus = C->SampleStatus;
@@ -95,6 +116,7 @@ public:
         } else if (Step==2) {
             if (!Test.TestTrue(TEXT("Keyboard view switch followed by sword uses the newly active first-person camera"),
                 Attacks.Num()==1 && Attacks[0].Attack==EPlayerAttack::Horizontal && Attacks[0].Aim.bFirstPerson)) return true;
+            Test.TestTrue(TEXT("First-person aiming hides all body pieces"),HasPlayerSilhouette(*Character.Get(),false));
             Send(EKeys::V,false);
             Send(EKeys::LeftMouseButton,false);
             Send(EKeys::One,true);
@@ -114,6 +136,7 @@ public:
             if (!Test.TestTrue(TEXT("Gamepad release after switching back is one shot with the new third-person ray"),
                 Attacks.Num()==3 && Attacks.Last().Attack==EPlayerAttack::Fireball && !Attacks.Last().Aim.bFirstPerson &&
                 Attacks[1].SourceOrder<Attacks[2].SourceOrder)) return true;
+            Test.TestTrue(TEXT("Third-person aiming reveals the body again"),HasPlayerSilhouette(*Character.Get(),true));
             Send(EKeys::Gamepad_RightThumbstick,false);
             Send(EKeys::One,true);
             Send(EKeys::One,false);
@@ -249,6 +272,38 @@ public:
         } else if (Step==30) {
             Test.TestTrue(TEXT("Fresh same-batch input fires exactly once after the rebuild"),
                 Attacks.Num()==6 && Attacks.Last().Attack==EPlayerAttack::Fireball);
+            BeforePitch=PC->GetControlRotation();
+            const FVector Up=Character->GetActorUpVector();
+            Level=FVector::VectorPlaneProject(BeforePitch.Vector(),Up).GetSafeNormal();
+            Downward=.5*Level-FMath::Sqrt(.75)*Up;
+            PC->SetControlRotation(FRotationMatrix::MakeFromXZ(Downward,Up).Rotator());
+        } else if (Step==31) {
+            if (!Test.TestTrue(TEXT("At 60 degrees down the full-length third-person ray crosses the hidden hood"),
+                CheckSight(*PC,Downward,250.,400.,true,false))) return true;
+            // Retract the real spring arm via a camera-only obstacle. Neither
+            // the configured arm length nor the gameplay collision is changed.
+            BoomStop=NewObject<UBoxComponent>(PC);
+            BoomStop->SetCanEverAffectNavigation(false);
+            BoomStop->SetGenerateOverlapEvents(false);
+            BoomStop->SetBoxExtent(FVector(12.,50.,50.));
+            BoomStop->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+            BoomStop->SetCollisionResponseToAllChannels(ECR_Ignore);
+            BoomStop->SetCollisionResponseToChannel(ECC_Camera,ECR_Block);
+            BoomStop->SetWorldLocationAndRotation(EyePivot()-Downward*180.,Downward.Rotation());
+            BoomStop->RegisterComponent();
+        } else if (Step==32) {
+            if (!Test.TestTrue(TEXT("A retracted camera still hides the hood on the same sightline"),
+                CheckSight(*PC,Downward,120.,190.,true,false))) return true;
+            PC->SetControlRotation(FRotationMatrix::MakeFromXZ(Level,Character->GetActorUpVector()).Rotator());
+            BoomStop->SetWorldLocationAndRotation(EyePivot()-Level*55.,Level.Rotation());
+        } else if (Step==33) {
+            if (!Test.TestTrue(TEXT("A collapsed boom hides the body even with a clear level sightline"),
+                CheckSight(*PC,Level,15.,45.,false,false))) return true;
+            BoomStop->DestroyComponent();
+            BoomStop.Reset();
+        } else if (Step==34) {
+            Test.TestTrue(TEXT("A clear level sightline restores all pieces after camera obstruction"),
+                CheckSight(*PC,Level,250.,400.,false,true));
             return true;
         }
         ++Step;
@@ -256,6 +311,29 @@ public:
         return false;
     }
 private:
+    FVector EyePivot() const
+    {
+        return Character->GetActorLocation()+Character->GetActorUpVector()*Character->GetPlayerConfig()->EyeHeightCm;
+    }
+    bool CheckSight(AExperimentPlayerController& PC,FVector Direction,double MinArm,double MaxArm,
+        bool bCrossesHood,bool bShow) const
+    {
+        const auto* Camera=Cast<AExperimentPlayerCameraManager>(PC.PlayerCameraManager);
+        if (!Camera || !Camera->GetFinalAim() || !Character.IsValid() ||
+            !HasPlayerSilhouette(*Character.Get(),bShow)) return false;
+        const auto& Ray=Camera->GetFinalAim().GetValue();
+        if (Ray.bFirstPerson || !Ray.Direction.Equals(Direction,.01) ||
+            !FMath::IsWithinInclusive(FVector::Dist(EyePivot(),Ray.Origin),MinArm,MaxArm)) return false;
+        const auto* Hood=Character->GetDefaultSubobjectByName(TEXT("TravelHood"));
+        const auto* Part=Cast<UStaticMeshComponent>(Hood);
+        if (!Part) return false;
+        const FVector Offset=Part->GetComponentLocation()-Ray.Origin;
+        const double Depth=Offset.Dot(Ray.Direction);
+        const auto Scale=Part->GetComponentTransform().GetScale3D();
+        // Independently bound the actual hood between world-space spheres.
+        const double Gap=(Offset-Ray.Direction*Depth).Size();
+        return Depth>0. && (bCrossesHood ? Gap<50.*Scale.GetMin() : Gap>50.*Scale.GetMax());
+    }
     void Send(FKey Key,bool bPressed)
     {
         if (!Controller.IsValid()) return;
@@ -276,6 +354,9 @@ private:
     FAutomationTestBase& Test;
     TWeakObjectPtr<AExperimentPlayerController> Controller;
     TWeakObjectPtr<AExperimentCharacter> Character;
+    TWeakObjectPtr<UBoxComponent> BoomStop;
+    FRotator BeforePitch{};
+    FVector Level{},Downward{};
     TWeakObjectPtr<USceneComponent> Globe;
     FSamplePlayerCombat OriginalSample;
     FSamplePlayerStatus OriginalStatus;

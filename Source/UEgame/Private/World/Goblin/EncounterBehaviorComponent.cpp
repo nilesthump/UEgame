@@ -121,6 +121,9 @@ void UEncounterBehaviorComponent::TickComponent(float DeltaTime,ELevelTick TickT
     const auto Time=IsReady() && Gameplay() ? Clock() : std::nullopt;
     if (!Time)
     {
+        // Combat can end a witnessed rescue after our final active tick.
+        // Publish the terminal pose without advancing the living animation.
+        if (Child.IsValid()) Child->ShowCondition(0.f);
         if (bStarted)
             for (const auto& Agent:Goblins) if (Agent.IsValid()) Agent->Behavior->Retire();
         return;
@@ -128,7 +131,7 @@ void UEncounterBehaviorComponent::TickComponent(float DeltaTime,ELevelTick TickT
     TGuardValue<bool> DecisionGuard(bDeciding,true);
     const double Now=Time->engineWorldSeconds;
     EvaluateTarget(0);
-    Child->ShowCondition();
+    Child->ShowCondition(DeltaTime);
     for (int32 Index=0;Index<Goblins.Num();++Index)
     {
         auto& Agent=*Goblins[Index].Get();

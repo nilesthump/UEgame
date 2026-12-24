@@ -6,7 +6,12 @@
 #include "GameFramework/PlayerController.h"
 #include "Misc/Paths.h"
 #include "Persistence/ExperimentRecoveryCoordinator.h"
+#include "Revisit/RevisitLayoutComponent.h"
+#include "Revisit/RevisitNarrativeComponent.h"
+#include "Revisit/RevisitPresentationComponent.h"
 #include "UI/Recovery/ExperimentRecoveryWidget.h"
+#include "World/Player/ExperimentCharacter.h"
+#include "World/Player/ExperimentPlayerCameraManager.h"
 
 namespace
 {
@@ -19,11 +24,6 @@ bool ReadRunSelection(TArray<FCheckpointRunEntry>& Candidates)
 bool AExperimentWorldDirector::PrepareRunSelection()
 {
     if (!GetWorld()->GetAuthGameMode<ABootstrapGameMode>() || !Adapter->CanBindWorld(this)) return false;
-    if (Adapter->bStartNewOnTravel)
-    {
-        Adapter->bStartNewOnTravel = false;
-        return false;
-    }
     TArray<FCheckpointRunEntry> Candidates;
     bRunOpenFailed = !ReadRunSelection(Candidates);
     if (!bRunOpenFailed && Candidates.IsEmpty()) return false;
@@ -32,6 +32,46 @@ bool AExperimentWorldDirector::PrepareRunSelection()
     SetActorTickEnabled(true);
     UpdateRecoveryPresentation();
     return true;
+}
+
+void AExperimentWorldDirector::BeginRequestedRun()
+{
+    const uint64 Previous = PendingNextRun;
+    PendingNextRun = 0;
+    const auto* Recovery = Adapter->GetRecoveryCoordinator();
+    if (Previous != BindingRun || !Recovery || !Recovery->CanBeginNewRun() || !UsesPlayerPawn()) return;
+    auto* PC = GetWorld()->GetFirstPlayerController();
+    auto* Camera = PC ? Cast<AExperimentPlayerCameraManager>(PC->PlayerCameraManager) : nullptr;
+    const auto* Start = PC ? PC->StartSpot.Get() : nullptr;
+    if (!Camera || !Start || !PC->IsLocalController()) return;
+
+    // Reserve the replacement before releasing the terminal screen. Old scenery
+    // and the outgoing pawn must not push the new pawn away from the start.
+    FActorSpawnParameters Spawn;
+    Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Hero = GetWorld()->SpawnActor<AExperimentCharacter>(
+        Start->GetActorLocation(), Start->GetActorRotation(), Spawn);
+    if (!Hero) return;
+    APawn* OldPawn = PC->GetPawn();
+    Adapter->UnbindWorld(this);
+    Narrative->ResetNarrative();
+    Presentation->CancelPresentation();
+    RevisitLayout->ResetLayout();
+    RevisitContent = nullptr;
+    BindingRun = 0;
+    TransitionStep = ETransitionStep::Idle;
+    SkipToken = SkipGeneration = PlacementFrame = 0;
+    CoverOpacity = 0;
+    bResumeEra = bSettlementStarted = bLayoutPublished = false;
+    bEnvironmentReported = bTownReported = bGrayboxStopped = false;
+    ConsumedRainEvents = 0;
+    OldEraSeconds = 0;
+    PC->UnPossess();
+    if (IsValid(OldPawn)) OldPawn->Destroy();
+    PC->Possess(Hero);
+    PC->SetControlRotation(Start->GetActorRotation());
+    Camera->ResetForNewRun(*Hero);
+    StartRun(0, true);
 }
 
 bool AExperimentWorldDirector::CanAdvanceUnderCover(uint64 Generation) const
@@ -64,7 +104,8 @@ void AExperimentWorldDirector::UpdateRecoveryPresentation()
         if (bChoosingRun)
         {
             TArray<FCheckpointRunEntry> Candidates;
-            bRunOpenFailed=!ReadRunSelection(Candidates);
+            const bool bReadOk = ReadRunSelection(Candidates);
+            bRunOpenFailed = bRunOpenFailed || !bReadOk;
             RecoveryPanel->ShowRunSelection(MoveTemp(Candidates), [this](uint64 Selected)
             {
                 if (!bChoosingRun || !StartRun(Selected, true)) return false;

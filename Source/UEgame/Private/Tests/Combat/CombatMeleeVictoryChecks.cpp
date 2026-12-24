@@ -98,10 +98,16 @@ class FPlayMeleeRescue final : public IAutomationLatentCommand
         // The last opponent can stand on the other side of the child. Arc
         // around them until the sword can reach from outside the child's body.
         const auto Inward=ChildDelta.GetSafeNormal();
+        // Test only the walk up to sword range, not a ray through the enemy.
+        const double WalkCm=FMath::Max(0.,FVector::VectorPlaneProject(
+            Target.GetActorLocation()-Start,Up).Size()-155.);
+        const double Along=FMath::Clamp(ChildDelta.Dot(Toward),0.,WalkCm);
         if (Distance<230.) Toward=-Inward;
-        else if (Distance<390. && Toward.Dot(Inward)>.2 && Nearest>180.)
+        else if (Distance<390. && Nearest>180. && (ChildDelta-Along*Toward).Size()<230.)
         {
-            const auto Side=FVector::CrossProduct(Up,Inward);
+            // A fixed orbit can take us away from the last pursuer indefinitely.
+            auto Side=FVector::CrossProduct(Up,Inward);
+            if (Side.Dot(Toward)<0.) Side=-Side;
             Toward=(Side+Inward*FMath::Clamp((Distance-280.)/100.,-.6,.8)).GetSafeNormal();
         }
         // Fallen enemies retain their real capsules. Probe a short fan for
