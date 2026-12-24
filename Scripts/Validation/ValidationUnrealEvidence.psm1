@@ -159,10 +159,23 @@ function Assert-SuiteArguments($Plan, $Receipts) {
     }
 }
 
+function Assert-WorldIsolation($Plan, $Receipts) {
+    # Discovery can publish an autosave before it exits. Sharing its Saved
+    # directory would bring up run selection in the execution process.
+    foreach ($phase in 'Discovery','Execution') {
+        $actual=@($Receipts[$phase].Arguments -like '-UserDir=*')
+        $expected=Join-Path $Plan.Directory ($phase.ToLowerInvariant()+'-user')
+        if ($actual.Count -ne 1 -or $actual[0] -cne "-UserDir=$expected") {
+            throw "World $phase requires its own saved data."
+        }
+    }
+}
+
 function Read-UnrealStageEvidence {
     [CmdletBinding()]
     param([Parameter(Mandatory)] $Plan, [Parameter(Mandatory)] $Receipts)
     foreach ($name in 'Build','Discovery','Execution') { Assert-UnrealProcess $Receipts[$name] }
+    if ($Plan.Kind -eq 'World') { Assert-WorldIsolation $Plan $Receipts }
     $build = $Receipts.Build
     $discovery = $Receipts.Discovery
     $execution = $Receipts.Execution
@@ -359,6 +372,10 @@ function Invoke-UnrealValidationStage {
         $runArgs = $common + @("-ExecCmds=Automation RunTests $native;Quit","-abslog=$(Join-Path $dir 'execution.log')",
                                "-ReportExportPath=$(Join-Path $dir 'report')")
         $timeout = 300
+        if ($Kind -eq 'World') {
+            $listArgs += "-UserDir=$(Join-Path $dir 'discovery-user')"
+            $runArgs += "-UserDir=$(Join-Path $dir 'execution-user')"
+        }
         if ($Kind -eq 'Native') {
             $listArgs = @(Get-SuiteArguments $plan $true)
             $runArgs = @(Get-SuiteArguments $plan $false)

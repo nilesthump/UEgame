@@ -120,6 +120,19 @@ if ((Get-UnrealSourceIdentity $sample).ContentId -ceq $initial.ContentId) {
         }
         throw "Missing expected rejection — $Message"
     }
+    $scenario=@{Directory=$sample}
+    $discovery="-UserDir=$(Join-Path $sample 'discovery-user')"
+    $execution="-UserDir=$(Join-Path $sample 'execution-user')"
+    $calls=@{Discovery=@{Arguments=@($discovery)};Execution=@{Arguments=@($execution)}}
+    Assert-WorldIsolation $scenario $calls
+    $calls.Execution.Arguments=@($discovery)
+    Reject { Assert-WorldIsolation $scenario $calls } 'own saved data'
+    $calls.Execution.Arguments=@($execution,'-userdir=shared')
+    Reject { Assert-WorldIsolation $scenario $calls } 'own saved data'
+    $calls.Execution.Arguments=@($execution)
+    $calls.Discovery.Arguments=@()
+    Reject { Assert-WorldIsolation $scenario $calls } 'own saved data'
+    'WorldIsolation=Passed'
     $all=@(New-UnrealSuitePlan $repo @('All'))
     if (!($all | Where-Object IsolatedPlayer) -or !($all | Where-Object RescueGraybox) -or
         !($all | Where-Object { $_.Host -eq 'Editor' })) { throw 'Missing a suite host.' }
