@@ -49,8 +49,7 @@ public:
         if (BoomStop.IsValid()) BoomStop->DestroyComponent();
         if (!Controller.IsValid()) return;
         if (Step>30) Controller->SetControlRotation(BeforePitch);
-        Controller->InterruptPlayerInput(EPlayerInterruption::Focus);
-        for (const auto Key : Down.Array()) Send(Key,false);
+        CancelHeldKeys();
         Axis(EKeys::Gamepad_LeftX,0);
         Axis(EKeys::Gamepad_RightX,0);
         if (Character.IsValid())
@@ -304,6 +303,28 @@ public:
         } else if (Step==34) {
             Test.TestTrue(TEXT("A clear level sightline restores all pieces after camera obstruction"),
                 CheckSight(*PC,Level,250.,400.,false,true));
+            Send(EKeys::Gamepad_RightShoulder,true);
+        } else if (Step==35) {
+            if (!Test.TestTrue(TEXT("The simulated shoulder button is holding a live rock gesture"),
+                PC->IsInputKeyDown(EKeys::Gamepad_RightShoulder) && PC->IsAiming(EPlayerAttack::Rock) &&
+                Attacks.Num()==6)) return true;
+            CancelHeldKeys();
+        } else if (Step==36) {
+            if (!Test.TestTrue(TEXT("Cleanup released the held gamepad key without committing a cast"),
+                !PC->IsInputKeyDown(EKeys::Gamepad_RightShoulder) && PC->HasGameplayControl() &&
+                !PC->IsAiming(EPlayerAttack::Rock) && Attacks.Num()==6)) return true;
+            Test.AddInfo(FString::Printf(TEXT("Simulated rock canceled, shoulder released, intents=%d"),Attacks.Num()));
+            Send(EKeys::Gamepad_RightShoulder,true);
+        } else if (Step==37) {
+            if (!Test.TestTrue(TEXT("The same shoulder button can arm a new rock gesture"),
+                PC->IsAiming(EPlayerAttack::Rock) && Attacks.Num()==6)) return true;
+            Send(EKeys::Gamepad_RightShoulder,false);
+        } else if (Step==38) {
+            if (Test.TestTrue(TEXT("Only the new normal release emits a rock intent in the new control epoch"),
+                !PC->IsAiming(EPlayerAttack::Rock) && Attacks.Num()==7 && Attacks.Last().Attack==EPlayerAttack::Rock &&
+                Attacks.Last().Input.controlEpoch>Attacks[5].Input.controlEpoch))
+                Test.AddInfo(FString::Printf(TEXT("Fresh shoulder release, intents=%d, control epoch=%llu"),
+                    Attacks.Num(),uint64(Attacks.Last().Input.controlEpoch)));
             return true;
         }
         ++Step;
@@ -311,6 +332,12 @@ public:
         return false;
     }
 private:
+    void CancelHeldKeys()
+    {
+        Controller->InterruptPlayerInput(EPlayerInterruption::Focus);
+        for (const auto Key : Down.Array()) Send(Key,false);
+    }
+
     FVector EyePivot() const
     {
         return Character->GetActorLocation()+Character->GetActorUpVector()*Character->GetPlayerConfig()->EyeHeightCm;
