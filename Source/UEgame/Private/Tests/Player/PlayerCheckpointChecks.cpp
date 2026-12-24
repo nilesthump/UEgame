@@ -95,6 +95,8 @@ public:
             if (!Coordinator->AllowsGameplay()) return false;
             Move->ClearDodge();
             Camera->ApplyView(*C,true);
+            if (!Test.TestTrue(TEXT("Third person is visible on the discarded branch"),
+                C->GetSilhouetteForTest() && C->GetSilhouetteForTest()->IsVisible())) return true;
             if (!Recover(*Host,*Coordinator,*Root)) return Fail(TEXT("Could not recover the saved quickstep"));
             Step=3;
         }
@@ -116,6 +118,8 @@ public:
                 !C->SampleCombat.IsBound() && !C->ConsumeAttack.IsBound() && Camera->GetFinalAim() &&
                 Camera->GetFinalAim()->Binding==Key && Camera->GetFinalAim()->WorldSeconds==Saved.LogicalSeconds &&
                 Camera->GetFinalAim()->bFirstPerson==(Saved.FirstPerson!=0))) return true;
+            if (!Test.TestTrue(TEXT("The restored first-person quickstep stays hidden before uncover"),
+                Saved.FirstPerson && C->GetSilhouetteForTest() && !C->GetSilhouetteForTest()->IsVisible())) return true;
             C->ConsumeAttack.BindLambda([this](const FPlayerAttackIntent&){++Attacks;return true;});
             Step=4;
         }
