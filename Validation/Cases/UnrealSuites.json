@@ -9,6 +9,7 @@
     {"Name": "late", "Host": "Viewport", "Cases": ["UEgame.B06.World.LateAftermath"]},
     {"Name": "witness", "Host": "Viewport", "Cases": ["UEgame.B06.World.WitnessedFailure"]},
     {"Name": "defeat", "Host": "Viewport", "Cases": ["UEgame.B06.World.PlayerDefeat"]},
+    {"Name": "teacherreturn", "Host": "Viewport", "Cases": ["UEgame.B10.World.TeacherReturn"]},
     {"Name": "occluded", "Host": "Viewport", "Cases": ["UEgame.B06.World.OccludedAftermath"]},
     {"Name": "standby", "Host": "Viewport", "Cases": ["UEgame.B09.EraRecovery.Standby"]},
     {"Name": "EraRecovery", "Host": "Viewport", "Cases": ["UEgame.B09.EraRecovery.Rollback", "UEgame.B09.EraRecovery.Resume"]},
