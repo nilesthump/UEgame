@@ -224,4 +224,149 @@ bool FEnvironmentRecoveryCheck::RunTest(const FString&)
     return TestTrue(TEXT("Only the rebound driver can consume another prefix"),
         F.World->BindCombat(F.Port) && F.Commit() && State.Clock.seconds>Value->Runtime.Clock.seconds);
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnvironmentRainRecoveryCheck,"UEgame.B09.World.RainRecovery",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FEnvironmentRainRecoveryCheck::RunTest(const FString&)
+{
+    using namespace experiment;
+    using namespace experiment::checkpoint;
+    constexpr double Step=.25,IgnitedAt=179.25,Lifetime=230.,DryAt=330.;
+    FEnvironmentFixture F;
+    if (!TestTrue(TEXT("A standing tree with enough fuel to outlast the storm"),
+        F.Open(Step,Lifetime) && F.World->ReadEnvironment().Materials.size()==3))
+        return false;
+    auto& Input=F.Forest.Input;
+    Input.Seconds=Step;
+    const auto& State=F.World->ReadEnvironment();
+    const auto Trunk=State.Materials.front();
+    const auto Target=F.Forest.Origin+FVector(0,0,400);
+
+    // Each accepted prefix must consume exactly the elapsed burn time. The
+    // checkpoint and its uninterrupted reference both use this same live port.
+    const auto AdvanceTo=[&](double Until)
+    {
+        for (double T=State.Clock.seconds+Step;T<=Until;T+=Step)
+        {
+            const unsigned Events=T<180 ? 0u : T<300 ? 1u : 2u;
+            if (!F.Commit() || State.Clock.seconds!=T || State.Clock.schedule!=RainSchedule::Rescue ||
+                State.Clock.rainEvents!=Events || State.Materials.size()!=3) return false;
+            const double Wet=T<180 ? 0. : T<300 ? 1. : (DryAt-T)/(DryAt-300.);
+            for (const auto& Material:State.Materials)
+                if (!FMath::IsNearlyEqual(Material.wetness,Wet,1.e-8)) return false;
+            const auto& Fuel=State.Materials.front();
+            const double Burned=FMath::Clamp(T-IgnitedAt,0.,300.-IgnitedAt);
+            const bool bBurning=T>=IgnitedAt && T<300;
+            if (Fuel.id!=Trunk.id || Fuel.kind!=FuelKind::Wood || (Fuel.intensity>0)!=bBurning ||
+                !FMath::IsNearlyEqual(Fuel.charred,Burned/Lifetime,1.e-8) ||
+                !FMath::IsNearlyEqual(Fuel.remaining,Trunk.capacity*(1.-Burned/Lifetime),1.e-6)) return false;
+        }
+        return State.Clock.seconds==Until;
+    };
+    if (!TestTrue(TEXT("Dry lead-in"),AdvanceTo(IgnitedAt-Step))) return false;
+    F.Fire(Target);
+    if (!TestTrue(TEXT("The mid-storm cut contains the first rain event and real burn history"),
+        AdvanceTo(240.) && State.Clock.rainEvents==1 && !State.History.empty() &&
+        State.Materials.front().source==IgnitionSource::Fireball &&
+        FMath::IsNearlyEqual(State.Materials.front().intensity,.5,1.e-8))) return false;
+
+    auto& Env=F.World->GetCheckpointParticipant();
+    auto& Trees=F.Forest.Trees->GetCheckpointParticipant();
+    const CaptureBarrier Barrier{17,0,31,32,1,State.Clock.seconds};
+    const std::array Versions{Env.GetVersion(),Trees.GetVersion()};
+    const std::array Entities{EntityVersion{1000,1,EntityState::Present,true},
+        EntityVersion{100000,1,EntityState::Present,true},EntityVersion{100001,1,EntityState::Present,true}};
+    const CheckpointManifest Manifest{Barrier,6,Versions,Entities};
+    FreezeProof EnvProof,TreeProof;
+    if (!TestTrue(TEXT("Rain and fuel freeze on the same prefix as tree collision"),
+        Trees.FreezeForCapture(Barrier,TreeProof)==StepResult::Done &&
+        Env.FreezeForCapture(Barrier,EnvProof)==StepResult::Done && !F.Port.PreparePrefix(Input))) return false;
+    const auto SavedEnv=Env.CaptureCheckpointValue(Manifest,EnvProof);
+    const auto SavedTree=Trees.CaptureCheckpointValue(Manifest,TreeProof);
+    Env.ReleaseFreeze(Barrier);
+    Trees.ReleaseFreeze(Barrier);
+    TArray<uint8> EnvBytes,TreeBytes;
+    if (!TestTrue(TEXT("Encode the paired wet checkpoint"),SavedEnv && SavedTree &&
+        FEnvironmentCheckpointValue::Encode(*SavedEnv,EnvBytes) && FTreeCheckpointValue::Encode(*SavedTree,TreeBytes)))
+        return false;
+    const auto Wet=FEnvironmentCheckpointValue::Decode(EnvBytes);
+    const auto Tree=FTreeCheckpointValue::Decode(TreeBytes);
+    const RestoreKey Key{17,31,33,1,34};
+    if (!TestTrue(TEXT("The original timeline consumes the rain end once and extinguishes the fire"),
+        Wet && Tree && Wet->Runtime==State && AdvanceTo(300.) && State.Clock.rainEvents==2)) return false;
+    auto Uninterrupted=State;
+    if (!TestTrue(TEXT("Restore the earlier wet prefix after the original timeline has stopped raining"),
+        Env.ValidateCheckpointValue(*Wet,Manifest,Key) && Trees.ValidateCheckpointValue(*Tree,Manifest,Key) &&
+        Env.CancelAndDrain(Key)==StepResult::Done && Trees.CancelAndDrain(Key)==StepResult::Done &&
+        Env.RestoreCheckpointValue(*Wet,Manifest,Key)==StepResult::Done &&
+        Trees.RestoreCheckpointValue(*Tree,Manifest,Key)==StepResult::Done &&
+        Trees.RebuildBindings(Key)==StepResult::Done && Env.RebuildBindings(Key)==StepResult::Done &&
+        Trees.CaptureReadiness(Key) && Env.CaptureReadiness(Key))) return false;
+
+    // Recovery changes only the lease generation. A stale driver and an
+    // already committed contact group must both be rejected before re-entry.
+    auto Expected=Wet->Runtime;
+    Expected.Lease.Recovery=Key.recoveryGeneration;
+    Uninterrupted.Lease.Recovery=Key.recoveryGeneration;
+    Input.Recovery=Key.recoveryGeneration;
+    Input.Group=Expected.Group+1;
+    if (!TestTrue(TEXT("The old combat port cannot advance the restored rain"),
+        State==Expected && !F.Port.PreparePrefix(Input) && F.World->BindCombat(F.Port))) return false;
+    --Input.Group;
+    const auto Duplicate=F.Port.PreparePrefix(Input);
+    F.Port.AbortPrefix();
+    ++Input.Group;
+    if (!TestTrue(TEXT("Neither a replayed group nor a second binding rebuild consumes weather or fuel"),
+        !Duplicate && Env.RebuildBindings(Key)==StepResult::Done && State==Expected &&
+        AdvanceTo(300.) && State==Uninterrupted)) return false;
+
+    // At 300 the fire is out but the tree is still fully wet. Separate
+    // projectile identities disambiguate the last wet hit from the dry one.
+    if (!TestTrue(TEXT("The recovered tree dries gradually"),AdvanceTo(DryAt-2*Step))) return false;
+    Input.Ignitions.Add({{{17,25,1},13},9901,Target,7});
+    if (!TestTrue(TEXT("The last wet impact cannot restart the fire"),AdvanceTo(DryAt-Step) &&
+        State.Materials.front().wetness>0 && State.History==Uninterrupted.History)) return false;
+    Input.Ignitions.Add({{{17,25,1},14},9902,Target,7});
+    const double Left=Lifetime-(300.-IgnitedAt);
+    if (!TestTrue(TEXT("A fresh impact on the first dry boundary reignites only the remaining fuel"),
+        F.Commit() && State.Clock.seconds==DryAt && State.Clock.rainEvents==2 &&
+        !State.Materials.front().wetness && State.Materials.front().intensity>0 &&
+        State.Materials.front().source==IgnitionSource::Fireball &&
+        FMath::IsNearlyEqual(State.Materials.front().remaining/State.Materials.front().rate,Left,1.e-6)))
+        return false;
+
+    constexpr uint64 Token=92;
+    if (!TestTrue(TEXT("A late success hands the live fire to settlement on the restored generation"),
+        F.Transition->BeginSettlement(*F.World,Token,{17,1,1,2},{}) && !F.Port.PreparePrefix(Input) &&
+        !F.Transition->PumpSettlement(Token,0) && !F.World->ReadOutcome())) return false;
+    for (int32 I=0;I<512 && F.Transition->GetStage()==EEnvironmentStage::SettlingOldEra;++I)
+    {
+        if (!TestTrue(TEXT("No old rain event replays during late settlement"),
+            F.Transition->PumpSettlement(Token,1) && State.Clock.rainEvents==2 &&
+            State.Clock.schedule==RainSchedule::Rescue && !State.Materials.empty())) return false;
+        const auto& Fuel=State.Materials.front();
+        const double SecondsLeft=FMath::Max(0.,DryAt+Left-State.Clock.seconds);
+        if (!TestTrue(TEXT("Settlement consumes only dry residual fuel, even across burn thinning"),
+            Fuel.kind==FuelKind::Wood && Fuel.id.lineage==Trunk.id.lineage && Fuel.wetness==0 &&
+            (SecondsLeft<=1.e-6 || Fuel.intensity>0) &&
+            FMath::IsNearlyEqual(Fuel.remaining/Fuel.rate,SecondsLeft,1.e-6))) return false;
+    }
+    const auto* Outcome=F.World->ReadOutcome();
+    if (!TestTrue(TEXT("The old era seals at fuel exhaustion and retains the second burn"),
+        Outcome && F.Transition->GetStage()==EEnvironmentStage::PreparingLayout &&
+        State.Mode==EEnvironmentMode::Sealed && Outcome->key.token==Token && Outcome->key.recovery==1 &&
+        Outcome->clock==State.Clock && FMath::IsNearlyEqual(Outcome->clock.seconds,DryAt+Left,1.e-6) &&
+        Outcome->materials==State.Materials && Outcome->history==State.History &&
+        !Outcome->materials.front().remaining && !Outcome->materials.front().intensity &&
+        Outcome->materials.front().charred==1 && F.Forest.Find() && F.Forest.Find()->Geometry() &&
+        F.Forest.Find()->Geometry()->IsQueryCollisionEnabled()))
+        return false;
+    bool bLateDamage=false;
+    for (const auto& Mark:Outcome->history)
+        if (Mark.source==Trunk.id && Mark.severity==1 &&
+            FMath::IsNearlyEqual(Mark.last,Outcome->clock.seconds,1.e-6)) bLateDamage=true;
+    AddInfo(FString::Printf(TEXT("Rain restored at %.2fs, stopped at %.2fs, dry hit %.2fs, sealed %.6fs"),
+        Expected.Clock.seconds,Uninterrupted.Clock.seconds,DryAt,Outcome->clock.seconds));
+    return TestTrue(TEXT("Damage history includes fuel exhausted after the rain"),bLateDamage);
+}
 #endif

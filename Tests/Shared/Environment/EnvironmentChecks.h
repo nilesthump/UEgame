@@ -70,6 +70,11 @@ inline bool EnvironmentRainAndDrying() {
         !EnvironmentRules::Integrate(clock,policy,fuel,329.99) || ignite(2,IgnitionSource::Fireball)!=0 ||
         !EnvironmentRules::Integrate(clock,policy,fuel,330) || fuel[2].intensity!=0 ||
         ignite(2,IgnitionSource::Fireball)!=1 || EnvironmentRules::CanSealOldEra(clock,{},fuel)) return false;
+    const auto rekindled = fuel[2];
+    if (!EnvironmentRules::Integrate(clock,policy,fuel,330.25) || clock.rainEvents!=2 ||
+        fuel[2].wetness!=0 || fuel[2].intensity<rekindled.intensity ||
+        std::abs(fuel[2].remaining-(rekindled.remaining-.25*rekindled.rate))>1.e-9 ||
+        EnvironmentRules::CanSealOldEra(clock,{330},fuel)) return false;
     return EnvironmentRules::Integrate(clock,policy,fuel,840) && fuel[2].remaining==0 &&
         ignite(2,IgnitionSource::Fireball)==0 && EnvironmentRules::CanSealOldEra(clock,{330},fuel);
 }
