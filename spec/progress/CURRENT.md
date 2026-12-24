@@ -4,7 +4,7 @@
 
 ## 工作包状态
 
-B00、B01、B02、B14 已集成。当前主线是 [PR #69](https://github.com/nilesthump/UEgame/pull/69) 的 `a3b857c`，合入倒地观察遮挡、世界声音运行时、设置恢复及视角切换呈现采样工具。[PR #68](https://github.com/nilesthump/UEgame/pull/68) 的 `352142b`，已复核正式救援、三路文字回访、跨进程恢复和未救援结局。[PR #67](https://github.com/nilesthump/UEgame/pull/67) 的 `a980554`，战斗组件和会话绑定、回访组件、七条定稿文本及对白请求已合入。B06 战斗接口已完成主线复核。[PR #66](https://github.com/nilesthump/UEgame/pull/66) 的 `85910bf`，已接收并复核 B05 玩家快照、B12 续存与遮罩、B06 战斗核心、B10 回访方向及媒体规则。[PR #65](https://github.com/nilesthump/UEgame/pull/65) 的 `e53a29d`，已接入玩家输入、相机、导航、音频运行时和存档恢复。B05 接口已在主线复核，B06 与 B10 启动。上批 [PR #64](https://github.com/nilesthump/UEgame/pull/64) 的 `7b6489f`，已接收导航几何和参数、跨进程存档发布、快照编解码及领域冻结与恢复组件。[PR #63](https://github.com/nilesthump/UEgame/pull/63) 接收导航投影规则和音量分组资产。[PR #62](https://github.com/nilesthump/UEgame/pull/62) 的共用移动已通过主线实景复核，B05 已开始实施。[PR #61](https://github.com/nilesthump/UEgame/pull/61) 接收七项动作音修订和 B12 技术终止及回退规则。B03 地表与小地图已完成主线复核，导航与弹道共用空间的跨域验证随 B04 和 B06 推进。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
+B00、B01、B02、B14 已集成。当前主线是 [PR #70](https://github.com/nilesthump/UEgame/pull/70) 的 `32ac65d`，已复核原世界重开、三路结局、玩家战死及先见教师的回访。[PR #69](https://github.com/nilesthump/UEgame/pull/69) 的 `a3b857c`，合入倒地观察遮挡、世界声音运行时、设置恢复及视角切换呈现采样工具。[PR #68](https://github.com/nilesthump/UEgame/pull/68) 的 `352142b`，已复核正式救援、三路文字回访、跨进程恢复和未救援结局。[PR #67](https://github.com/nilesthump/UEgame/pull/67) 的 `a980554`，战斗组件和会话绑定、回访组件、七条定稿文本及对白请求已合入。B06 战斗接口已完成主线复核。[PR #66](https://github.com/nilesthump/UEgame/pull/66) 的 `85910bf`，已接收并复核 B05 玩家快照、B12 续存与遮罩、B06 战斗核心、B10 回访方向及媒体规则。[PR #65](https://github.com/nilesthump/UEgame/pull/65) 的 `e53a29d`，已接入玩家输入、相机、导航、音频运行时和存档恢复。B05 接口已在主线复核，B06 与 B10 启动。上批 [PR #64](https://github.com/nilesthump/UEgame/pull/64) 的 `7b6489f`，已接收导航几何和参数、跨进程存档发布、快照编解码及领域冻结与恢复组件。[PR #63](https://github.com/nilesthump/UEgame/pull/63) 接收导航投影规则和音量分组资产。[PR #62](https://github.com/nilesthump/UEgame/pull/62) 的共用移动已通过主线实景复核，B05 已开始实施。[PR #61](https://github.com/nilesthump/UEgame/pull/61) 接收七项动作音修订和 B12 技术终止及回退规则。B03 地表与小地图已完成主线复核，导航与弹道共用空间的跨域验证随 B04 和 B06 推进。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
 
 当前任务共用既有分支 `pipeline/maintenance` 和完整工作树 `.worktrees/pipelines/maintenance`。集成协调者独占进度、任务表及 Git 索引，按功能分开提交。下列分工按集成基线记录。
 
@@ -135,6 +135,10 @@ B05、B15 由 `probe13` 在同一草案目录的 `Private/World/Player/Experimen
 
 B08 由 `tree13` 在同一草案目录的 `Private/World/Trees/TreeMotionComponent.cpp` 和 `Private/Tests/Trees/TreeWorldChecks.cpp` 准备树桩与径向下落间隙的修正和断言。由协调者安排新旧版倒木、遮挡和恢复对照。
 
+### 32ac65d 后的联合复核
+
+[PR #70](https://github.com/nilesthump/UEgame/pull/70) 已合入主线 `32ac65d`。继续使用 `pipeline/maintenance` 与 `.worktrees/pipelines/maintenance`。协调者接收上列草案，独占套件登记、性能脚本、进度、验收记录及 Git 索引。B03、B04 与 B06 共用空间的实测由 `audit15gaps` 在 `.build/field13-input` 下的 `Source/UEgame/Private/Tests/Combat/CombatVictoryChecks.cpp` 准备，仅为已有正式救援场景增加观测。
+
 ## B01 集成记录
 
 核心/集成负责人从 `.worktrees/pipelines/ops` 的 `pipeline/ops@47485c8` 接手，main 基线为 [PR #55](https://github.com/nilesthump/UEgame/pull/55) 的 `f24f8ce`。原产品候选 `b58e07d` 和独立验收 `df15b96` 均已保留。`3720433` 同步基线及验收记录，`6f90dd2` 处理竞争 Director 的装配和输入，`f0a7d2a` 处理灰盒参与者和输入延迟就绪。两项修复分别提交并在提交前通过实景用例和独立审查。
@@ -153,3 +157,5 @@ B08 由 `tree13` 在同一草案目录的 `Private/World/Trees/TreeMotionCompone
 | [CMakeLists.txt](../../CMakeLists.txt) 的 CTest 注册 | B14 维护共享用例清单，根构建文件由集成负责人串行修改。 |
 
 首批 8 个 ID 共享前缀 `B01.Session.`，依次为 `WorldReady`、`IndependentStarts`、`FactIdentityAndDelivery`、`StableBatchDeathPriority`、`AftermathAndMissingMethod`、`EffectEligibility`、`TimeSkipReceipts`、`RevisitContentReceipts`。Session 用例实现、其余 Bootstrap 世界用例及 UE 装配仍按 B01 的领域与集成归属维护。B14 在 `WorldTests/Framework` 实施 UE 宿主与输入、文件故障场景。
+
+在合入本批之前，后续用例仅在本工作树的 `.build/field14-input` 镜像目录准备。B06 的 `audit15gaps` 负责 `Source/UEgame/Private/Tests/Combat/CombatWorldChecks.cpp` 和同目录的 `CombatWorldFixture.h`，核对靠近边界的真实石弹扫掠。B08 的 `tree13` 负责 `Source/UEgame/Private/ExperimentCore/src/Trees/TreeCutRules.cpp` 和 `Tests/Shared/Trees/TreeCutChecks.h`，核对原切面与分裂后同刀额度。B08 的 `b08save` 负责 `Source/UEgame/Private/World/Trees/TreeCheckpointParticipant.cpp` 和 `Source/UEgame/Private/Tests/Trees/TreeRecoveryCheck.cpp`，检查谱系与额度的配对恢复。集成者在前批复核后串行回收并实测。
