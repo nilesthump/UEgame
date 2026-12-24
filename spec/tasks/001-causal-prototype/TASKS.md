@@ -51,16 +51,16 @@
 | B00 | 工具链和构建契约 | 工具链/集成 | 初始化规范可读；实际工具准备按后续实施安排 | Integrated：安装与隔离工具链smoke证据经PR #3集成，canonical复核通过 |
 | B01 | 最小纵向骨架与核心流程 | 核心/集成 | B00 | Integrated。[PR #56](https://github.com/nilesthump/UEgame/pull/56) 将产品候选 `f0a7d2a` 合入 main（`091c901`），集成复核完成，共享检查入口已[移交 B14](../../progress/CURRENT.md)。见 [B01 交接](B01-HANDOFF.md)。 |
 | B02 | 跨域接口基线 | 接口/集成 | B01；先固定契约再开放领域并行 | Integrated，[PR #58](https://github.com/nilesthump/UEgame/pull/58) 合入 `89f1ba1`，已完成主线[独立复核](../../evidence/evidence.md)。 |
-| B03 | 球面世界与小地图 | 世界/地图 | B02 | InProgress。[#60](https://github.com/nilesthump/UEgame/pull/60) 的地表、碰撞和小地图已在主线复核。[移动、导航和石弹同帧观测](../../evidence/evidence.md#球面移动导航和石弹的同帧复核)已实测，待主线复核。 |
-| B04 | 球面导航与共用移动 | 导航/移动 | B02、B03 | InProgress。共用移动已在 [#62](https://github.com/nilesthump/UEgame/pull/62) 合入并通过主线实景复核，球面导航投影已在 [#63](https://github.com/nilesthump/UEgame/pull/63) 合入。[#65](https://github.com/nilesthump/UEgame/pull/65) 的导航跟随与恢复已在主线复核，[倒木追击与改道](../../evidence/evidence.md#倒木追击和雨界切削)已实测，待主线复核。 |
-| B05 | 玩家输入、相机与闪避 | 玩家控制 | B02、B03、B04 的共用移动接口 | InProgress。[#65](https://github.com/nilesthump/UEgame/pull/65) 的控制、视口、瞄准、落地及取消接口已在主线复核。角色快照与恢复已在主线复核，三条正式路线采用模拟键鼠。第三人称轮廓、闪避姿态和视轴遮挡已实测，另有[三种输入的显示记录](../../evidence/evidence.md#转向起步与视角切换的呈现诊断)。 |
-| B06 | 战斗、弹道与有序结算 | 战斗 | B02、B03、B05 的输入/瞄准/落地接口 | InProgress。`combat` 由 `e53a29d` 启动。核心已合入。三路真实战斗、回访战斗与未救援结局已在主线复核。另已实测玩家战死。 |
-| B07 | 哥布林与遭遇行为 | AI/遭遇 | B02、B04、B06 | InProgress。`goblin` 由 `a980554` 启动，共同目标、受阻转徒手与原棒重试、退役名册恢复已实测。已补抱头坐姿、冻结及目击失败后的倒地表现。 |
-| B08 | 树木切削、几何和木体运动 | 木体几何 | B02、B03、B06；导航消费接口取 B04 | InProgress。`trees` 由 `a980554` 启动，正式地图镇中挥剑的切口与导航更新已在主线复核。[树桩间隙、倾斜与高处截断](../../evidence/evidence.md#倒木追击和雨界切削)已复测。 |
-| B09 | 火雨湿、材料环境与年代交接 | 环境 | B02、B03、B06；与 B08 按已固定事务接口并行 | InProgress。协调者由 `a980554` 启动，已实测火雨、跨年代结算、待命恢复及小镇冷读。[第三刀在开雨边界失败与重试](../../evidence/evidence.md#倒木追击和雨界切削)已复测。 |
+| B03 | 球面世界与小地图 | 世界/地图 | B02 | Integrated，`7b64188` 已完成[主线复核](../../evidence/evidence.md#7b64188-主线复核)。[#60](https://github.com/nilesthump/UEgame/pull/60) 的地表、碰撞和小地图已在主线复核。[移动、导航和石弹同帧观测](../../evidence/evidence.md#球面移动导航和石弹的同帧复核)已在主线实测。 |
+| B04 | 球面导航与共用移动 | 导航/移动 | B02、B03 | Integrated，`7b64188` 已完成[主线复核](../../evidence/evidence.md#7b64188-主线复核)。共用移动已在 [#62](https://github.com/nilesthump/UEgame/pull/62) 合入并通过主线实景复核，球面导航投影已在 [#63](https://github.com/nilesthump/UEgame/pull/63) 合入。[#65](https://github.com/nilesthump/UEgame/pull/65) 的导航跟随与恢复已在主线复核，[倒木追击与改道](../../evidence/evidence.md#倒木追击和雨界切削)已在主线实测。 |
+| B05 | 玩家输入、相机与闪避 | 玩家控制 | B02、B03、B04 的共用移动接口 | Integrated，`7b64188` 已完成[主线复核](../../evidence/evidence.md#7b64188-主线复核)。[#65](https://github.com/nilesthump/UEgame/pull/65) 的控制、视口、瞄准、落地及取消接口已在主线复核。角色快照与恢复已在主线复核，三条正式路线采用模拟键鼠。第三人称轮廓、闪避姿态和视轴遮挡已实测，另有[三种输入的显示记录](../../evidence/evidence.md#转向起步与视角切换的呈现诊断)。 |
+| B06 | 战斗、弹道与有序结算 | 战斗 | B02、B03、B05 的输入/瞄准/落地接口 | InProgress。`combat` 由 `e53a29d` 启动。核心已合入。三路真实战斗、回访战斗与未救援结局已在主线复核。另已实测玩家战死、[高纬球扫与落地恢复](../../evidence/evidence.md#高纬度弹道与落地恢复)。 |
+| B07 | 哥布林与遭遇行为 | AI/遭遇 | B02、B04、B06 | Integrated，`7b64188` 已完成[主线复核](../../evidence/evidence.md#7b64188-主线复核)。`goblin` 由 `a980554` 启动，共同目标、受阻转徒手与原棒重试、退役名册恢复已实测。已补抱头坐姿、冻结及目击失败后的倒地表现。 |
+| B08 | 树木切削、几何和木体运动 | 木体几何 | B02、B03、B06；导航消费接口取 B04 | InProgress。`trees` 由 `a980554` 启动，正式地图镇中挥剑的切口与导航更新已在主线复核。[倒木扫掠](../../evidence/evidence.md#倒木追击和雨界切削)已在主线复核，[跨断面额度和恢复](../../evidence/evidence.md#同一刀在断面上的额度与跨树恢复)已实测。 |
+| B09 | 火雨湿、材料环境与年代交接 | 环境 | B02、B03、B06；与 B08 按已固定事务接口并行 | InProgress。协调者由 `a980554` 启动，已实测火雨、跨年代结算、待命恢复及小镇冷读。[开雨边界失败与重试](../../evidence/evidence.md#倒木追击和雨界切削)已在主线复核，[雨中恢复与干燥重燃](../../evidence/evidence.md#雨中恢复与干燥重燃)已实测。 |
 | B10 | 回访、叙事与媒体聚合 | 回访内容 | B02、B03、B05 的控制/视口接口 | InProgress。`revisit` 由 `e53a29d` 启动。三路主动静音与结果导出已实测，已补教师优先与返回重播，正式语音待接入。 |
 | B11 | 音频运行时与语音实例 | 音频运行时 | B02；最终绑定依赖 B10 的文本清单、B13 资源 | InProgress。已复核回访音频代次和语音二次冻结，已接入移动、战斗、木体、火雨与年代声音帧，正式素材待设备听辨与导入。 |
-| B12 | 完整快照、文件提交与恢复 | 持久化/恢复 | B02；各领域装入接入随 B03–B11 交付 | InProgress。已在主线复核救援冷读、回访自动回退和继续点恢复，已实测技术包跨进程写读及原世界成功、失败后手动重开。 |
+| B12 | 完整快照、文件提交与恢复 | 持久化/恢复 | B02；各领域装入接入随 B03–B11 交付 | InProgress。已在主线复核救援冷读、回访自动回退和继续点恢复，已实测技术包跨进程写读、成功与失败后手动重开及[继续点写入故障](../../evidence/evidence.md#继续点写入故障)。 |
 | B13 | 独立声音素材准备 | 素材 agent | B02；对白须 B10 的准确文本/版本；B11 资源需求 | InProgress。16 个世界音效保留当前版，`e4031bf` 交付七份对白源。设备听辨、导入和包内试听待验。 |
 | B14 | 四层验收工具、共享检查与证据 | 验证集成 | B00、B01；随各领域加入用例 | Integrated。[#59](https://github.com/nilesthump/UEgame/pull/59) 合入，主线工具验收见 [PROD-B14](../../evidence/evidence.md)。后续领域用例继续由此入口注册。 |
 | B15 | 全场集成、性能及交付验收 | 总集成/验证 | B00–B14 所需交付；实际本人反馈另行取得 | 已执行[主线包 14 项自动化](../../evidence/evidence.md#32ac65d-主线复核)和视口呈现采样。全场性能、正式声音、独立包人工操作和本人反馈待验。 |
