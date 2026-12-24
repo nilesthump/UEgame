@@ -1,4 +1,5 @@
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Tests/Combat/RescueTransitionTrace.h"
 #include "Combat/ExperimentCombatWorldComponent.h"
 #include "Combat/ExperimentCombatantComponent.h"
 #include "Combat/ExperimentProjectile.h"
@@ -35,6 +36,7 @@ namespace
 class FPlayMagicRescue final : public IAutomationLatentCommand
 {
     FAutomationTestBase& Test;
+    FRescueTransitionTrace TransitionTrace;
     TWeakObjectPtr<AExperimentWorldDirector> Director;
     TWeakObjectPtr<ACharacter> Child;
     TArray<TWeakObjectPtr<ACharacter>> Enemies;
@@ -62,9 +64,21 @@ class FPlayMagicRescue final : public IAutomationLatentCommand
         bWalking=bCharging=false;
     }
 
+    void AbortInput()
+    {
+        if (!bWalking && !bCharging) return;
+        auto* World=Director.IsValid() ? Director->GetWorld() : nullptr;
+        auto* PC=World ? Cast<AExperimentPlayerController>(World->GetFirstPlayerController()) : nullptr;
+        if (!IsValid(PC)) return;
+        // A normal rock release commits a cast. Cancel before sending cleanup edges.
+        PC->InterruptPlayerInput(EPlayerInterruption::Focus);
+        Release();
+    }
+
     bool Fail(const FString& Why)
     {
-        Release();
+        TransitionTrace.Report(Test);
+        AbortInput();
         Test.AddError(FString::Printf(TEXT("RescueVictory stage=%d casts=%d threats=%d %s"),
             Step,Attempts,LastLiving,*Why));
         return true;
@@ -144,7 +158,7 @@ class FPlayMagicRescue final : public IAutomationLatentCommand
 public:
     FPlayMagicRescue(FAutomationTestBase& In,AExperimentWorldDirector& World,bool bOnlyRescue=false)
         : Test(In),Director(&World),Deadline(FPlatformTime::Seconds()+100.),bStopAtSkip(bOnlyRescue) {}
-    ~FPlayMagicRescue() { Release(); }
+    ~FPlayMagicRescue() { AbortInput(); }
 
     bool Update() override
     {
@@ -193,7 +207,11 @@ public:
         {
             if (!View.threatDiscoveredAt) return false;
             Release();
-            if (View.firstAttackAt || View.magicUsed || View.swordUsed) return Fail(TEXT("Discovery must precede combat"));
+            if (View.firstAttackAt || View.magicUsed || View.swordUsed)
+                return Fail(FString::Printf(TEXT("Discovery must precede combat: discovered=%.6f firstAttack=%.6f magic=%d sword=%d"),
+                    View.threatDiscoveredAt->engineWorldSeconds,
+                    View.firstAttackAt ? View.firstAttackAt->engineWorldSeconds : -1.,
+                    int32(View.magicUsed),int32(View.swordUsed)));
             ++Step;
         }
         if (Step==2)
@@ -237,6 +255,7 @@ public:
         {
             if (View.phase==Phase::TimeSkip)
             {
+                TransitionTrace.Observe(*Hero->GetWorld(),World.Token);
                 if (Hero->CanPlay() || View.revisitStartedAt) return Fail(TEXT("Gameplay reopened during settlement"));
                 const auto* Presentation=Director->GetPresentation();
                 if (!Presentation) return Fail(TEXT("No transition presentation"));
@@ -247,6 +266,7 @@ public:
                     !Presentation->IsCovered(World.Token,Key.RecoveryGeneration+1)) bRevealing=true;
                 return false;
             }
+            TransitionTrace.Report(Test);
             if (View.phase!=Phase::Revisit || !View.revisitStartedAt || !bRevealing)
                 return Fail(TEXT("Missing painted cover or town reveal before revisit"));
             if (!Hero->CanPlay() || !PC->HasGameplayControl() || !Recovery->AllowsGameplay()) return false;

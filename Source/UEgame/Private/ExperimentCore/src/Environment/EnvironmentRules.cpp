@@ -111,7 +111,9 @@ bool EnvironmentRules::Integrate(EnvironmentClock& clock, const EnvironmentPolic
                 if (stop >= clock.seconds + fuel.remaining / fuel.rate) fuel.remaining = 0;
                 else fuel.remaining = std::max(0.0, fuel.remaining - dt * fuel.rate);
                 fuel.charred = std::max(fuel.charred, 1.0 - fuel.remaining / fuel.capacity);
-                const double rainTime = rescue ? std::max(0.0, stop - std::max(180.0, clock.seconds)) : 0.0;
+                // After drying, the rescue clock keeps running but rain no longer attenuates new fires.
+                const double rainTime = rescue ?
+                    std::max(0.0, std::min(300.0, stop) - std::max(180.0, clock.seconds)) : 0.0;
                 fuel.intensity = std::min(1.0, fuel.intensity + policy.growthPerSecond * (dt - rainTime));
                 if (rainTime > 0)
                     fuel.intensity = std::min(fuel.intensity * std::exp(-policy.rainDecay * rainTime), RainCap(stop));

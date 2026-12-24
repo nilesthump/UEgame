@@ -1,7 +1,9 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Tests/Combat/CombatWorldFixture.h"
+#include "Combat/ExperimentProjectile.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "EngineUtils.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 
@@ -56,10 +58,124 @@ bool FCombatRelativeCheck::RunTest(const FString&)
     return true;
 }
 
+namespace
+{
+bool CheckBoundaryFlights(FAutomationTestBase& Test)
+{
+    using Map=FCombatDataMapper;
+    using Path=experiment::LatitudeTrajectory;
+    TArray<FCombatIgnition> Ignitions;
+    FCombatEnvironmentPort Port;
+    Port.CutLimitCm=5.;
+    Port.PreparePrefix=[](const FCombatEnvironmentSpan& Span){return TOptional<double>(Span.Seconds);};
+    Port.CommitPrefix=[&](const FCombatEnvironmentSpan& Span){Ignitions.Append(Span.Ignitions);return true;};
+    Port.AbortPrefix=[]{};
+    FCombatWorldFixture F;
+    if (!Test.TestTrue(TEXT("The high-latitude cap admits the full configured range"),
+        F.Open({750,0,0},{900,130,0},{1200,650,0},{},MoveTemp(Port),48.))) return false;
+    const auto& Frame=*F.Root->GetResolvedFrame();
+    const FVector Center=Map::Centimeters(Frame.centerMeters);
+    const FVector East=Map::ToVector(Frame.east);
+    const FVector Up=Map::ToVector(Frame.up).RotateAngleAxis(-12.,East);
+    const FVector North=FVector::CrossProduct(Up,East);
+    TArray<const UBoxComponent*> Walls;
+    F.Root->GetAirWalls(Walls);
+    const UBoxComponent* NorthWall=nullptr;
+    for (const auto* Wall:Walls)
+        if (FVector::DotProduct(Wall->GetComponentLocation()-Center,Map::ToVector(Frame.north))>0.)
+            NorthWall=Wall;
+    if (!NorthWall) return false;
+
+    auto Shoot=[&](EPlayerAttack Attack,FVector Heading,double Pitch,const UPrimitiveComponent* Expected)
+    {
+        Ignitions.Reset();
+        const double Angle=FMath::DegreesToRadians(Pitch);
+        const FVector Aim=Heading*FMath::Cos(Angle)+Up*FMath::Sin(Angle);
+        // Locate the physical muzzle at 60 degrees, including the forward offset.
+        const double Radius=Frame.radiusMeters*100.+110.;
+        const double High=Radius+F.Data->MuzzleHeightCm;
+        const double Side=F.Data->MuzzleForwardCm*FMath::Cos(Angle);
+        const FVector BodyUp=(Up*FMath::Sqrt(High*High-Side*Side)-Heading*Side)/High;
+        F.Origin=Center+Radius*BodyUp;
+        if (!F.Hero->SetActorLocationAndRotation(F.Origin,FQuat::FindBetweenNormals(FVector::UpVector,BodyUp),
+            false,nullptr,ETeleportType::TeleportPhysics) || !F.Queue(Attack,Aim) || !F.Step(.01f) ||
+            F.Batches.Last().Executions.Num()!=1) return false;
+        AExperimentProjectile* P=nullptr;
+        for (TActorIterator<AExperimentProjectile> It(F.World);It;++It)
+            if (It->ReadFlight().Entity==F.NextEntity && It->ReadFlight().Action.source==Map::ToCore(F.Keys[0])) P=*It;
+        if (!P) return false;
+        const auto Flight=P->ReadFlight();
+        const auto Move=Attack==EPlayerAttack::Rock ? experiment::CombatMove::Rock : experiment::CombatMove::Fireball;
+        const auto& Launch=Flight.Launch;
+        const auto Start=Path::SampleAtDistance(Launch,0.);
+        const auto Muzzle=Map::Centimeters(Launch.muzzleMeters);
+        if (!Start || Flight.Move!=Move || Flight.bEnded || Launch.frame!=Frame || Launch.rangeMeters!=F.Data->ProjectileRangeMeters ||
+            !FMath::IsNearlyEqual(FMath::RadiansToDegrees(Start->latitudeRadians),60.,.001) ||
+            !Map::ToVector(Launch.direction).Equals(Aim,1.e-6) || !P->GetActorLocation().Equals(Muzzle,.01)) return false;
+
+        // Independently sweep the scene on a fixed 2 cm grid. Combat uses adaptive
+        // component sweeps, and receives no synthetic contacts from this fixture.
+        const auto Shape=FCollisionShape::MakeSphere(float(F.Data->ProjectileRadiusCm));
+        FCollisionQueryParams Query(NAME_None,true,F.Hero);
+        FVector From=Muzzle;
+        double FirstCm=0.;
+        for (double Cm=2.;Cm<=Launch.rangeMeters*100.;Cm+=2.)
+        {
+            const auto Sample=Path::SampleAtDistance(Launch,Cm/100.);
+            if (!Sample) return false;
+            const auto To=Map::Centimeters(Sample->positionMeters);
+            FHitResult Hit;
+            if (F.World->SweepSingleByChannel(Hit,From,To,FQuat::Identity,ECC_Visibility,Shape,Query))
+            {
+                if (Hit.GetComponent()!=Expected || Hit.bStartPenetrating) return false;
+                FirstCm=Cm-2.+2.*Hit.Time;
+                break;
+            }
+            From=To;
+        }
+        if (FirstCm<50. || FirstCm>=Launch.rangeMeters*100.) return false;
+        if (Pitch==0. && F.World->SweepTestByChannel(Muzzle,Muzzle+Aim*FirstCm,FQuat::Identity,
+            ECC_Visibility,Shape,Query)) return false;
+        int32 Ends=0;
+        FProjectileRuntime Terminal;
+        FVector FinalPose{};
+        const auto Handle=F.World->AddOnActorDestroyedHandler(FOnActorDestroyed::FDelegate::CreateLambda(
+            [&](AActor* Actor){
+                if (Actor==P) { ++Ends; Terminal=P->ReadFlight(); FinalPose=P->GetActorLocation(); }
+            }));
+        ON_SCOPE_EXIT { F.World->RemoveOnActorDestroyedHandler(Handle); };
+        const double Speed=F.Data->ProjectileSpeedCmPerSecond;
+        Test.AddInfo(FString::Printf(TEXT("60 deg latitude, pitch %.1f deg, %s first contact at %.3f cm"),
+            Pitch,*GetNameSafe(Expected),FirstCm));
+        if (!F.Step(float((FirstCm-3.)/Speed)) || Ends || !IsValid(P) || !Ignitions.IsEmpty() ||
+            !FMath::IsNearlyEqual(P->ReadFlight().Travelled*100.,FirstCm-3.,.01) ||
+            !F.Step(float(6./Speed)) || Ends!=1 || !F.Step(.05f)) return false;
+        const auto Contact=Path::SampleAtDistance(Launch,FirstCm/100.);
+        const bool bExplodes=Attack==EPlayerAttack::Fireball && Expected==F.Root->GetSurface();
+        Test.AddInfo(FString::Printf(TEXT("Projectile %llu stopped at %.3f cm, ends %d, ignitions %d"),
+            Flight.Entity,Terminal.Travelled*100.,Ends,Ignitions.Num()));
+        return Contact && Ends==1 && Terminal.bEnded && Terminal.Entity==Flight.Entity &&
+            Terminal.Action==Flight.Action && FMath::IsNearlyEqual(Terminal.Travelled*100.,FirstCm,.2) &&
+            FVector::Distance(FinalPose,Map::Centimeters(Contact->positionMeters))<=.2 &&
+            (bExplodes ? Ignitions.Num()==1 && Ignitions[0].ProjectileEntity==Flight.Entity &&
+                Ignitions[0].Action==Flight.Action && Ignitions[0].Center.Equals(FinalPose,.01) : Ignitions.IsEmpty());
+    };
+    return Test.TestTrue(TEXT("An eastbound level rock curves into the north wall while its tangent misses"),
+        Shoot(EPlayerAttack::Rock,East,0.,NorthWall)) &&
+        Test.TestTrue(TEXT("A westbound descending rock stops on the spherical ground"),
+            Shoot(EPlayerAttack::Rock,-East,-18.,F.Root->GetSurface())) &&
+        Test.TestTrue(TEXT("A steep oblique fireball reaches the nearby air wall without ignition"),
+            Shoot(EPlayerAttack::Fireball,(East+North).GetSafeNormal(),80.,NorthWall)) &&
+        Test.TestTrue(TEXT("A steep descending fireball terminates and ignites once on the actual cap"),
+            Shoot(EPlayerAttack::Fireball,(-East-North).GetSafeNormal(),-84.,F.Root->GetSurface()));
+}
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatProjectileCheck,"UEgame.B06.World.ProjectileBatch",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FCombatProjectileCheck::RunTest(const FString&)
 {
+    if (!CheckBoundaryFlights(*this)) return false;
     FCombatWorldFixture F;
     if (!TestTrue(TEXT("Bound the actual spherical collision and six NPC capsules"),
         F.Open({420,0,0},{820,105,0},{820,0,0}))) return false;
@@ -174,7 +290,8 @@ bool FCombatParryCheck::RunTest(const FString&)
     Floor.bBlockingHit=true;
     const auto Health=Victim.State.health;
     GoblinActor->Landed(Floor);
-    return TestTrue(TEXT("Further callbacks cannot reapply that launch"),F.Step(.03f) && Victim.State.health==Health);
+    if (!TestTrue(TEXT("Further callbacks cannot reapply that launch"),F.Step(.03f) && Victim.State.health==Health)) return false;
+    return F.CheckConsumedLanding(*this);
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatEncounterCheck,"UEgame.B06.World.EncounterTiming",

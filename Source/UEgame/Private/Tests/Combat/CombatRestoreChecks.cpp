@@ -2,6 +2,102 @@
 #include "Tests/Combat/CombatWorldFixture.h"
 #include "Misc/AutomationTest.h"
 
+namespace
+{
+bool RestoreCombatBindings(FAutomationTestBase& Test,FCombatWorldFixture& F,
+    const FSphericalCheckpointValue& SpatialValue,const FCombatCheckpointValue& Saved,
+    const experiment::checkpoint::CheckpointManifest& Manifest,const experiment::checkpoint::RestoreKey& Target)
+{
+    using namespace experiment::checkpoint;
+    auto& Space=F.Root->GetCheckpointParticipant();
+    auto& Combat=F.Driver->GetCheckpointParticipant();
+    if (Combat.CancelAndDrain(Target)!=StepResult::Done ||
+        Combat.RestoreCheckpointValue(Saved,Manifest,Target)!=StepResult::Done ||
+        Space.CancelAndDrain(Target)!=StepResult::Done ||
+        Space.RestoreCheckpointValue(SpatialValue,Manifest,Target)!=StepResult::Done ||
+        Space.RebuildBindings(Target)!=StepResult::Done) return false;
+    F.Driver->StopRun();
+    auto* Config=F.Hero->GetPlayerConfig();
+    FCombatWorldBindings Bind;
+    Bind.SwordEntity=20;
+    Bind.Gameplay=[](){return true;};
+    Bind.Clock=[&]{return std::optional{experiment::ExperimentMoment{F.Now,F.Now}};};
+    Bind.ReserveProjectile=[&](){return ++F.NextEntity;};
+    Bind.CommitBatch=[&](const FCombatBatch& Batch){F.Batches.Add(Batch);return true;};
+    Bind.Environment.CutLimitCm=5.;
+    for (int32 I=0;I<F.Keys.Num();++I)
+    {
+        auto& K=F.Keys[I];
+        ++K.BindingRevision;
+        ++K.RecoveryGeneration;
+        if (!I)
+        {
+            Bind.PlayerKey=K;
+            if (!Config || !F.Hero->ResetForRun(K,*F.Root,*Config,[]{return true;},[&]{return F.Now;})) return false;
+        }
+        else Bind.Participants.Add({K,F.Characters[I],I==1 ? uint64(0) : uint64(I+20)});
+        if (!F.Vital[I]->ResetForRun(K,Saved.Members[I].Life.State.role,*F.Data)) return false;
+    }
+    return Test.TestTrue(TEXT("A new generation restores the established identities without rerunning inputs"),
+        F.Driver->BindRun(*F.Hero,*F.Root,*F.Data,MoveTemp(Bind)) &&
+        Combat.RebuildBindings(Target)==StepResult::Done && Combat.RebuildBindings(Target)==StepResult::Done &&
+        Combat.CaptureReadiness(Target).has_value());
+}
+}
+
+bool FCombatWorldFixture::CheckConsumedLanding(FAutomationTestBase& Test)
+{
+    using namespace experiment::checkpoint;
+    const auto Before=Vital[2]->CaptureState();
+    if (!Test.TestTrue(TEXT("Only a real consumed launch can enter the landing checkpoint"),
+        Before.LaunchSerial==1 && Before.ConsumedLaunch==1 &&
+        Before.State.health>0 && Before.State.health<Data->GoblinHealth)) return false;
+
+    const CaptureBarrier Barrier{81,0,17,18,uint64(Batches.Num()),Now};
+    auto& Space=Root->GetCheckpointParticipant();
+    auto& Combat=Driver->GetCheckpointParticipant();
+    const DomainVersion Versions[]{Space.GetVersion(),Combat.GetVersion()};
+    std::vector<EntityVersion> Ledger;
+    for (const auto& Key:Keys) Ledger.push_back({Key.Entity,1,EntityState::Present,true});
+    for (uint64 Id=20;Id<=26;++Id) if (Id!=21) Ledger.push_back({Id,1,EntityState::Present,true});
+    const CheckpointManifest Manifest{Barrier,Root->GetSpatialRevision(),Versions,Ledger};
+    FreezeProof A,B;
+    if (!Test.TestTrue(TEXT("Freeze the two participating domains after the first landing"),
+        Space.FreezeForCapture(Barrier,A)==StepResult::Done && Combat.FreezeForCapture(Barrier,B)==StepResult::Done))
+        return false;
+    const auto Map=Space.CaptureCheckpointValue(Manifest,A);
+    const auto Actors=Combat.CaptureCheckpointValue(Manifest,B);
+    Combat.ReleaseFreeze(Barrier);
+    Space.ReleaseFreeze(Barrier);
+
+    TArray<uint8> Bytes;
+    if (!Test.TestTrue(TEXT("Serialize the completed landing"),Map && Actors && FCombatCheckpointValue::Encode(*Actors,Bytes)))
+        return false;
+    const auto Saved=FCombatCheckpointValue::Decode(Bytes);
+    const RestoreKey Target{81,17,19,1,20};
+    if (!Test.TestTrue(TEXT("The charge and its consumed serial survive the codec"),
+        Saved && Saved->Members.Num()==Keys.Num() && Saved->Members[2].Life.LaunchSerial==1 &&
+        Saved->Members[2].Life.ConsumedLaunch==1 && Combat.ValidateCheckpointValue(*Saved,Manifest,Target))) return false;
+    if (!RestoreCombatBindings(Test,*this,*Map,*Saved,Manifest,Target)) return false;
+    auto Stable=[&] {
+        const auto& After=Vital[2]->CaptureState();
+        return After.LaunchSerial==Before.LaunchSerial && After.ConsumedLaunch==Before.ConsumedLaunch &&
+            After.State.health==Before.State.health && After.State.revision==Before.State.revision &&
+            Vital[2]->GetBinding()==Keys[2] && Keys[2].RecoveryGeneration==1;
+    };
+    if (!Test.TestTrue(TEXT("Rebinding leaves the paid landing unchanged"),Stable())) return false;
+    FHitResult Duplicate;
+    Duplicate.bBlockingHit=true;
+    Characters[2]->Landed(Duplicate);
+    if (!Test.TestTrue(TEXT("The new generation ignores a repeated landing"),Step(.03f) && Stable())) return false;
+    FWorldAudioFrame Output;
+    Output.World={81,1,1};
+    Driver->AppendAudioFrame(Output);
+    Test.AddInfo(FString::Printf(TEXT("Consumed landing after restore: serial=%llu revision=%llu health=%.3f cues=%d"),
+        Before.ConsumedLaunch,Before.State.revision,Before.State.health,Output.Events.Num()));
+    return Test.TestTrue(TEXT("Neither rebuilding nor a stale landing queues another damage cue"),Output.Events.IsEmpty());
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatRestoreCheck,"UEgame.B06.World.RestoreCombat",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FCombatRestoreCheck::RunTest(const FString&)
@@ -69,37 +165,7 @@ bool FCombatRestoreCheck::RunTest(const FString&)
     if (!TestTrue(TEXT("No ended projectile can become live through a corrupted snapshot"),
         !Combat.ValidateCheckpointValue(Corrupt,Manifest,Target) && Combat.ValidateCheckpointValue(*Saved,Manifest,Target)))
         return false;
-    if (Combat.CancelAndDrain(Target)!=StepResult::Done ||
-        Combat.RestoreCheckpointValue(*Saved,Manifest,Target)!=StepResult::Done ||
-        Space.CancelAndDrain(Target)!=StepResult::Done ||
-        Space.RestoreCheckpointValue(*SpatialValue,Manifest,Target)!=StepResult::Done ||
-        Space.RebuildBindings(Target)!=StepResult::Done) return false;
-    F.Driver->StopRun();
-    auto* Config=F.Hero->GetPlayerConfig();
-    FCombatWorldBindings Bind;
-    Bind.SwordEntity=20;
-    Bind.Gameplay=[](){return true;};
-    Bind.Clock=[&]{return std::optional{experiment::ExperimentMoment{F.Now,F.Now}};};
-    Bind.ReserveProjectile=[&](){return ++F.NextEntity;};
-    Bind.CommitBatch=[&](const FCombatBatch& Batch){F.Batches.Add(Batch);return true;};
-    Bind.Environment.CutLimitCm=5.;
-    for (int32 I=0;I<F.Keys.Num();++I)
-    {
-        auto& K=F.Keys[I];
-        ++K.BindingRevision;
-        ++K.RecoveryGeneration;
-        if (!I)
-        {
-            Bind.PlayerKey=K;
-            if (!Config || !F.Hero->ResetForRun(K,*F.Root,*Config,[]{return true;},[&]{return F.Now;})) return false;
-        }
-        else Bind.Participants.Add({K,F.Characters[I],I==1 ? uint64(0) : uint64(I+20)});
-        if (!F.Vital[I]->ResetForRun(K,Saved->Members[I].Life.State.role,*F.Data)) return false;
-    }
-    if (!TestTrue(TEXT("A new generation restores the established identities without rerunning inputs"),
-        F.Driver->BindRun(*F.Hero,*F.Root,*F.Data,MoveTemp(Bind)) &&
-        Combat.RebuildBindings(Target)==StepResult::Done && Combat.RebuildBindings(Target)==StepResult::Done &&
-        Combat.CaptureReadiness(Target).has_value())) return false;
+    if (!RestoreCombatBindings(*this,F,*SpatialValue,*Saved,Manifest,Target)) return false;
     const auto& Sword=F.Driver->FindWeapon(F.Keys[0])->ReadWeapon();
     const auto& Club=F.Driver->FindWeapon(F.Keys[2])->ReadWeapon();
     if (!Sword.Swing || Sword.Swing->Cut.UsedDepth(21,7)!=3 || !Club.Swing || Club.Swing->Damaged.size()!=1 ||

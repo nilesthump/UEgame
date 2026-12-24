@@ -1,4 +1,5 @@
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Tests/Combat/RescueTransitionTrace.h"
 #include "Combat/ExperimentCombatWorldComponent.h"
 #include "Combat/ExperimentCombatantComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -34,6 +35,7 @@ namespace
 class FPlayMeleeRescue final : public IAutomationLatentCommand
 {
     FAutomationTestBase& Test;
+    FRescueTransitionTrace TransitionTrace;
     TWeakObjectPtr<AExperimentWorldDirector> Director;
     TWeakObjectPtr<ACharacter> Child;
     TArray<TWeakObjectPtr<ACharacter>> Enemies;
@@ -62,9 +64,20 @@ class FPlayMeleeRescue final : public IAutomationLatentCommand
         SetKey(Rock,bRock,false);
     }
 
+    void AbortInput()
+    {
+        if (!bForward && !bSword && !bRock) return;
+        auto* World=Director.IsValid() ? Director->GetWorld() : nullptr;
+        auto* PC=World ? Cast<AExperimentPlayerController>(World->GetFirstPlayerController()) : nullptr;
+        if (!IsValid(PC)) return;
+        PC->InterruptPlayerInput(EPlayerInterruption::Focus);
+        Release();
+    }
+
     bool Fail(const FString& Detail)
     {
-        Release();
+        TransitionTrace.Report(Test);
+        AbortInput();
         Test.AddError(FString::Printf(TEXT("Melee rescue mixed=%d stage=%d living=%d rockKills=%d "
             "swings=%d nearestCm=%.1f %s"),bMixed,Stage,Living,RockKills,Slashes,Nearest,*Detail));
         return true;
@@ -176,7 +189,7 @@ class FPlayMeleeRescue final : public IAutomationLatentCommand
 public:
     FPlayMeleeRescue(FAutomationTestBase& In,AExperimentWorldDirector& World,bool bUseRock)
         : Test(In),Director(&World),bMixed(bUseRock) {}
-    ~FPlayMeleeRescue() { Release(); }
+    ~FPlayMeleeRescue() { AbortInput(); }
 
     bool Update() override
     {
@@ -260,10 +273,12 @@ public:
         }
         if (View.phase==Phase::TimeSkip)
         {
+            TransitionTrace.Observe(*Hero->GetWorld(),Era.Token);
             if (Hero->CanPlay()) return Fail(TEXT("Gameplay opened under cover"));
             if (Era.Lease.Epoch==2 && Era.Mode==EEnvironmentMode::Standby && Weather->ReadOutcome()) bSawTown=true;
             return false;
         }
+        TransitionTrace.Report(Test);
         if (!PC->HasGameplayControl() || !Hero->CanPlay() || !Recovery->AllowsGameplay()) return false;
         const auto* Layout=D->GetRevisitLayout();
         const auto* Town=Layout ? Layout->CapturePreparedLayout() : nullptr;

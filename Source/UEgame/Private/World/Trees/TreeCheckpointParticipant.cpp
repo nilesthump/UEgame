@@ -9,6 +9,37 @@
 
 using namespace experiment::checkpoint;
 
+namespace
+{
+// Cut IDs are allocated across the forest. Both sides of a split may retain
+// the same opening, but a different material lineage can never own it.
+bool ClaimsOpening(TMap<uint64,uint64>& Owners,uint64 CutId,uint64 Lineage,uint64 LastCut)
+{
+    if (!CutId || CutId>LastCut || !Lineage) return false;
+    return Owners.FindOrAdd(CutId,Lineage)==Lineage;
+}
+
+bool MatchesWoodBudget(const FTreeCheckpointValue& Forest,const FWeaponCutProgress& Budget)
+{
+    if (Budget.Entries.empty()) return true;
+    TMap<uint64,uint64> Owners;
+    TSet<uint64> Roots;
+    for (const auto& Item:Forest.Trees)
+    {
+        const auto& Wood=Item.State.Wood;
+        if (Wood.kind!=experiment::TimberKind::Log) Roots.Add(Wood.lineage);
+        for (const auto& Cut:Wood.cuts)
+            if (!ClaimsOpening(Owners,Cut.id,Wood.lineage,Forest.LastCut)) return false;
+    }
+    // Thinning or retiring a log can remove the last visible copy of a cut.
+    // Keep that spent depth, while rejecting conflicting claims even then.
+    for (const auto& Spent:Budget.Entries)
+        if (!Roots.Contains(Spent.Lineage) ||
+            !ClaimsOpening(Owners,Spent.CutId,Spent.Lineage,Forest.LastCut)) return false;
+    return true;
+}
+}
+
 FTreeCheckpointParticipant& UTreeWorldComponent::GetCheckpointParticipant()
 {
     if (!Checkpoint) Checkpoint=MakeShared<FTreeCheckpointParticipant>(*this);
@@ -50,14 +81,8 @@ bool FTreeCheckpointParticipant::AppendInventory(experiment::ExperimentPhase Pha
         const auto Fight=FCombatCheckpointValue::Decode(Combat->Data);
         if (!Fight || Fight->Members.IsEmpty()) return false;
         const auto& Swing=Fight->Members[0].Weapon.Swing;
-        if (Swing)
-        {
-            if (Swing->Cut.LimitCm!=World.GetCutLimitCm()) return false;
-            for (const auto& Spent:Swing->Cut.Entries)
-                if (!Spent.CutId || Spent.CutId>V->LastCut ||
-                    !V->Trees.ContainsByPredicate([&](const auto& T){return T.State.Wood.lineage==Spent.Lineage;}))
-                    return false;
-        }
+        if (Swing && (Swing->Cut.LimitCm!=World.GetCutLimitCm() || !MatchesWoodBudget(*V,Swing->Cut)))
+            return false;
     }
     for (const auto& Item:V->Trees) Append(Item.State);
     for (auto Id:V->Retired) Out.Entities.Add({Id,1,EntityState::Retired,false});
@@ -175,11 +200,7 @@ bool FTreeCheckpointParticipant::Validate(const FTreeCheckpointValue& V,const FM
             Regions.Add(Id);
         }
         for (const auto& Cut:Wood.cuts)
-        {
-            const auto* Prior=Openings.Find(Cut.id);
-            if (Cut.id>V.LastCut || (Prior && *Prior!=Wood.lineage)) return false;
-            Openings.Add(Cut.id,Wood.lineage);
-        }
+            if (!ClaimsOpening(Openings,Cut.id,Wood.lineage,V.LastCut)) return false;
     }
     for (const auto& Item:V.Trees)
         if (!Roots.Contains(Item.State.Wood.lineage)) return false;

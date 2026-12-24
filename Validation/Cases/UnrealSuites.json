@@ -4,7 +4,7 @@
     {"Name": "goblin", "Host": "Offscreen", "Cases": ["UEgame.B07.World.Encounter", "UEgame.B07.World.RestoreEncounter", "UEgame.B07.World.RestoreRetiredEncounter", "UEgame.B07.World.Unarmed", "UEgame.B07.World.PickupFallback"]},
     {"Name": "trees", "Host": "Offscreen", "Cases": ["UEgame.B08.World.Geometry", "UEgame.B08.World.CommonBarrier", "UEgame.B08.World.FractureMotion", "UEgame.B08.World.Recovery"]},
     {"Name": "encounter", "Host": "Offscreen", "Cases": ["UEgame.B07.World.RescueBinding"]},
-    {"Name": "environment", "Host": "Offscreen", "Cases": ["UEgame.B09.World.MaterialAndWeather", "UEgame.B09.World.EpochTransfer", "UEgame.B09.World.CheckpointRecovery", "UEgame.B09.World.RecastReadiness"]},
+    {"Name": "environment", "Host": "Offscreen", "Cases": ["UEgame.B09.World.MaterialAndWeather", "UEgame.B09.World.EpochTransfer", "UEgame.B09.World.CheckpointRecovery", "UEgame.B09.World.RecastReadiness", "UEgame.B09.World.RainRecovery"]},
     {"Name": "ColdStart", "Host": "Offscreen", "Cases": ["UEgame.B09.ColdStart.Write", "UEgame.B09.ColdStart.Resume"]},
     {"Name": "late", "Host": "Viewport", "Cases": ["UEgame.B06.World.LateAftermath"]},
     {"Name": "witness", "Host": "Viewport", "Cases": ["UEgame.B06.World.WitnessedFailure"]},
