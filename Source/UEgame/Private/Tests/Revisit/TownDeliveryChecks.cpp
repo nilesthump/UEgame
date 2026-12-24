@@ -165,6 +165,15 @@ public:
     }
 };
 
+bool QueueTownCompletion(FAutomationTestBase& Test,AExperimentWorldDirector& Director,RescueMethod Method)
+{
+    auto Queue=Method==RescueMethod::Magic ? QueueMagicRescueVictory :
+        Method==RescueMethod::Sword ? QueueSwordRescueVictory : QueueMixedRescueVictory;
+    if (!Queue(Test,Director)) return false;
+    ADD_LATENT_AUTOMATION_COMMAND(FWalkTown(Test,Director,Method));
+    return true;
+}
+
 bool PlayThrough(FAutomationTestBase& Test,RescueMethod Method)
 {
     for (const auto& Context:GEngine->GetWorldContexts())
@@ -173,16 +182,17 @@ bool PlayThrough(FAutomationTestBase& Test,RescueMethod Method)
         if (!World || !World->IsGameWorld()) continue;
         for (TActorIterator<AExperimentWorldDirector> It(World);It;++It)
         {
-            auto Queue=Method==RescueMethod::Magic ? QueueMagicRescueVictory :
-                Method==RescueMethod::Sword ? QueueSwordRescueVictory : QueueMixedRescueVictory;
-            if (!Queue(Test,**It)) return false;
-            ADD_LATENT_AUTOMATION_COMMAND(FWalkTown(Test,**It,Method));
-            return true;
+            return QueueTownCompletion(Test,**It,Method);
         }
     }
     Test.AddError(TEXT("Expected the normal game world"));
     return false;
 }
+}
+
+bool QueueMagicTownCompletion(FAutomationTestBase& Test,AExperimentWorldDirector& Director)
+{
+    return QueueTownCompletion(Test,Director,experiment::RescueMethod::Magic);
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRevisitMagicEnd,"UEgame.B10.World.EndToEndMagic",

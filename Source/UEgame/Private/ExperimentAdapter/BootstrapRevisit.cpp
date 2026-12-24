@@ -98,6 +98,11 @@ void AExperimentWorldDirector::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     if (bChoosingRun) { UpdateRecoveryPresentation(); return; }
     if (!Adapter.IsValid() || !Adapter->IsCurrentBinding(this, BindingRun)) return;
+    if (PendingNextRun)
+    {
+        BeginRequestedRun();
+        return;
+    }
     RefreshPlayerAssembly();
     RefreshEncounter();
     PublishWorldAudio();

@@ -305,6 +305,12 @@ public:
     }
 };
 
+bool QueueFailureRoute(FAutomationTestBase& Test,AExperimentWorldDirector& Director,EFailureRoute Route)
+{
+    ADD_LATENT_AUTOMATION_COMMAND(FObserveRescueFailure(Test,Director,Route));
+    return true;
+}
+
 bool QueueFailureRoute(FAutomationTestBase& Test,EFailureRoute Route)
 {
     for (const auto& Context:GEngine->GetWorldContexts())
@@ -312,14 +318,16 @@ bool QueueFailureRoute(FAutomationTestBase& Test,EFailureRoute Route)
         auto* World=Context.World();
         if (!World || !World->IsGameWorld()) continue;
         for (TActorIterator<AExperimentWorldDirector> It(World);It;++It)
-        {
-            ADD_LATENT_AUTOMATION_COMMAND(FObserveRescueFailure(Test,**It,Route));
-            return true;
-        }
+            return QueueFailureRoute(Test,**It,Route);
     }
     Test.AddError(TEXT("A normal gameplay viewport is required"));
     return false;
 }
+}
+
+bool QueueLateAftermath(FAutomationTestBase& Test,AExperimentWorldDirector& Director)
+{
+    return QueueFailureRoute(Test,Director,EFailureRoute::Late);
 }
 
 bool FLateAftermathCheck::RunTest(const FString&) { return QueueFailureRoute(*this,EFailureRoute::Late); }

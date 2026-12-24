@@ -5,6 +5,17 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 
+void AExperimentPlayerCameraManager::ResetForNewRun(AExperimentCharacter& Character)
+{
+    bFirstPerson=false;
+    Revision=1;
+    Serial=0;
+    Aim.Reset();
+    TangentHeading=FPlayerDataMapper::Tangent(Character.GetActorForwardVector(),
+        Character.GetActorUpVector(),Character.GetActorRightVector());
+    ApplyView(Character,false);
+}
+
 void AExperimentPlayerCameraManager::ApplyView(AExperimentCharacter& Character,bool bToggle)
 {
     if (bToggle) { bFirstPerson = !bFirstPerson; ++Revision; Aim.Reset(); }

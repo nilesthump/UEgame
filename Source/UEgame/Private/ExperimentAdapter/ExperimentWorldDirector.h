@@ -188,6 +188,8 @@ private:
     bool bRunOpenFailed = false;
     bool PrepareRunSelection();
     bool StartRun(uint64 SelectedRun, bool bPersistentChoice);
+    uint64 PendingNextRun = 0;
+    void BeginRequestedRun();
     void UpdateRecoveryPresentation();
     void ClearRecoveryPresentation();
     TWeakObjectPtr<APlayerController> RecoveryController;
