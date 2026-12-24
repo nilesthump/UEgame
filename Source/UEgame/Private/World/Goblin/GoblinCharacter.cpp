@@ -29,6 +29,29 @@ UStaticMeshComponent* EncounterShape(ACharacter& Owner,UGoblinConfig& Data,UScen
     Shape->RegisterComponent();
     return Shape;
 }
+
+// Unscaled pivots let the arm end points follow the head without inheriting
+// the non-uniform scale of a cylinder or a stretched sphere.
+USceneComponent* ChildPivot(ACharacter& Owner,USceneComponent* Parent)
+{
+    auto* Pivot=NewObject<USceneComponent>(&Owner);
+    Pivot->SetupAttachment(Parent);
+    Pivot->RegisterComponent();
+    return Pivot;
+}
+
+void PlaceSegment(UStaticMeshComponent& Part,FVector A,FVector B,double Radius)
+{
+    const FVector Length=B-A;
+    Part.SetRelativeTransform(FTransform(FRotationMatrix::MakeFromZ(Length).ToQuat(),(A+B)*.5,
+        FVector(Radius/50.,Radius/50.,(Length.Size()+1.35*Radius)/100.)));
+}
+
+double ChildInhale(double At,double Duration)
+{
+    if (At<=0 || At>=Duration) return 0.;
+    return FMath::Square(FMath::Sin(UE_DOUBLE_PI*At/Duration));
+}
 }
 
 AEncounterChild::AEncounterChild(const FObjectInitializer& Init)
@@ -42,23 +65,94 @@ AEncounterChild::AEncounterChild(const FObjectInitializer& Init)
 
 void AEncounterChild::ConfigureVisuals(UGoblinConfig& Data)
 {
-    Torso=EncounterShape(*this,Data,GetRootComponent(),false,{0,0,-18},{.38,.38,.66},{.1,.31,.9});
-    Head=EncounterShape(*this,Data,Torso,true,{6,0,67},{1.,1.,.58},{1,.63,.4});
-    for (int Side : {-1,1})
-        EncounterShape(*this,Data,Torso,true,{36,26.*Side,52},{.37,.36,.35},{.96,.55,.3});
+    if (ChestPivot) return;
+    const FLinearColor Blue(.1,.31,.9),Skin(1,.63,.4),Denim(.07,.13,.3),Brown(.14,.052,.021);
+    auto* Base=GetRootComponent();
+    ChestPivot=ChildPivot(*this,Base);
+    HeadPivot=ChildPivot(*this,ChestPivot);
+    Torso=EncounterShape(*this,Data,ChestPivot,false,{0,0,25},{.273,.304,.5},Blue);
+    Head=EncounterShape(*this,Data,HeadPivot,true,{},{.35,.35,.35},Skin);
+    EncounterShape(*this,Data,HeadPivot,true,{-.7,0,8.1},{.356,.357,.222},Brown);
+    EncounterShape(*this,Data,HeadPivot,true,{15.3,0,-7},{.026,.058,.034},{.24,.045,.018});
+    Hips=EncounterShape(*this,Data,Base,true,{},{.24,.294,.21},Denim);
+    for (int32 I=0;I<2;++I)
+    {
+        const double Side=I ? 1. : -1.;
+        auto* Lid=EncounterShape(*this,Data,HeadPivot,true,{16.4,5.8*Side,0},{.023,.077,.014},Brown);
+        Lid->SetRelativeRotation(FRotator(0,0,Side*16.));
+        Tears[I]=EncounterShape(*this,Data,HeadPivot,true,{15.6,6.9*Side,-3.2},{.024,.023,.056},{.3,.84,1.});
+        UpperArm[I]=EncounterShape(*this,Data,ChestPivot,true,{},FVector::OneVector,Blue);
+        Forearm[I]=EncounterShape(*this,Data,ChestPivot,true,{},FVector::OneVector,Skin);
+        Hands[I]=EncounterShape(*this,Data,ChestPivot,true,{},{.125,.09,.145},Skin);
+        Thighs[I]=EncounterShape(*this,Data,Base,true,{},FVector::OneVector,Denim);
+        Shins[I]=EncounterShape(*this,Data,Base,true,{},FVector::OneVector,Denim);
+        Shoes[I]=EncounterShape(*this,Data,Base,true,{},{.18,.105,.09},Brown);
+    }
+    PlaceLowerBody();
+    PoseUpperBody();
 }
 
-void AEncounterChild::ShowCondition()
+void AEncounterChild::PlaceLowerBody()
 {
-    if (Life->IsAlive() || bShowingAftermath) return;
-    Torso->SetRelativeLocationAndRotation({0,0,-32},FRotator(88,0,0));
-    bShowingAftermath=true;
+    const bool Fallen=bShowingAftermath;
+    const FVector Seat=Fallen ? FVector(25,0,-39) : FVector(-8,0,-44);
+    Hips->SetRelativeLocation(Seat);
+    for (int32 I=0;I<2;++I)
+    {
+        const double Side=I ? 1. : -1.;
+        const FVector Hip=Seat+FVector(0,7*Side,0);
+        const FVector Knee=Fallen ? FVector(50,11*Side,-41) : FVector(14,12*Side,-22+Side*3);
+        const FVector Ankle=Fallen ? FVector(76,10*Side,-50) : FVector(12,8*Side,-50);
+        PlaceSegment(*Thighs[I],Hip,Knee,7.5);
+        PlaceSegment(*Shins[I],Knee,Ankle,5.8);
+        Shoes[I]->SetRelativeLocation(Ankle+FVector(4,0,-1));
+    }
+}
+
+void AEncounterChild::PoseUpperBody()
+{
+    const bool Fallen=bShowingAftermath;
+    // Two short catches of breath, then a slower sag. Only presentation moves.
+    const double Catch=ChildInhale(BreathSeconds,.42)+.68*ChildInhale(BreathSeconds-.48,.34);
+    const double Sigh=ChildInhale(BreathSeconds-.72,1.38);
+    ChestPivot->SetRelativeLocationAndRotation(Hips->GetRelativeLocation(),
+        FRotator(Fallen ? 88. : -8.+3.*Catch-1.6*Sigh,0,0));
+    HeadPivot->SetRelativeLocationAndRotation({2,0,68},FRotator(Fallen ? 0. : -18.-10.*Catch+2.*Sigh,0,0));
+    for (int32 I=0;I<2;++I)
+    {
+        const double Side=I ? 1. : -1.;
+        const FVector Shoulder(1,13*Side,44+1.8*Catch);
+        const FVector Elbow=Fallen ? FVector(-5,20*Side,26) : FVector(18,15*Side,55+2.*Catch);
+        const FVector Hand=Fallen ? FVector(-5,21*Side,7) :
+            HeadPivot->GetRelativeTransform().TransformPosition(FVector(3,15*Side,8));
+        PlaceSegment(*UpperArm[I],Shoulder,Elbow,5.4);
+        PlaceSegment(*Forearm[I],Elbow,Hand,4.3);
+        Hands[I]->SetRelativeLocationAndRotation(Hand,FRotator(Fallen ? 0. : -20.,0,Side*20.));
+    }
+}
+
+void AEncounterChild::ShowCondition(float DeltaSeconds)
+{
+    if (bShowingAftermath || !IsValid(Life) || !Life->GetBinding().Run || !IsValid(ChestPivot)) return;
+    if (!Life->IsAlive())
+    {
+        bShowingAftermath=true;
+        BreathSeconds=0.;
+        for (auto& Tear:Tears) Tear->SetVisibility(false);
+        PlaceLowerBody();
+        PoseUpperBody();
+        return;
+    }
+    if (DeltaSeconds<=0 || !FMath::IsFinite(DeltaSeconds)) return;
+    BreathSeconds=FMath::Fmod(BreathSeconds+DeltaSeconds,2.1);
+    PoseUpperBody();
 }
 
 bool AEncounterChild::GetAftermathPoints(FVector& TorsoLocation,FVector& HeadLocation) const
 {
     // A fatal batch can settle before the next AI tick applies the fallen pose.
-    if (!bShowingAftermath || Life->IsAlive() || !IsValid(Torso) || !IsValid(Head) ||
+    if (!bShowingAftermath || !IsValid(Life) || !Life->GetBinding().Run || Life->IsAlive() ||
+        !IsValid(Torso) || !IsValid(Head) ||
         !Torso->IsRegistered() || !Head->IsRegistered() || !Torso->ShouldRender() || !Head->ShouldRender())
         return false;
     TorsoLocation=Torso->GetComponentLocation();

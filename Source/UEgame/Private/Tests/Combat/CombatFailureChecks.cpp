@@ -220,6 +220,10 @@ public:
             }
             if (Lines[0]!=FirstLine) return Fail(TEXT("The terminal result changed without a new run"));
             if (Now-Since<.5) return false;
+            const auto* Fallen=Cast<AEncounterChild>(D->GetEncounter()->GetChild());
+            FVector TorsoPoint,HeadPoint;
+            if (!Fallen || !Fallen->GetAftermathPoints(TorsoPoint,HeadPoint))
+                return Fail(TEXT("ChildDied still shows the living child after the terminal result"));
             Test.AddInfo(FString::Printf(TEXT("No attack, witnessed=%d, one stable ChildDied result for run %llu"),
                 bWitnessed,Run));
             return true;

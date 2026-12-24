@@ -18,12 +18,26 @@ public:
     explicit AEncounterChild(const FObjectInitializer& Init);
     UPROPERTY() TObjectPtr<UExperimentCombatantComponent> Life;
     void ConfigureVisuals(UGoblinConfig& Data);
-    void ShowCondition();
+    void ShowCondition(float DeltaSeconds);
     bool GetAftermathPoints(FVector& TorsoLocation,FVector& HeadLocation) const;
 private:
+    friend struct FChildPoseChecks;
+    UPROPERTY() TObjectPtr<USceneComponent> ChestPivot;
+    UPROPERTY() TObjectPtr<USceneComponent> HeadPivot;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Torso;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Head;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Hips;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> UpperArm[2];
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Forearm[2];
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Hands[2];
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Thighs[2];
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Shins[2];
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Shoes[2];
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Tears[2];
+    double BreathSeconds{};
     bool bShowingAftermath{};
+    void PlaceLowerBody();
+    void PoseUpperBody();
 };
 
 UCLASS()

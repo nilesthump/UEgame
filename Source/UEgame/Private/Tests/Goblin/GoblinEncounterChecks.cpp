@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Tests/Goblin/GoblinFixture.h"
+#include "Tests/Goblin/ChildPoseChecks.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGoblinEncounterCheck,"UEgame.B07.World.Encounter",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
@@ -52,7 +53,10 @@ public:
         }
         if (Phase==1)
         {
+            bObservedMotion|=FChildPoseChecks::InMotion(*Child);
             if (Windup<2) return false;
+            if (!Test.TestTrue(TEXT("The live encounter drives the child's seated sobbing pose"),
+                bObservedMotion && FChildPoseChecks::Seated(*Child))) return true;
             if (!Test.TestTrue(TEXT("Five real routes, simultaneous attacks before any player action"),
                 Routed.Num()==5 && !F.Executions && AI.ReadTarget().target==Target::Child &&
                 FVector::Dist(Agents[0]->GetActorLocation(),Child->GetActorLocation())<160.)) return true;
@@ -81,6 +85,8 @@ public:
         if (AI.ReadTarget().target!=Target::None) return false;
         Test.TestTrue(TEXT("Re-entry alone cannot pull the group. Child death leaves no new victim"),
             AI.ReadTarget().revision==4 && !Child->Life->IsAlive() && F.Executions==1);
+        Test.TestTrue(TEXT("No sobbing, raised arms or tear markers survive in the observed fallen pose"),
+            FChildPoseChecks::Fallen(*Child));
         return true;
     }
 private:
@@ -89,6 +95,7 @@ private:
     TSet<uint64> Routed;
     double Deadline;
     int32 Phase{};
+    bool bObservedMotion{};
 };
 }
 
@@ -96,6 +103,9 @@ bool FGoblinEncounterCheck::RunTest(const FString&)
 {
     const auto F=MakeShared<FGoblinFixture>();
     if (!TestTrue(TEXT("Assembled five controllers, child, weapons and CombatWorld"),F->Open())) return false;
+    if (!TestTrue(TEXT("Paused encounter holds the pose"),FChildPoseChecks::Still(*F->Encounter)) ||
+        !TestTrue(TEXT("A full sob moves both arm segments but keeps grounded feet, capsule and observation points"),
+            FChildPoseChecks::Cycle(*CastChecked<AEncounterChild>(F->Encounter->GetChild())))) return false;
     ADD_LATENT_AUTOMATION_COMMAND(FRunGoblinEncounter(*this,F));
     return true;
 }
