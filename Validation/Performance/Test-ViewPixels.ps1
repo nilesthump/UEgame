@@ -87,7 +87,7 @@ foreach ($bits in 8,10) {
             if (!$reject) { throw "Accepted wrong minimap $field." }
         }
     }
-    foreach ($kind in 5,6,7) {
+    foreach ($kind in 5,6,7,9) {
         $combat=@($inputs | ForEach-Object {
             $copy=$_.Clone()
             $copy.Kind=$kind
@@ -98,6 +98,11 @@ foreach ($bits in 8,10) {
             $copy.RegionBottom=544
             $copy
         })
+        if ($kind -eq 9) {
+            $combat[1]=$inputs[1].Clone()
+            $combat[1].Kind=10
+            $combat[1].InputFrame=$combat[1].Frame-1
+        }
         $results=@(Read-ViewPixels -Messages $lines -Samples $combat -Association $association -Saved $saved)
         if ($results.Count -ne 2) {throw 'Missing action sample.'}
         $combat[0].RegionTop=415

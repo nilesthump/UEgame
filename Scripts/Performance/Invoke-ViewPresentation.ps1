@@ -13,7 +13,7 @@ Retains raw data in .build/view-probe even if matching fails.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$EngineRoot,
-    [ValidateSet('Switch','Turn','Move','Zoom','Rotate','Slash','Aim','Launch','Save')][string]$Action='Switch',
+    [ValidateSet('Switch','Turn','Move','Zoom','Rotate','Slash','Aim','Launch','Save','Tree')][string]$Action='Switch',
     [switch]$ProbePixels
 )
 Set-StrictMode -Version Latest
@@ -40,7 +40,7 @@ $plan=[ordered]@{
     Scenario=$scenario.Scenario; Suite=$probe; NativeCase=$case
     DeltaUnit=$scenario.DeltaUnit
     Active='Slate application active with target top-level window at changed draw. Occlusion unknown.'
-    Inputs=6; QpcFrequency=[Diagnostics.Stopwatch]::Frequency
+    Inputs=$(if ($kind -eq 9) {2} else {6}); QpcFrequency=[Diagnostics.Stopwatch]::Frequency
     Host='Win64 Development D3D12 windowed 1280x720, project quality settings'
     Observer='Viewport event, accepted input, changed local camera draw, RHI brackets, PresentMon 1.8 QPC'
     Limitations='A changed camera does not establish a visible pixel change. Dropped frames stay unmatched. Uncalibrated ETW, panel timing and overhead. No pass decision.'
@@ -50,7 +50,10 @@ $plan=[ordered]@{
     Os=(Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version)
     PlannedAtUtc=[datetime]::UtcNow.ToString('o')
 }
-if ($kind -eq 8) {
+if ($kind -eq 9) {
+    $plan.Observer='Town after rescue. First horizontal swing, subsequent geometry and navigation change, then view switch while the separated trunk moves. RHI brackets and PresentMon 1.8 QPC.'
+    $plan.Limitations='The first blade response precedes the cut. Pending navigation does not prove active Recast work. Dropped frames stay unmatched. Uncalibrated timing. No pass decision.'
+} elseif ($kind -eq 8) {
     $plan.Observer='Checkpoint request, observed gameplay suspension, verified reopen, immediate simulated V, response draw, RHI brackets, PresentMon 1.8 QPC'
     $plan.Limitations='Observed suspension bounds include scheduling. Event latency starts with the legal post-save tap. No calibrated panel timing or overhead. Dropped frames stay unmatched. No pass decision.'
 } elseif ($kind -ge 5) {
@@ -138,6 +141,12 @@ if ($kind -eq 8) {
         $x.ReopenedToInputMs=($frame.Received-$x.Opened)*1000.0/$plan.QpcFrequency
     }
     $frames.Save | ConvertTo-Json -Depth 4 | Set-Content "$out/checkpoints.json"
+}
+if ($kind -eq 9) {
+    $tree=$frames[0].Tree
+    $tree.FirstPressToObservedCutMs=($tree.CutAt-$frames[0].Received)*1000.0/$plan.QpcFrequency
+    $tree.SplitToViewInputMs=($frames[1].Received-$tree.SplitAt)*1000.0/$plan.QpcFrequency
+    $tree | ConvertTo-Json -Depth 4 | Set-Content "$out/tree.json"
 }
 $match=Read-PresentMonFrames -CsvPath $csv -ProcessId $worker -QpcFrequency $plan.QpcFrequency -Intervals $frames
 $match | ConvertTo-Json -Depth 12 | Set-Content "$out/association.json"

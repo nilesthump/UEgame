@@ -55,7 +55,7 @@ function Read-ViewPixels {
             throw 'Missing or extra pixel fields.'
         }
         $map=$sample.ContainsKey('Kind') -and $sample.Kind -in 3,4
-        if ($sample.ContainsKey('Kind') -and $sample.Kind -in 5,6,7) {
+        if ($sample.ContainsKey('Kind') -and $sample.Kind -in 5,6,7,9) {
             if ($obs.Base -ne $sample.InputFrame -or $obs.Base+1 -ne $obs.Frame -or
                 $sample.RegionRight -gt $obs.Width -or $sample.RegionBottom -gt $obs.Height -or
                 $sample.RegionLeft+128 -ne $sample.RegionRight -or $sample.RegionTop+128 -ne $sample.RegionBottom) {

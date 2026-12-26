@@ -74,6 +74,7 @@ function Test-PixelProbeRun($Run) {
         aimpresent='UEgame.B05.World.AimPresentation'
         launchpresent='UEgame.B05.World.LaunchPresentation'
         savepresent='UEgame.B05.World.SavePresentation'
+        treepresent='UEgame.B05.World.TreePresentation'
         zoompresent='UEgame.B05.World.ZoomPresentation'
         rotatepresent='UEgame.B05.World.RotatePresentation'
     }

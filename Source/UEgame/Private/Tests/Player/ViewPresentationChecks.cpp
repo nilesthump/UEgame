@@ -3,7 +3,17 @@
 #include "World/Player/ViewSwitchTrace.h"
 #include "World/Player/CombatInputTrace.h"
 #include "World/Player/ExperimentPlayerConfig.h"
+#include "Combat/CombatDataMapper.h"
 #include "Combat/ExperimentCombatWorldComponent.h"
+#include "Environment/EnvironmentWorldComponent.h"
+#include "ExperimentAdapter/ExperimentWorldDirector.h"
+#include "EngineUtils.h"
+#include "UObject/UObjectIterator.h"
+#include "World/Navigation/SphericalNavigationComponent.h"
+#include "World/Trees/TreeGeometryComponent.h"
+#include "World/Trees/TreeMaterialActor.h"
+#include "World/Trees/TreeMotionComponent.h"
+#include "World/Trees/TreeWorldComponent.h"
 #include "Combat/ExperimentWeapon.h"
 #include "Tests/Combat/CombatPresentationProbe.h"
 #include "InputAction.h"
@@ -34,6 +44,11 @@
 #include "Misc/Paths.h"
 #include "Misc/AutomationTest.h"
 #include "Performance/LatencyMarkerModule.h"
+
+bool QueueMagicRescueVictory(FAutomationTestBase&,AExperimentWorldDirector&);
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTreePresentationCheck,"UEgame.B05.World.TreePresentation",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSavePresentationCheck,"UEgame.B05.World.SavePresentation",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
@@ -625,6 +640,7 @@ public:
 #include "Tests/Player/MapPresentationChecks.inl"
 #include "Tests/Player/CombatPresentationChecks.inl"
 #include "Tests/Player/SavePresentationChecks.inl"
+#include "Tests/Player/TreePresentationChecks.inl"
 
 bool QueueAxisProbe(FAutomationTestBase& Test,bool bMove,bool bMap=false)
 {
@@ -666,6 +682,7 @@ bool FViewPresentationCheck::RunTest(const FString&)
     AddError(TEXT("Requires the game viewport"));
     return false;
 }
+bool FTreePresentationCheck::RunTest(const FString&) { return QueueTreeProbe(*this); }
 bool FSavePresentationCheck::RunTest(const FString&) { return QueueSaveProbe(*this); }
 bool FTurnPresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,false); }
 bool FMovePresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,true); }

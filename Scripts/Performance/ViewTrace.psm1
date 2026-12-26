@@ -23,6 +23,8 @@ function Get-ViewProbeScenario([string]$Action) {
             Scenario='Six first-person rock releases after holding aim'} }
         Save { @{Kind=8; Name='Save'; DeltaUnit='post-save view revision'
             Scenario='Six ordinary checkpoints followed by the first V tap after each verified gameplay reopening'} }
+        Tree { @{Kind=9; Name='Tree'; DeltaUnit='blade then view revision'
+            Scenario='First horizontal strike on a town tree after magic rescue, then a V tap as the log falls after further strikes'} }
         default {throw "Unknown presentation action $Action."}
     }
     $spec.Suite=$spec.Name.ToLowerInvariant()+'present'
@@ -37,13 +39,22 @@ function Read-ViewInputs {
     param(
         [Parameter(Mandatory)][string[]]$Messages,
         [Parameter(Mandatory)][uint32]$Worker,
-        [Parameter(Mandatory)][ValidateRange(0,8)][int]$Kind,
+        [Parameter(Mandatory)][ValidateRange(0,9)][int]$Kind,
         [Parameter(Mandatory)][ValidateRange(1,1000)][int]$Inputs
     )
     $ErrorActionPreference='Stop'
+    # Tree pairs two different responses in the same world. Only the first
+    # has a combat receipt. The later V tap is unrelated to checkpointing.
+    $tree=$kind -eq 9
+    $trees=@($Messages | Where-Object {$_ -clike 'TreeProbe *'})
+    $strikes=@($Messages | Where-Object {$_ -cmatch '^Tree swing(?:\s|$)'})
+    if ($trees.Count -ne [int]$tree -or ($tree -and $Inputs -ne 2) -or (!$tree -and $strikes.Count)) {
+        throw 'Unexpected tree probe or input count.'
+    }
     $actions=@($Messages | Where-Object {$_ -clike 'CombatProbe *'})
     $combat=$kind -in 5,6,7
-    if (($combat -and $actions.Count -ne $Inputs) -or (!$combat -and $actions.Count)) {
+    $receipts=if ($combat) {$Inputs} else {[int]$tree}
+    if ($actions.Count -ne $receipts) {
         throw 'Unexpected combat probe count.'
     }
     $loads=@($Messages | Where-Object {$_ -clike 'LaunchLoad *'})
@@ -56,7 +67,10 @@ function Read-ViewInputs {
     }
     $ids=[System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $frames=@(foreach ($line in $Messages) {
-        if ($line -cnotlike 'ViewProbe Sample=*') {continue}
+        if ($line -cnotlike 'ViewProbe Sample=*') {
+            if ($tree -and $line -clike 'ViewProbe *') {throw 'Malformed tree view sample.'}
+            continue
+        }
         $x=@{}
         foreach ($pair in ($line.Split(' ') | Select-Object -Skip 1)) {
             if ($pair -cnotmatch '^[A-Za-z]+=[0-9]+\z') {throw 'Malformed view trace field.'}
@@ -77,23 +91,29 @@ function Read-ViewInputs {
         if (!$kind -and ($x.ContainsKey('Kind') -or $x.Input -ge [uint64]4611686018427387904)) {
             throw 'Unexpected axis trace in switch run.'
         }
-        if ($kind -eq 8) {
+        $fall=$tree -and $x.Sample -eq 2
+        if ($kind -eq 8 -or $fall) {
             $fields=$common+@('Kind','Views','Windows','InputFrame','EnteredFrame','AppliedFrame','Serial')
+            $expectedKind=if ($fall) {10} else {8}
             if ($x.Count -ne $fields.Count -or ($x.Keys | Where-Object {$_ -cnotin $fields}) -or
-                !$x.Sample -or $x.Sample -gt $Inputs -or $x.Kind -ne 8 -or $x.Views -ne 1 -or $x.Windows -ne 1 -or
+                !$x.Sample -or $x.Sample -gt $Inputs -or $x.Kind -ne $expectedKind -or $x.Views -ne 1 -or $x.Windows -ne 1 -or
                 !$x.Serial -or !$x.InputFrame -or [decimal]$x.InputFrame+1 -ne $x.Frame -or
                 $x.EnteredFrame -ne $x.Frame -or $x.AppliedFrame -ne $x.Frame -or
                 $x.Input -ge [uint64]4611686018427387904) {
-                throw 'Mismatched first post-save view or input frame.'
+                throw 'Mismatched view switch or input frame.'
             }
-            $x.Save=Read-SaveProbe $saves[$x.Sample-1] $x $ids
-        } elseif ($combat) {
-            foreach ($field in 'Kind','FirstPerson','Views','Windows','InputFrame','EnteredFrame','AppliedFrame','Serial',
-                'RegionLeft','RegionTop','RegionRight','RegionBottom') {
+            if (!$fall) {$x.Save=Read-SaveProbe $saves[$x.Sample-1] $x $ids}
+        } elseif ($combat -or $tree) {
+            $fields=$common+@('Kind','FirstPerson','Views','Windows','InputFrame','EnteredFrame','AppliedFrame','Serial',
+                'RegionLeft','RegionTop','RegionRight','RegionBottom')
+            foreach ($field in $fields) {
                 if (!$x.ContainsKey($field)) {throw "Missing $field in action sample."}
             }
-            if ($x.Kind -ne $kind -or $x.FirstPerson -ne [int]($kind -ne 5) -or $x.Views -ne 1 -or
-                $x.Windows -ne 1 -or !$x.Serial -or !$x.InputFrame -or $x.InputFrame+1 -ne $x.Frame -or
+            if ($tree -and ($x.Sample -ne 1 -or $x.Count -ne $fields.Count -or ($x.Keys | Where-Object {$_ -cnotin $fields}))) {
+                throw 'Unexpected tree slash sample.'
+            }
+            if ($x.Kind -ne $kind -or $x.FirstPerson -ne [int]($kind -in 6,7) -or $x.Views -ne 1 -or
+                $x.Windows -ne 1 -or !$x.Serial -or !$x.InputFrame -or [decimal]$x.InputFrame+1 -ne $x.Frame -or
                 $x.EnteredFrame -ne $x.Frame -or $x.AppliedFrame -ne $x.Frame -or
                 $x.Input -ge [uint64]4611686018427387904 -or $x.RegionLeft+128 -ne $x.RegionRight -or
                 $x.RegionTop+128 -ne $x.RegionBottom -or $x.RegionRight -gt 16384 -or $x.RegionBottom -gt 16384) {
@@ -130,13 +150,14 @@ function Read-ViewInputs {
         $x
     })
     if ($frames.Count -ne $Inputs -or @($frames.Input | Sort-Object -Unique).Count -ne $Inputs -or
-        @($frames.Run | Sort-Object -Unique).Count -ne 1 -or ($kind -notin 6,8 -and @($frames.Control | Sort-Object -Unique).Count -ne 1) -or
+        @($frames.Run | Sort-Object -Unique).Count -ne 1 -or ($kind -notin 6,8,9 -and @($frames.Control | Sort-Object -Unique).Count -ne 1) -or
         @($frames.Generation | Sort-Object -Unique).Count -ne 1) {throw 'Missing, repeated or foreign input.'}
-    $revisionStep = [int]($kind -in 0,8)
+    $revisionStep = [int]($kind -in 0,8,9)
     for ($i=0;$i -lt $frames.Count;++$i) {
         if ($frames[$i].Sample -ne $i+1 -or ($i -gt 0 -and (
             ($kind -eq 7 -and $frames[$i].Load.Spatial -ne $frames[$i-1].Load.Spatial) -or
             ($kind -eq 6 -and $frames[$i].Control -ne $frames[$i-1].Control+1) -or
+            ($tree -and $frames[$i].Control -lt $frames[$i-1].Control) -or
             ($kind -eq 8 -and ($frames[$i].Save.Request -le $frames[$i-1].EndQpc -or
                 $frames[$i].Save.RequestFrame -le $frames[$i-1].Frame -or
                 [decimal]$frames[$i-1].Control+$frames[$i].Save.Interruptions -ne $frames[$i].Control -or
@@ -146,12 +167,13 @@ function Read-ViewInputs {
                 $frames[$i].Combat.Source -ne $frames[$i-1].Combat.Source -or
                 $frames[$i].Combat.SourceGeneration -ne $frames[$i-1].Combat.SourceGeneration)) -or
             ($kind -in 3,4 -and $frames[$i].AxisPpm -ne $frames[$i-1].AxisPpm) -or
-            $frames[$i].Revision -ne $frames[$i-1].Revision+$revisionStep -or
+            [decimal]$frames[$i].Revision -ne [decimal]$frames[$i-1].Revision+$revisionStep -or
             ($kind -and $frames[$i].Serial -le $frames[$i-1].Serial) -or $frames[$i].Input -le $frames[$i-1].Input -or
             $frames[$i].Frame -le $frames[$i-1].Frame -or $frames[$i].Sent -le $frames[$i-1].EndQpc))) {
             throw 'Out-of-order or interrupted probe inputs.'
         }
     }
+    if ($tree) {$frames[0].Tree=Read-TreeProbe $trees[0] $frames[0] $frames[1] $strikes}
     $frames
 }
 
@@ -163,13 +185,14 @@ function Read-CombatProbe([string]$Line,$View) {
     }
     $fields='Sample','PID','Input','Attack','Hold','Frame','Received','Queued','Entered','Created','Settled',
         'Step','ActionRun','Source','SourceGeneration','ActionSerial','Entity','Paint','X','Y'
-    if ($c.Count -ne $fields.Count -or ($fields | Where-Object {!$c.ContainsKey($_)})) {
+    if ($c.Count -ne $fields.Count -or ($c.Keys | Where-Object {$_ -cnotin $fields})) {
         throw 'Incomplete or unexpected action fields.'
     }
     foreach ($field in 'Sample','PID','Input','Frame','Received') {
         if ($View[$field] -ne $c[$field]) {throw "Wrong action $field."}
     }
-    if ($c.Attack -ne @(0,3,3)[$View.Kind-5] -or $c.Hold -ne [int]($View.Kind -eq 6) -or
+    $attack=if ($View.Kind -in 5,9) {0} else {3}
+    if ($c.Attack -ne $attack -or $c.Hold -ne [int]($View.Kind -eq 6) -or
         !$c.Step -or $c.Settled -lt $View.Applied -or $c.Settled -gt $View.Drawn -or
         $c.X -lt $View.RegionLeft -or $c.X -ge $View.RegionRight -or
         $c.Y -lt $View.RegionTop -or $c.Y -ge $View.RegionBottom) {throw 'Wrong attack, step or region.'}
@@ -183,6 +206,79 @@ function Read-CombatProbe([string]$Line,$View) {
         $c.Queued -lt $View.Applied -or $c.Entered -lt $c.Queued -or $c.Created -lt $c.Entered -or
         $c.Created -gt $c.Settled) {throw 'Missing committed action or inconsistent action timeline.'}
     $c
+}
+
+# The first swing makes the original cut. Further swings separate a log.
+# Navigation must still be pending at both ends of the V response, then
+# advance after the observation. Keep the IDs from the same simulated run.
+function Read-TreeProbe([string]$Line,$Slash,$Fall,[string[]]$Strikes) {
+    $fields='PID','Run','Generation','Binding','Spatial','Epoch','Entity','EntityGeneration','Lineage',
+        'Swings','SlashInput','SlashFrame','SlashAction','InitialGeometry','InitialNav','CutFrame','CutAt',
+        'CutGeometry','CutId','CutNav','SplitFrame','SplitAt','StumpGeometry','Log','LogGeneration','LogGeometry',
+        'SplitPose','FallInput','FallFrame','PrePose','Pose','PrePending','Pending','FinalFrame','FinalPose','FinalNav'
+    $t=@{}
+    foreach ($pair in ($Line.Split(' ') | Select-Object -Skip 1)) {
+        if ($pair -cnotmatch '^([A-Za-z]+)=([0-9]+)\z' -or $Matches[1] -cnotin $fields) {
+            throw 'Malformed tree observation.'
+        }
+        $t.Add($Matches[1],[uint64]$Matches[2])
+    }
+    if ($t.Count -ne $fields.Count) {throw 'Missing tree fields.'}
+    foreach ($field in 'PID','Run','Generation') {
+        if ($t[$field] -ne $Slash[$field]) {throw "Wrong tree $field."}
+    }
+    if (!$t.Spatial -or !$t.Epoch -or $t.Binding -ne $Slash.Combat.SourceGeneration -or
+        $t.SlashAction -ne $Slash.Combat.ActionSerial -or $t.SlashInput -ne $Slash.Input -or
+        $t.SlashFrame -ne $Slash.Frame -or $t.FallInput -ne $Fall.Input -or $t.FallFrame -ne $Fall.Frame -or
+        $t.Swings -lt 2 -or $t.Swings -gt 8 -or $t.Swings -ne $Strikes.Count) {
+        throw 'Inconsistent tree binding, swings or response identity.'
+    }
+    # The town revisit selects the first planted tree. New wood IDs are
+    # allocated below the grass range by LandscapeAssembly.
+    if ($t.Entity -ne 1000 -or $t.Lineage -ne $t.Entity -or !$t.EntityGeneration -or
+        $t.Log -le $t.Entity -or $t.Log -ge 100000 -or !$t.LogGeneration -or !$t.LogGeometry -or
+        !$t.CutId -or !$t.InitialGeometry -or $t.InitialGeometry -ge $t.CutGeometry -or
+        $t.CutGeometry -ge $t.StumpGeometry) {
+        throw 'Invalid tree lineage, initial cut or new log.'
+    }
+    # The render thread can still be presenting while the game advances.
+    if ($t.SlashFrame -ge $t.CutFrame -or $t.CutFrame -ge $t.SplitFrame -or
+        $t.SplitFrame -ge $Fall.InputFrame -or $t.FallFrame -ge $t.FinalFrame -or
+        $Slash.Drawn -ge $t.CutAt -or $t.CutAt -ge $t.SplitAt -or $t.SplitAt -ge $Fall.Sent) {
+        throw 'Unordered cut, split or falling-tree response.'
+    }
+    if (!$t.SplitPose -or $t.SplitPose -ge $t.PrePose -or $t.PrePose -ge $t.Pose -or
+        $t.Pose -gt $t.FinalPose -or $t.PrePending -ne 1 -or $t.Pending -ne 1 -or
+        !$t.InitialNav -or $t.InitialNav -ge $t.CutNav -or $t.CutNav -ge $t.FinalNav) {
+        throw 'Missing log motion, pending navigation or publication.'
+    }
+    # Each swing can commit several geometric changes. The first cut is
+    # observed during the opening swing, before the next strike begins.
+    $previous=$null
+    $t.Strikes=@(foreach ($row in $Strikes) {
+        if ($row -cnotmatch '^Tree swing input=([0-9]+) frame=([0-9]+) action=([0-9]+) geometry=([0-9]+)->([0-9]+)\z') {
+            throw 'Malformed tree swing.'
+        }
+        $hit=@{Input=[uint64]$Matches[1]; Frame=[uint64]$Matches[2]; Action=[uint64]$Matches[3]
+            Before=[uint64]$Matches[4]; After=[uint64]$Matches[5]}
+        if ($hit.Input -ge $Fall.Input -or $hit.Frame -ge $t.SplitFrame -or $hit.After -le $hit.Before) {
+            throw 'Tree swing outside the cut timeline or without a committed change.'
+        }
+        if (!$previous) {
+            if ($hit.Input -ne $Slash.Input -or $hit.Frame -ne $Slash.Frame -or
+                $hit.Action -ne $Slash.Combat.ActionSerial -or $hit.Before -ne $t.InitialGeometry -or
+                $hit.After -lt $t.CutGeometry) {
+                throw 'First swing does not match the measured slash and opening.'
+            }
+        } elseif ($hit.Input -le $previous.Input -or $hit.Frame -le $previous.Frame -or
+            $hit.Frame -le $t.CutFrame -or $hit.Action -le $previous.Action -or $hit.Before -ne $previous.After) {
+            throw 'Reordered tree swings or discontinuous geometry.'
+        }
+        $previous=$hit
+        $hit
+    })
+    if ($previous.After -ne $t.StumpGeometry) {throw 'Final swing did not produce the reported stump.'}
+    $t
 }
 
 # Timed observations around a rock release. A single projectile is still
