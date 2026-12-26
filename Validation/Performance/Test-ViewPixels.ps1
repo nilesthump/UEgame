@@ -39,6 +39,13 @@ foreach ($bits in 8,10) {
     $rows=@(Read-ViewPixels -Messages $lines -Samples $inputs -Association $association -Saved $saved)
     if ($rows.Count -ne 2 -or $rows[0].RgbChanges -ne 0 -or $rows[1].RgbChanges -ne 1 -or
         $rows[0].VisibleFeedback -ne 'Unverified') {throw "RGB or alpha mismatch for $bits bits."}
+    $rain=$inputs[0].Clone()
+    $rain.Kind=11
+    $rain.InputFrame=$rain.Frame-1
+    $one=$association.Clone()
+    $one.Frames=@($association.Frames[0])
+    $results=@(Read-ViewPixels -Messages @($lines[0]) -Samples @($rain) -Association $one -Saved $saved)
+    if ($results.Count -ne 1 -or $results[0].RgbChanges -ne 0) {throw 'Missing rain view sample.'}
     # A map draw can legitimately occur several frames after the input.
     $maps=@($inputs | ForEach-Object {
         $copy=$_.Clone()

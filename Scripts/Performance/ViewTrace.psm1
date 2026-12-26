@@ -25,6 +25,8 @@ function Get-ViewProbeScenario([string]$Action) {
             Scenario='Six ordinary checkpoints followed by the first V tap after each verified gameplay reopening'} }
         Tree { @{Kind=9; Name='Tree'; DeltaUnit='blade then view revision'
             Scenario='First horizontal strike on a town tree after magic rescue, then a V tap as the log falls after further strikes'} }
+        Rain { @{Kind=11; Name='Rain'; DeltaUnit='view revision'
+            Scenario='One V tap during rain after a fireball ignites a tree and the thinning trunk triggers a navigation rebuild'} }
         default {throw "Unknown presentation action $Action."}
     }
     $spec.Suite=$spec.Name.ToLowerInvariant()+'present'
@@ -39,10 +41,15 @@ function Read-ViewInputs {
     param(
         [Parameter(Mandatory)][string[]]$Messages,
         [Parameter(Mandatory)][uint32]$Worker,
-        [Parameter(Mandatory)][ValidateRange(0,9)][int]$Kind,
+        [Parameter(Mandatory)][ValidateSet(0,1,2,3,4,5,6,7,8,9,11)][int]$Kind,
         [Parameter(Mandatory)][ValidateRange(1,1000)][int]$Inputs
     )
     $ErrorActionPreference='Stop'
+    $rain=$kind -eq 11
+    $rains=@($Messages | Where-Object {$_ -cmatch '^RainProbe(?:\s|$)'})
+    if ($rains.Count -ne [int]$rain -or ($rain -and $Inputs -ne 1)) {
+        throw 'Unexpected rain probe or input count.'
+    }
     # Tree pairs two different responses in the same world. Only the first
     # has a combat receipt. The later V tap is unrelated to checkpointing.
     $tree=$kind -eq 9
@@ -68,7 +75,7 @@ function Read-ViewInputs {
     $ids=[System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $frames=@(foreach ($line in $Messages) {
         if ($line -cnotlike 'ViewProbe Sample=*') {
-            if ($tree -and $line -clike 'ViewProbe *') {throw 'Malformed tree view sample.'}
+            if (($tree -or $rain) -and $line -clike 'ViewProbe *') {throw 'Malformed view sample.'}
             continue
         }
         $x=@{}
@@ -92,9 +99,9 @@ function Read-ViewInputs {
             throw 'Unexpected axis trace in switch run.'
         }
         $fall=$tree -and $x.Sample -eq 2
-        if ($kind -eq 8 -or $fall) {
+        if ($kind -eq 8 -or $fall -or $rain) {
             $fields=$common+@('Kind','Views','Windows','InputFrame','EnteredFrame','AppliedFrame','Serial')
-            $expectedKind=if ($fall) {10} else {8}
+            $expectedKind=if ($fall) {10} else {$kind}
             if ($x.Count -ne $fields.Count -or ($x.Keys | Where-Object {$_ -cnotin $fields}) -or
                 !$x.Sample -or $x.Sample -gt $Inputs -or $x.Kind -ne $expectedKind -or $x.Views -ne 1 -or $x.Windows -ne 1 -or
                 !$x.Serial -or !$x.InputFrame -or [decimal]$x.InputFrame+1 -ne $x.Frame -or
@@ -102,7 +109,7 @@ function Read-ViewInputs {
                 $x.Input -ge [uint64]4611686018427387904) {
                 throw 'Mismatched view switch or input frame.'
             }
-            if (!$fall) {$x.Save=Read-SaveProbe $saves[$x.Sample-1] $x $ids}
+            if ($kind -eq 8) {$x.Save=Read-SaveProbe $saves[$x.Sample-1] $x $ids}
         } elseif ($combat -or $tree) {
             $fields=$common+@('Kind','FirstPerson','Views','Windows','InputFrame','EnteredFrame','AppliedFrame','Serial',
                 'RegionLeft','RegionTop','RegionRight','RegionBottom')
@@ -174,7 +181,50 @@ function Read-ViewInputs {
         }
     }
     if ($tree) {$frames[0].Tree=Read-TreeProbe $trees[0] $frames[0] $frames[1] $strikes}
+    if ($rain) {$frames[0].Rain=Read-RainProbe $rains[0] $frames[0]}
     $frames
+}
+
+# Fireball and rain are preconditions. Only the subsequent V tap is timed
+# for presentation. The millisecond fields are on the environment clock.
+function Read-RainProbe([string]$Line,$View) {
+    $keys='PID','Run','Generation','Control','Input','Frame'
+    $fields=$keys+@('Binding','Spatial','Epoch','Entity','EntityGeneration','HoldInput','ReleaseInput',
+        'Action','Projectile','HoldFrame','ReleaseFrame','IgniteFrame','RainFrame','ThinFrame',
+        'IgniteMs','RainMs','ThinMs','BaseMs','DrawMs','InitialRadiusUm','ThinRadiusUm',
+        'InitialGeometry','ThinGeometry','InitialNav','PrePending','Pending','FinalFrame','FinalNav')
+    $parts=$Line.Split(' ')
+    if ($parts.Count -ne $fields.Count+1) {throw 'Incomplete or extra rain fields.'}
+    $r=@{}
+    for ($i=0;$i -lt $fields.Count;++$i) {
+        if ($parts[$i+1] -cnotmatch '^([A-Za-z]+)=([0-9]+)\z' -or $Matches[1] -cne $fields[$i]) {
+            throw "Malformed rain field $($fields[$i])."
+        }
+        $r[$fields[$i]]=[uint64]$Matches[2]
+    }
+    foreach ($field in $keys) {
+        if ($r[$field] -ne $View[$field]) {throw "Wrong rain $field."}
+    }
+    if (!$r.Binding -or !$r.Spatial -or $r.Epoch -ne 1 -or $r.Entity -ne 1000 -or
+        $r.EntityGeneration -ne 1 -or !$r.Action -or !$r.Projectile -or
+        !$r.HoldInput -or $r.HoldInput -ge $r.ReleaseInput -or $r.ReleaseInput -ge $View.Input) {
+        throw 'Missing rescue tree or fireball input identity.'
+    }
+    if (!$r.HoldFrame -or $r.HoldFrame -ge $r.ReleaseFrame -or $r.ReleaseFrame -ge $r.IgniteFrame -or
+        $r.IgniteFrame -ge $r.RainFrame -or $r.RainFrame -ge $r.ThinFrame -or $r.ThinFrame -gt $View.InputFrame -or
+        !$r.IgniteMs -or $r.IgniteMs -ge 180000 -or $r.RainMs -lt 180000 -or $r.RainMs -ge $r.ThinMs -or
+        $r.ThinMs -gt $r.BaseMs -or $r.BaseMs -ge $r.DrawMs -or $r.DrawMs -ge 300000) {
+        throw 'Unordered fireball, rain, thinning or view response.'
+    }
+    # The navigation rebuild must be pending at the baseline. It can
+    # complete by the first changed draw. Preserve both observations.
+    if (!$r.ThinRadiusUm -or $r.ThinRadiusUm -ge $r.InitialRadiusUm -or
+        !$r.InitialGeometry -or $r.InitialGeometry -ge $r.ThinGeometry -or
+        !$r.InitialNav -or $r.InitialNav -ge $r.FinalNav -or $r.PrePending -ne 1 -or
+        $r.Pending -gt 1 -or $r.FinalFrame -le $View.Frame) {
+        throw 'Missing rain thinning or navigation update.'
+    }
+    $r
 }
 
 function Read-CombatProbe([string]$Line,$View) {

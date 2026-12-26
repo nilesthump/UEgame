@@ -4,6 +4,8 @@
 #include "World/Player/CombatInputTrace.h"
 #include "World/Player/ExperimentPlayerConfig.h"
 #include "Combat/CombatDataMapper.h"
+#include "Combat/CombatPresentationTrace.h"
+#include "Combat/ExperimentProjectile.h"
 #include "Combat/ExperimentCombatWorldComponent.h"
 #include "Environment/EnvironmentWorldComponent.h"
 #include "ExperimentAdapter/ExperimentWorldDirector.h"
@@ -46,6 +48,9 @@
 #include "Performance/LatencyMarkerModule.h"
 
 bool QueueMagicRescueVictory(FAutomationTestBase&,AExperimentWorldDirector&);
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRainPresentationCheck,"UEgame.B05.World.RainPresentation",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTreePresentationCheck,"UEgame.B05.World.TreePresentation",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
@@ -641,6 +646,7 @@ public:
 #include "Tests/Player/CombatPresentationChecks.inl"
 #include "Tests/Player/SavePresentationChecks.inl"
 #include "Tests/Player/TreePresentationChecks.inl"
+#include "Tests/Player/RainPresentationChecks.inl"
 
 bool QueueAxisProbe(FAutomationTestBase& Test,bool bMove,bool bMap=false)
 {
@@ -683,6 +689,7 @@ bool FViewPresentationCheck::RunTest(const FString&)
     return false;
 }
 bool FTreePresentationCheck::RunTest(const FString&) { return QueueTreeProbe(*this); }
+bool FRainPresentationCheck::RunTest(const FString&) { return QueueRainProbe(*this); }
 bool FSavePresentationCheck::RunTest(const FString&) { return QueueSaveProbe(*this); }
 bool FTurnPresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,false); }
 bool FMovePresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,true); }
