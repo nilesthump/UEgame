@@ -1,7 +1,7 @@
 #Requires -Version 7.2
 <#
 .SYNOPSIS
-Run an ordinary-map camera, movement, minimap or combat probe with the UE 5.6 PresentMon tool.
+Run an ordinary-map camera, movement, minimap, combat or checkpoint probe with the UE 5.6 PresentMon tool.
 .EXAMPLE
 ./Scripts/Performance/Invoke-ViewPresentation.ps1 -EngineRoot 'G:/Epic Games/UE_5.6'
 .DESCRIPTION
@@ -13,7 +13,7 @@ Retains raw data in .build/view-probe even if matching fails.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$EngineRoot,
-    [ValidateSet('Switch','Turn','Move','Zoom','Rotate','Slash','Aim','Launch')][string]$Action='Switch',
+    [ValidateSet('Switch','Turn','Move','Zoom','Rotate','Slash','Aim','Launch','Save')][string]$Action='Switch',
     [switch]$ProbePixels
 )
 Set-StrictMode -Version Latest
@@ -32,22 +32,13 @@ $id=[guid]::NewGuid().ToString('N')
 $out=Join-Path $root ".build/view-probe/$id"
 [void](New-Item -ItemType Directory -Path $out)
 $csv=Join-Path $out 'frames.csv'
-$kind = switch ($Action) { Switch {0} Turn {1} Move {2} Zoom {3} Rotate {4} Slash {5} Aim {6} Launch {7} }
-$probe = @('viewpresent','turnpresent','movepresent','zoompresent','rotatepresent','slashpresent','aimpresent','launchpresent')[$kind]
-$case = 'UEgame.B05.World.' + @('View','Turn','Move','Zoom','Rotate','Slash','Aim','Launch')[$kind] + 'Presentation'
-$description = @(
-    'Six simulated V taps in the stationary rescue view'
-    'Six first-person mouse turns, alternating +40 and -40 from rest'
-    'Six first-person forward starts with W from rest'
-    'Six mouse wheel zooms after entering map inspection in the rescue scene'
-    'Six alternating raw mouse drags of 40 units in inspection, scaled by Mouse2D sensitivity'
-    'Six horizontal swings from rest in third person'
-    'Six first-person rock aim holds with interrupted cleanup'
-    'Six first-person rock releases after holding aim'
-)
+$scenario=Get-ViewProbeScenario $Action
+$kind=$scenario.Kind
+$probe=$scenario.Suite
+$case=$scenario.NativeCase
 $plan=[ordered]@{
-    Scenario=$description[$kind]; Suite=$probe; NativeCase=$case
-    DeltaUnit=@('view revision','microdegrees of yaw','micrometres forward','thousandths of a centimetre','thousandths of a degree','blade','reticle','projectile')[$kind]
+    Scenario=$scenario.Scenario; Suite=$probe; NativeCase=$case
+    DeltaUnit=$scenario.DeltaUnit
     Active='Slate application active with target top-level window at changed draw. Occlusion unknown.'
     Inputs=6; QpcFrequency=[Diagnostics.Stopwatch]::Frequency
     Host='Win64 Development D3D12 windowed 1280x720, project quality settings'
@@ -59,7 +50,10 @@ $plan=[ordered]@{
     Os=(Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version)
     PlannedAtUtc=[datetime]::UtcNow.ToString('o')
 }
-if ($kind -ge 5) {
+if ($kind -eq 8) {
+    $plan.Observer='Checkpoint request, observed gameplay suspension, verified reopen, immediate simulated V, response draw, RHI brackets, PresentMon 1.8 QPC'
+    $plan.Limitations='Observed suspension bounds include scheduling. Event latency starts with the legal post-save tap. No calibrated panel timing or overhead. Dropped frames stay unmatched. No pass decision.'
+} elseif ($kind -ge 5) {
     $plan.Observer='Viewport button, accepted input, combat update, first drawn action or reticle paint, RHI brackets, PresentMon 1.8 QPC'
     $plan.Limitations='Projection alone cannot establish pixel visibility. Dropped frames stay unmatched. Uncalibrated ETW, panel timing and overhead. No pass decision.'
 } elseif ($kind -ge 3) {
@@ -135,6 +129,15 @@ if ($kind -eq 7) {
         $x.ObservationMs=(($x.PreEnd-$x.PreBegin)+($x.DrawEnd-$x.DrawBegin))*1000.0/$plan.QpcFrequency
     }
     $frames.Load | ConvertTo-Json -Depth 4 | Set-Content "$out/load.json"
+}
+if ($kind -eq 8) {
+    foreach ($frame in $frames) {
+        $x=$frame.Save
+        $x.SuspendedMinMs=($x.CommitLast-$x.Capture)*1000.0/$plan.QpcFrequency
+        $x.SuspendedMaxMs=($x.Opened-$x.Request)*1000.0/$plan.QpcFrequency
+        $x.ReopenedToInputMs=($frame.Received-$x.Opened)*1000.0/$plan.QpcFrequency
+    }
+    $frames.Save | ConvertTo-Json -Depth 4 | Set-Content "$out/checkpoints.json"
 }
 $match=Read-PresentMonFrames -CsvPath $csv -ProcessId $worker -QpcFrequency $plan.QpcFrequency -Intervals $frames
 $match | ConvertTo-Json -Depth 12 | Set-Content "$out/association.json"

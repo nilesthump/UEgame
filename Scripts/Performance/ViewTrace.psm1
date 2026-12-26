@@ -1,6 +1,35 @@
 #Requires -Version 7.2
 Set-StrictMode -Version Latest
 
+# Keep each scenario and its unit together. The save probe has a distinct
+# timeline even though the visible action after reopening is a view switch.
+function Get-ViewProbeScenario([string]$Action) {
+    $spec=switch ($Action) {
+        Switch { @{Kind=0; Name='View'; DeltaUnit='view revision'
+            Scenario='Six simulated V taps in the stationary rescue view'} }
+        Turn { @{Kind=1; Name='Turn'; DeltaUnit='microdegrees of yaw'
+            Scenario='Six first-person mouse turns, alternating +40 and -40 from rest'} }
+        Move { @{Kind=2; Name='Move'; DeltaUnit='micrometres forward'
+            Scenario='Six first-person forward starts with W from rest'} }
+        Zoom { @{Kind=3; Name='Zoom'; DeltaUnit='thousandths of a centimetre'
+            Scenario='Six mouse wheel zooms after entering map inspection in the rescue scene'} }
+        Rotate { @{Kind=4; Name='Rotate'; DeltaUnit='thousandths of a degree'
+            Scenario='Six alternating raw mouse drags of 40 units in inspection, scaled by Mouse2D sensitivity'} }
+        Slash { @{Kind=5; Name='Slash'; DeltaUnit='blade'
+            Scenario='Six horizontal swings from rest in third person'} }
+        Aim { @{Kind=6; Name='Aim'; DeltaUnit='reticle'
+            Scenario='Six first-person rock aim holds with interrupted cleanup'} }
+        Launch { @{Kind=7; Name='Launch'; DeltaUnit='projectile'
+            Scenario='Six first-person rock releases after holding aim'} }
+        Save { @{Kind=8; Name='Save'; DeltaUnit='post-save view revision'
+            Scenario='Six ordinary checkpoints followed by the first V tap after each verified gameplay reopening'} }
+        default {throw "Unknown presentation action $Action."}
+    }
+    $spec.Suite=$spec.Name.ToLowerInvariant()+'present'
+    $spec.NativeCase='UEgame.B05.World.'+$spec.Name+'Presentation'
+    $spec
+}
+
 # Keep all samples, including inactive windows. Their display association
 # is separate from the validity of the game-side timeline.
 function Read-ViewInputs {
@@ -8,18 +37,24 @@ function Read-ViewInputs {
     param(
         [Parameter(Mandatory)][string[]]$Messages,
         [Parameter(Mandatory)][uint32]$Worker,
-        [Parameter(Mandatory)][ValidateRange(0,7)][int]$Kind,
+        [Parameter(Mandatory)][ValidateRange(0,8)][int]$Kind,
         [Parameter(Mandatory)][ValidateRange(1,1000)][int]$Inputs
     )
     $ErrorActionPreference='Stop'
     $actions=@($Messages | Where-Object {$_ -clike 'CombatProbe *'})
-    if (($Kind -ge 5 -and $actions.Count -ne $Inputs) -or ($Kind -lt 5 -and $actions.Count)) {
+    $combat=$kind -in 5,6,7
+    if (($combat -and $actions.Count -ne $Inputs) -or (!$combat -and $actions.Count)) {
         throw 'Unexpected combat probe count.'
     }
     $loads=@($Messages | Where-Object {$_ -clike 'LaunchLoad *'})
     if (($kind -eq 7 -and $loads.Count -ne $Inputs) -or ($kind -ne 7 -and $loads.Count)) {
         throw 'Unexpected launch load count.'
     }
+    $saves=@($Messages | Where-Object {$_ -clike 'SaveProbe *'})
+    if (($kind -eq 8 -and $saves.Count -ne $Inputs) -or ($kind -ne 8 -and $saves.Count)) {
+        throw 'Unexpected save probe count.'
+    }
+    $ids=[System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $frames=@(foreach ($line in $Messages) {
         if ($line -cnotlike 'ViewProbe Sample=*') {continue}
         $x=@{}
@@ -28,8 +63,9 @@ function Read-ViewInputs {
             $k,$v=$pair.Split('=')
             $x.Add($k,[uint64]$v)
         }
-        foreach ($field in 'Sample','PID','Run','Generation','Control','Input','Sent','Expected','Active','Received','Entered',
-                'Applied','Revision','Frame','Drawn','BeginQpc','EndQpc','Starts','Ends','Notifications') {
+        $common='Sample','PID','Run','Generation','Control','Input','Sent','Expected','Active','Received','Entered',
+            'Applied','Revision','Frame','Drawn','BeginQpc','EndQpc','Starts','Ends','Notifications'
+        foreach ($field in $common) {
             if (!$x.ContainsKey($field)) {throw "Missing $field in view trace."}
         }
         if ($x.PID -ne $worker -or $x.Starts -ne 1 -or $x.Ends -ne 1 -or $x.Notifications -ne 1 -or
@@ -41,7 +77,17 @@ function Read-ViewInputs {
         if (!$kind -and ($x.ContainsKey('Kind') -or $x.Input -ge [uint64]4611686018427387904)) {
             throw 'Unexpected axis trace in switch run.'
         }
-        if ($kind -ge 5) {
+        if ($kind -eq 8) {
+            $fields=$common+@('Kind','Views','Windows','InputFrame','EnteredFrame','AppliedFrame','Serial')
+            if ($x.Count -ne $fields.Count -or ($x.Keys | Where-Object {$_ -cnotin $fields}) -or
+                !$x.Sample -or $x.Sample -gt $Inputs -or $x.Kind -ne 8 -or $x.Views -ne 1 -or $x.Windows -ne 1 -or
+                !$x.Serial -or !$x.InputFrame -or [decimal]$x.InputFrame+1 -ne $x.Frame -or
+                $x.EnteredFrame -ne $x.Frame -or $x.AppliedFrame -ne $x.Frame -or
+                $x.Input -ge [uint64]4611686018427387904) {
+                throw 'Mismatched first post-save view or input frame.'
+            }
+            $x.Save=Read-SaveProbe $saves[$x.Sample-1] $x $ids
+        } elseif ($combat) {
             foreach ($field in 'Kind','FirstPerson','Views','Windows','InputFrame','EnteredFrame','AppliedFrame','Serial',
                 'RegionLeft','RegionTop','RegionRight','RegionBottom') {
                 if (!$x.ContainsKey($field)) {throw "Missing $field in action sample."}
@@ -84,14 +130,18 @@ function Read-ViewInputs {
         $x
     })
     if ($frames.Count -ne $Inputs -or @($frames.Input | Sort-Object -Unique).Count -ne $Inputs -or
-        @($frames.Run | Sort-Object -Unique).Count -ne 1 -or ($kind -ne 6 -and @($frames.Control | Sort-Object -Unique).Count -ne 1) -or
+        @($frames.Run | Sort-Object -Unique).Count -ne 1 -or ($kind -notin 6,8 -and @($frames.Control | Sort-Object -Unique).Count -ne 1) -or
         @($frames.Generation | Sort-Object -Unique).Count -ne 1) {throw 'Missing, repeated or foreign input.'}
-    $revisionStep = [int]($kind -eq 0)
+    $revisionStep = [int]($kind -in 0,8)
     for ($i=0;$i -lt $frames.Count;++$i) {
         if ($frames[$i].Sample -ne $i+1 -or ($i -gt 0 -and (
             ($kind -eq 7 -and $frames[$i].Load.Spatial -ne $frames[$i-1].Load.Spatial) -or
             ($kind -eq 6 -and $frames[$i].Control -ne $frames[$i-1].Control+1) -or
-            ($kind -ge 5 -and $frames[$i].Combat.Step -le $frames[$i-1].Combat.Step) -or
+            ($kind -eq 8 -and ($frames[$i].Save.Request -le $frames[$i-1].EndQpc -or
+                $frames[$i].Save.RequestFrame -le $frames[$i-1].Frame -or
+                [decimal]$frames[$i-1].Control+$frames[$i].Save.Interruptions -ne $frames[$i].Control -or
+                $frames[$i].Input -le $frames[$i-1].Input+1)) -or
+            ($combat -and $frames[$i].Combat.Step -le $frames[$i-1].Combat.Step) -or
             ($kind -in 5,7 -and ($frames[$i].Combat.ActionSerial -le $frames[$i-1].Combat.ActionSerial -or
                 $frames[$i].Combat.Source -ne $frames[$i-1].Combat.Source -or
                 $frames[$i].Combat.SourceGeneration -ne $frames[$i-1].Combat.SourceGeneration)) -or
@@ -174,4 +224,47 @@ function Read-LaunchLoad([string]$Line,$View) {
     $x
 }
 
-Export-ModuleMember -Function Read-ViewInputs
+# Control is closed from observed Capture through the last Commit tick.
+# Engine pause and player freeze are distinct. Keep the original observations
+# so the caller can derive wall-clock bounds with the actual QPC frequency.
+function Read-SaveProbe([string]$Line,$View,[System.Collections.Generic.HashSet[string]]$Ids) {
+    $keys='Sample','PID','Run','Generation','Control','Input','InputFrame','Frame'
+    $counts='CommitTicks','FrozenTicks','PausedTicks','Interruptions'
+    $fields=$keys+$counts+@('Request','Capture','CommitFirst','CommitLast','Opened','Baseline',
+        'RequestFrame','CommitFrame','CheckpointHigh','CheckpointLow','CommitHigh','CommitLow')
+    $s=@{}
+    foreach ($pair in ($Line.Split(' ') | Select-Object -Skip 1)) {
+        if ($pair -cnotmatch '^([A-Za-z]+)=([0-9]+)\z' -or $Matches[1] -cnotin $fields) {
+            throw 'Malformed save observation.'
+        }
+        $s.Add($Matches[1],[uint64]$Matches[2])
+    }
+    if ($s.Count -ne $fields.Count) {throw 'Missing save fields.'}
+    foreach ($field in $keys) {
+        if ($s[$field] -ne $View[$field]) {throw "Wrong save $field."}
+    }
+    if (!$s.Request -or $s.Request -gt $s.Capture -or $s.Capture -ge $s.CommitFirst -or
+        $s.CommitFirst -gt $s.CommitLast -or $s.CommitLast -ge $s.Opened -or
+        $s.Opened -gt $s.Baseline -or $s.Baseline -gt $View.Sent) {
+        throw 'Missing or unordered save, commit or reopened baseline.'
+    }
+    if (($counts | Where-Object {$s[$_] -gt [int]::MaxValue}) -or
+        !$s.RequestFrame -or $s.RequestFrame -ge $s.CommitFrame -or
+        [decimal]$s.CommitFrame+$s.CommitTicks -ne $s.InputFrame -or
+        $s.CommitTicks -lt 2 -or $s.FrozenTicks -ne $s.CommitTicks -or
+        [decimal]$s.RequestFrame+$s.PausedTicks -ge $s.InputFrame -or
+        !$s.Interruptions -or $s.Interruptions -ge $s.Control) {
+        throw 'Invalid save frame, freeze, pause or interruption counts.'
+    }
+    # Pair both unsigned halves exactly, including values above Int64.MaxValue.
+    foreach ($prefix in 'Checkpoint','Commit') {
+        $high=$s[$prefix+'High']
+        $low=$s[$prefix+'Low']
+        if ((!$high -and !$low) -or !$Ids.Add(('{0:X16}{1:X16}' -f $high,$low))) {
+            throw 'Missing or reused checkpoint or commit identity.'
+        }
+    }
+    $s
+}
+
+Export-ModuleMember -Function Read-ViewInputs,Get-ViewProbeScenario

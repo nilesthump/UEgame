@@ -194,7 +194,7 @@ if ((Get-UnrealSourceIdentity $sample).ContentId -ceq $initial.ContentId) {
     }
     $path = Join-Path $catalog 'UnrealSuites.json'
     $registry = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
-    foreach ($name in 'viewpresent','turnpresent','movepresent','zoompresent','rotatepresent','slashpresent','aimpresent','launchpresent') {
+    foreach ($name in 'viewpresent','turnpresent','movepresent','zoompresent','rotatepresent','slashpresent','aimpresent','launchpresent','savepresent') {
         # The nonexistent host lets the public entry write a plan without launching UE.
         $probe = Invoke-UnrealSuite -Root $sample -EngineRoot (Join-Path $sample absent) -Suite $name -ProbePixels
         $saved = Get-Content -Raw -LiteralPath (Join-Path $probe.Directory 'plan.json') | ConvertFrom-Json -AsHashtable

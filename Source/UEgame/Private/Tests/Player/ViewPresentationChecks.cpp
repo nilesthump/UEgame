@@ -27,8 +27,16 @@
 #include "Engine/World.h"
 #include "UnrealClient.h"
 #include "InputKeyEventArgs.h"
+#include "ExperimentAdapter/ExperimentSubsystem.h"
+#include "Persistence/ExperimentRecoveryCoordinator.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
 #include "Misc/AutomationTest.h"
 #include "Performance/LatencyMarkerModule.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSavePresentationCheck,"UEgame.B05.World.SavePresentation",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FViewPresentationCheck,"UEgame.B05.World.ViewPresentation",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
@@ -616,6 +624,7 @@ public:
 
 #include "Tests/Player/MapPresentationChecks.inl"
 #include "Tests/Player/CombatPresentationChecks.inl"
+#include "Tests/Player/SavePresentationChecks.inl"
 
 bool QueueAxisProbe(FAutomationTestBase& Test,bool bMove,bool bMap=false)
 {
@@ -657,6 +666,7 @@ bool FViewPresentationCheck::RunTest(const FString&)
     AddError(TEXT("Requires the game viewport"));
     return false;
 }
+bool FSavePresentationCheck::RunTest(const FString&) { return QueueSaveProbe(*this); }
 bool FTurnPresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,false); }
 bool FMovePresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,true); }
 bool FZoomPresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,false,true); }
