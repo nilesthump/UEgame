@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Audio/ExperimentAudioConfig.h"
+#include "Audio/ExperimentAudioWorldComponent.h"
 #include "Audio/RevisitVoiceComponent.h"
 #include "Components/AudioComponent.h"
 #include "Engine/Engine.h"
@@ -23,6 +24,15 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVoicePlaybackChecks, "UEgame.B11.Audio.PauseAn
 
 namespace
 {
+void CheckNoVoiceDuck(FAutomationTestBase& Test, UExperimentAudioWorldComponent& Mix,
+                      const experiment::media::VoiceInstanceKey& Key, const TCHAR* What)
+{
+    if (!Test.TestFalse(TEXT("No background duck remains held"), Mix.GetVoiceDuckForTest().has_value())) return;
+    const auto Unexpected = Mix.AcquireVoiceDuck(Key);
+    Test.TestFalse(What, Unexpected.has_value());
+    if (Unexpected) Mix.ReleaseVoiceDuck(*Unexpected);
+}
+
 class FObserveTestVoice final : public IAutomationLatentCommand
 {
 public:
@@ -38,6 +48,9 @@ public:
             Test.AddError(TEXT("Lost voice binding or timed out awaiting an actual finish"));
             return true;
         }
+        auto* Director = Cast<AExperimentWorldDirector>(Voice->GetOwner());
+        auto* Mix = Director ? Director->GetWorldAudio() : nullptr;
+        if (!Test.TestNotNull(TEXT("Playback retains its world mix"), Mix)) return true;
         if (PausedAt > 0 && !bResumed)
         {
             if (!Voice->CaptureVoiceStatus(Key).IsEmpty())
@@ -57,6 +70,12 @@ public:
                 Test.AddError(TEXT("Could not resume the paused instance"));
                 return true;
             }
+            const auto Resumed = Mix->GetVoiceDuckForTest();
+            if (!Test.TestTrue(TEXT("Resume acquires a new duck for the same voice and world"),
+                BeforePause && Resumed && Resumed->Voice == Key && Resumed->World == BeforePause->World &&
+                Resumed->Serial > BeforePause->Serial)) return true;
+            Mix->ReleaseVoiceDuck(*BeforePause);
+            Test.TestTrue(TEXT("A late release cannot undo the resumed duck"), Mix->GetVoiceDuckForTest() == Resumed);
             bResumed = true;
         }
         for (const auto& Notice : Voice->CaptureVoiceStatus(Key))
@@ -74,16 +93,22 @@ public:
             }
             if (Notice.kind == experiment::media::VoiceNoticeKind::PlayingObserved)
             {
+                BeforePause = Mix->GetVoiceDuckForTest();
+                if (!Test.TestTrue(TEXT("Playing already holds the current duck and repeat acquisition is idempotent"),
+                    BeforePause && BeforePause->Voice == Key && BeforePause->World == Mix->GetCheckpointBinding() &&
+                    Mix->AcquireVoiceDuck(Key) == BeforePause)) return true;
                 if (!Voice->RequestPause(Key, 1) || Voice->ResumeOrFault(Key, 2))
                 {
                     Test.AddError(TEXT("Freeze must hold for its own token"));
                     return true;
                 }
+                CheckNoVoiceDuck(Test, *Mix, Key, TEXT("A paused voice cannot reacquire the background duck"));
                 PausedAt = FPlatformTime::Seconds();
             }
             if (Notice.kind == experiment::media::VoiceNoticeKind::EndCandidate)
             {
                 Test.TestTrue(TEXT("Actual finish follows a verified pause and resume"), bResumed);
+                CheckNoVoiceDuck(Test, *Mix, Key, TEXT("A finished voice cannot reacquire the background duck"));
                 return true;
             }
         }
@@ -93,6 +118,7 @@ private:
     FAutomationTestBase& Test;
     TWeakObjectPtr<URevisitVoiceComponent> Voice;
     experiment::media::VoiceInstanceKey Key;
+    std::optional<FVoiceDuckLease> BeforePause;
     double Deadline, PausedAt = 0.;
     uint64 LastSerial = 0;
     bool bResumed = false;
@@ -209,8 +235,15 @@ bool FVoicePlaybackChecks::RunTest(const FString&)
             ++Playback.playbackGeneration;
         }
         Config->VoiceConcurrency = Authored->VoiceConcurrency;
+        const auto Cancelled = Voice->PrepareVoice(Playback, *Config, Binding.TextDigest, 1);
+        if (!TestTrue(TEXT("Prepare a voice with the authored routing"), Cancelled.has_value())) return false;
+        Voice->CancelVoice(*Cancelled);
         const auto Prepared = Voice->PrepareVoice(Playback, *Config, Binding.TextDigest, 1);
         if (!TestTrue(TEXT("Prepare an instance before the epoch changes"), Prepared.has_value())) return false;
+        TestTrue(TEXT("Retrying the same playback replaces the audio instance"),
+            Prepared->playback == Cancelled->playback && Prepared->audioInstanceGeneration > Cancelled->audioInstanceGeneration);
+        CheckNoVoiceDuck(*this, *Mix, *Cancelled, TEXT("A cancelled instance cannot duck on its replacement's behalf"));
+        CheckNoVoiceDuck(*this, *Mix, *Prepared, TEXT("Preparation alone must not duck the world"));
         auto Next = Original;
         ++Next.Epoch;
         const auto Levels = Host->GetAudioSettings();

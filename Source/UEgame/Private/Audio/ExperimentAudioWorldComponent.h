@@ -36,6 +36,7 @@ public:
     const FWorldAudioFrame& GetCommittedFrame() const { return CommittedFrame; }
 #if WITH_DEV_AUTOMATION_TESTS
     int32 GetSourceCountForTest() const { return Sources.Num(); }
+    std::optional<FVoiceDuckLease> GetVoiceDuckForTest() const { return Duck; }
 #endif
     bool RegisterSource(FWorldAudioBinding World, const FWorldAudioSource& Source);
     void ConsumeCommittedEvents(FWorldAudioBinding World, TConstArrayView<FWorldAudioEvent> Ordered, bool bAudible);
