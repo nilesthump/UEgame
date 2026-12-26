@@ -12,10 +12,33 @@ bool IsMoment(ExperimentMoment value) {
 bool AtOrAfter(ExperimentMoment a, ExperimentMoment b) {
     return a.engineWorldSeconds >= b.engineWorldSeconds && a.realSeconds >= b.realSeconds;
 }
+bool ValidDeliveries(const ExperimentSessionCheckpoint& point) {
+    const auto& s = point.state;
+    const auto& crowd = s.crowdDelivery;
+    const auto& teacher = s.teacherDelivery;
+    const bool both = s.crowdContentDelivered && s.teacherRecallDelivered;
+    const auto matches = [&](const std::optional<DeliveryRecord>& record, bool delivered) {
+        if (!record) return true; // Legacy deliveries have no policy or mode to reconstruct.
+        return delivered && record->IsValid() && record->recoveryGeneration <= point.source.generation &&
+            (!s.discovery || record->recoveryGeneration >= s.discovery->recoveryGeneration) &&
+            (!s.firstAttack || record->recoveryGeneration >= s.firstAttack->recoveryGeneration) &&
+            (both ? record->playbackGeneration <= point.lastPlaybackGeneration :
+                    record->playbackGeneration == point.lastPlaybackGeneration);
+    };
+    if (!matches(crowd, s.crowdContentDelivered) || !matches(teacher, s.teacherRecallDelivered)) return false;
+    if (!crowd || !teacher) return true;
+    // Either speaker may be first. Restores advance the recovery generation
+    // without changing the first speaker's already sealed record.
+    const auto& earlier = crowd->playbackGeneration < teacher->playbackGeneration ? *crowd : *teacher;
+    const auto& later = crowd->playbackGeneration < teacher->playbackGeneration ? *teacher : *crowd;
+    return earlier.playbackGeneration < later.playbackGeneration &&
+        later.playbackGeneration == point.lastPlaybackGeneration &&
+        earlier.recoveryGeneration <= later.recoveryGeneration;
+}
 bool ValidPhaseState(const ExperimentSessionCheckpoint& point) {
     const auto& s = point.state;
     const bool bothDelivered = s.crowdContentDelivered && s.teacherRecallDelivered;
-    if (bool(s.revisitCompletedAt) != bothDelivered ||
+    if (!ValidDeliveries(point) || bool(s.revisitCompletedAt) != bothDelivered ||
         ((s.teacherRecallDelivered || s.crowdContentDelivered) != (point.lastPlaybackGeneration != 0)) ||
         ((s.teacherRecallDelivered || s.crowdContentDelivered) && !s.revisitStartedAt)) return false;
     if (s.worldStartedAt && !IsMoment(*s.worldStartedAt)) return false;

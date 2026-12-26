@@ -5,7 +5,6 @@
 
 namespace experiment::media {
 
-enum class DeliveryMode { VoiceAndText, TextOnlyChosen, TextFallback };
 enum class PresentationOutcome { Pending, Complete, Interrupted, AudioFault, ContentFault };
 
 // B10 locks the content and policy when Narrative admits a job. A null key

@@ -193,10 +193,12 @@ bool ExperimentSession::NotifyControlRestored(const FactContext& context, std::u
     return true;
 }
 ExperimentStepEffects ExperimentSession::NotifyRevisitContentDelivered(const FactContext& context,
-    RevisitContentId content, std::uint64_t playbackGeneration) {
+    RevisitContentId content, std::uint64_t playbackGeneration, std::optional<DeliveryRecord> delivery) {
     if (awaitingActivation_ || context.recoveryGeneration != recoveryGeneration_ ||
         state_.phase != ExperimentPhase::Revisit || context.runId != state_.runId ||
         playbackGeneration <= lastPlaybackGeneration_ || context.sequence <= latestFactSequence_ ||
+        (delivery && (!delivery->IsValid() || delivery->playbackGeneration != playbackGeneration ||
+            delivery->recoveryGeneration != context.recoveryGeneration)) ||
         !ValidMoment(context.occurredAt) || context.occurredAt.realSeconds < latestFactMoment_->realSeconds ||
         context.occurredAt.engineWorldSeconds < latestFactMoment_->engineWorldSeconds) return {};
 
@@ -214,6 +216,7 @@ ExperimentStepEffects ExperimentSession::NotifyRevisitContentDelivered(const Fac
     bool& delivered = crowd ? state_.crowdContentDelivered : state_.teacherRecallDelivered;
     if (delivered || state_.rescueResult->method != method) return {};
     delivered = true;
+    (crowd ? state_.crowdDelivery : state_.teacherDelivery) = delivery;
     latestFactSequence_ = context.sequence;
     latestFactMoment_ = context.occurredAt;
     lastPlaybackGeneration_ = playbackGeneration;

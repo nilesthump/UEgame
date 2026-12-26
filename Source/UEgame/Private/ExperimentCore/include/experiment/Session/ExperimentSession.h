@@ -55,6 +55,20 @@ struct SettlementCompletedFact {
 };
 enum class RescueDecision { Continue, AwaitAftermath, Failed, Succeeded, MissingMethod };
 enum class RescueMethod { Sword, Magic, Mixed };
+namespace media {
+enum class DeliveryMode { VoiceAndText, TextOnlyChosen, TextFallback };
+}
+// Retain the sealed job's policy and identity, never its runtime handles.
+struct DeliveryRecord {
+    media::DeliveryMode mode{};
+    std::uint64_t policyRevision{}, playbackGeneration{}, recoveryGeneration{};
+    bool operator==(const DeliveryRecord&) const = default;
+    [[nodiscard]] bool IsValid() const noexcept {
+        using Mode = media::DeliveryMode;
+        return policyRevision && playbackGeneration &&
+            (mode == Mode::VoiceAndText || mode == Mode::TextOnlyChosen || mode == Mode::TextFallback);
+    }
+};
 // Values correspond to the stable narrative catalog IDs.
 enum class RevisitContentId { CrowdSword = 1, CrowdMagic = 2, TeacherMixed = 3,
     TeacherSword = 5, TeacherMagic = 6, CrowdMixed = 7 };
@@ -116,6 +130,8 @@ struct ExperimentRunState {
     bool swordUsed{};
     bool magicUsed{};
     std::optional<ExperimentMoment> technicallyEndedAt;
+    // Older checkpoints retain the delivered bits without a known media mode.
+    std::optional<DeliveryRecord> crowdDelivery, teacherDelivery;
 };
 struct SessionCaptureKey {
     RunId run{};
@@ -163,7 +179,8 @@ public:
     [[nodiscard]] std::optional<RescueResult> RescueOutcome() const noexcept { return state_.rescueResult; }
     // The host seals a continuously presented, identity-checked key segment before reporting it.
     ExperimentStepEffects NotifyRevisitContentDelivered(const FactContext& context,
-        RevisitContentId content, std::uint64_t playbackGeneration);
+        RevisitContentId content, std::uint64_t playbackGeneration,
+        std::optional<DeliveryRecord> delivery = std::nullopt);
     [[nodiscard]] ExperimentViewProjection View() const noexcept;
     [[nodiscard]] std::optional<ExperimentSessionCheckpoint> CaptureCheckpoint(SessionCaptureKey key) const;
     [[nodiscard]] bool ValidateCheckpoint(const ExperimentSessionCheckpoint& value, SessionRestoreKey key) const;

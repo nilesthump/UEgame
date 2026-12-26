@@ -298,7 +298,7 @@ experiment::ExperimentStepEffects UExperimentSubsystem::SubmitWorldReceipt(
         else if constexpr (std::is_same_v<T, ControlRestoredReceipt>)
             return {Session->NotifyControlRestored(Value.context, Value.token), RescueDecision::Continue, {}};
         else
-            return Session->NotifyRevisitContentDelivered(Value.context, Value.content, Value.playbackGeneration);
+            return Session->NotifyRevisitContentDelivered(Value.context, Value.content, Value.playbackGeneration, Value.delivery);
     }, Receipt);
 }
 

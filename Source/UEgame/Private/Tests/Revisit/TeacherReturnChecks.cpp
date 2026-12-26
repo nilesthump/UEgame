@@ -1,5 +1,5 @@
 #if WITH_DEV_AUTOMATION_TESTS
-#include "Tests/Revisit/RevisitTestPlayer.h"
+#include "Tests/Revisit/TownSpeakerTrace.h"
 #include "ExperimentAdapter/ExperimentSubsystem.h"
 #include "ExperimentAdapter/ExperimentWorldDirector.h"
 #include "Persistence/ExperimentRecoveryCoordinator.h"
@@ -57,6 +57,17 @@ class FWalk final : public IAutomationLatentCommand
     double Deadline{},TeacherMeters{},NudgeStartedAt{},ReplayStartedAt{},NudgeSeconds{},ReplaySeconds{};
     bool bWalking{},bNudgePainted{},bReplayPainted{},bCrowdPainted{};
     int32 Neutral{2};
+    RevisitTest::FTownSpeakerTrace ReplayTrace;
+    int32 SaveBlocked{},ControlBlocked{},LastStorage{-1};
+    double LatestTime{};
+    bool bDelivered{};
+
+    void ReportReplay() const
+    {
+        ReplayTrace.Report(Test,TEXT("teacher replay"),bReplayPainted,bDelivered);
+        Test.AddInfo(FString::Printf(TEXT("Replay storage=%d saveBlocked=%d controlBlocked=%d elapsed=%.4f minimum=%.4f"),
+            LastStorage,SaveBlocked,ControlBlocked,Replay ? LatestTime-ReplayStartedAt : 0.,ReplaySeconds));
+    }
 
     void Walk(bool bDown)
     {
@@ -71,6 +82,7 @@ class FWalk final : public IAutomationLatentCommand
     bool Fail(const TCHAR* Reason)
     {
         Walk(false);
+        ReportReplay();
         Test.AddError(FString::Printf(TEXT("TeacherReturn step=%d run=%llu distance=%.2fm jobs=%llu/%llu/%llu/%llu: %s"),
             int32(Step),Run,TeacherMeters,First,Nudge,Replay,Crowd,Reason));
         return true;
@@ -100,6 +112,15 @@ public:
             Levels.Voice=0.f;
             if (!Host->ApplyAudioSettingsIntent(PC->GetLocalPlayer(),Levels)) return Fail(TEXT("Mute rejected"));
         }
+        if (Step==EStep::Return)
+        {
+            LastStorage=int32(Storage);
+            if (!Save->AllowsGameplay()) ++SaveBlocked;
+            if (!PC->HasGameplayControl()) ++ControlBlocked;
+            if (D->GetPresentation()) LatestTime=D->GetPresentation()->MediaSeconds();
+            bDelivered=State.teacherRecallDelivered;
+            ReplayTrace.Observe(*D,*PC,Slot::Teacher,Save->AllowsGameplay() && PC->HasGameplayControl());
+        }
         if (!Host->IsCurrentBinding(D,Run) || State.runId!=Run || FPlatformTime::Seconds()>Deadline ||
             Storage==EExperimentRecoveryState::RecoveryPaused || Storage==EExperimentRecoveryState::ExportPaused)
             return Fail(TEXT("Lost run, storage failure or timeout"));
@@ -110,6 +131,7 @@ public:
                 !State.crowdContentDelivered || !State.teacherRecallDelivered) return Fail(TEXT("Early completion"));
             if (Storage!=EExperimentRecoveryState::Terminal) return false;
             if (!Exported(Run)) return Fail(TEXT("Missing or inconsistent terminal record"));
+            ReportReplay();
             Test.AddInfo(FString::Printf(TEXT("Run %llu teacher %llu, nudge %llu, replay %llu, crowd %llu"),
                 Run,First,Nudge,Replay,Crowd));
             return true;

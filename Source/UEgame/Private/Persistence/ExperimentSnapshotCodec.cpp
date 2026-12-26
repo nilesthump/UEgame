@@ -49,6 +49,11 @@ void Number(FArchive& Ar, double& Value)
 void Moment(FArchive& Ar, ExperimentMoment& M) { Number(Ar, M.engineWorldSeconds); Number(Ar, M.realSeconds); }
 void Context(FArchive& Ar, FactContext& V) { Ar << V.runId << V.sequence; Moment(Ar, V.occurredAt); Ar << V.recoveryGeneration; }
 void Used(FArchive& Ar, ActionUsedFact& V) { Context(Ar,V.context); Ar << V.actionId; Tag(Ar,V.kind,ActionKind::Magic); }
+void Delivery(FArchive& Ar, DeliveryRecord& V)
+{
+    Tag(Ar,V.mode,media::DeliveryMode::TextFallback);
+    Ar << V.policyRevision << V.playbackGeneration << V.recoveryGeneration;
+}
 void Rescue(FArchive& Ar, RescueResult& V)
 {
     Flag(Ar,V.succeeded); Flag(Ar,V.playerDied); Flag(Ar,V.childDied);
@@ -102,6 +107,11 @@ void Session(FArchive& Ar, ExperimentSessionCheckpoint& V,uint32 Version)
     Optional(Ar,V.latestFactMoment,Moment);
     Ar << V.lastPlaybackGeneration << V.nextRequestId;
     if (Version >= 2) Optional(Ar,S.technicallyEndedAt,Moment);
+    if (Version >= 4)
+    {
+        Optional(Ar,S.crowdDelivery,Delivery);
+        Optional(Ar,S.teacherDelivery,Delivery);
+    }
 }
 void Bytes(FArchive& Ar, TArray<uint8>& Data, uint32 Limit)
 {
@@ -171,7 +181,8 @@ void Transfer(FArchive& Ar, FCheckpointEnvelope& V)
 FString OptionalSeconds(const std::optional<double>& V) { return V ? FString::Printf(TEXT("%.17g"),*V) : TEXT("null"); }
 TArray<uint8> ResultLine(const FCheckpointEnvelope& V)
 {
-    if (V.FormatVersion==3) return EncodeExperimentResultRecord(V);
+    if (!V.CanRepresentSession()) return {};
+    if (V.FormatVersion >= 3) return EncodeExperimentResultRecord(V);
     const auto& S = V.Session.state;
     const bool Technical = S.technicallyEndedAt.has_value();
     if (S.phase != ExperimentPhase::Ended || (!S.rescueResult && !Technical) ||
@@ -221,7 +232,7 @@ bool Valid(const FCheckpointEnvelope& V)
         V.Barrier.run != K.run || V.Barrier.recoveryGeneration != K.generation || V.Barrier.captureId != K.capture ||
         !V.Barrier.freezeToken || V.Barrier.stableBatch!=V.Session.lastSettledBatch ||
         !V.SpatialRevision || !V.RecoveryTiming.IsValid() || V.Domains.IsEmpty() ||
-        !V.FormatVersion || V.FormatVersion > CurrentFormat ||
+        !V.CanRepresentSession() ||
         (V.FormatVersion == 1 && (V.LatestRecoverySource.IsValid() || V.Session.state.technicallyEndedAt)) ||
         (V.FormatVersion >= 2 && V.LatestRecoverySource.IsValid() != (V.RecoveryTiming.recoveries > 0)) ||
         !FMath::IsFinite(V.BranchClock.realSeconds) || V.BranchClock.realSeconds < 0 ||

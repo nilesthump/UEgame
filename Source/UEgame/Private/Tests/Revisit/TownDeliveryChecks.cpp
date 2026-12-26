@@ -1,5 +1,5 @@
 #if WITH_DEV_AUTOMATION_TESTS
-#include "Tests/Revisit/RevisitTestPlayer.h"
+#include "Tests/Revisit/TownSpeakerTrace.h"
 #include "Audio/ExperimentAudioWorldComponent.h"
 #include "Audio/RevisitVoiceComponent.h"
 #include "Revisit/RevisitNarrativeComponent.h"
@@ -15,6 +15,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "EngineUtils.h"
+#include "UnrealClient.h"
 #include "InputKeyEventArgs.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -172,6 +173,15 @@ class FWalkTown final : public IAutomationLatentCommand
     double Deadline{};
     bool bWalking{},bSawCrowd{},bSawTeacher{};
     uint64 FirstPlayback{};
+    DeliveryRecord Crowd{},Teacher{};
+    RevisitTest::FTownSpeakerTrace CrowdTrace,TeacherTrace;
+    bool bCrowdDelivered{},bTeacherDelivered{};
+
+    void ReportTown() const
+    {
+        CrowdTrace.Report(Test,TEXT("crowd"),bSawCrowd,bCrowdDelivered);
+        TeacherTrace.Report(Test,TEXT("teacher"),bSawTeacher,bTeacherDelivered);
+    }
     int32 NeutralFrames{2};
 
     void Walk(bool bDown)
@@ -187,6 +197,7 @@ class FWalkTown final : public IAutomationLatentCommand
     bool Fail(const FString& Why)
     {
         Walk(false);
+        ReportTown();
         Test.AddError(Why);
         return true;
     }
@@ -202,8 +213,24 @@ class FWalkTown final : public IAutomationLatentCommand
             return false;
         const TCHAR* Expected=Branch==RescueMethod::Magic ? TEXT("Magic") :
             Branch==RescueMethod::Sword ? TEXT("Sword") : TEXT("Mixed");
+        // Only the last, fully delivered attempt for each speaker may enter the result.
+        const auto Matches=[&](const TCHAR* Field,const DeliveryRecord& Observed)
+        {
+            const TSharedPtr<FJsonObject>* Delivery=nullptr;
+            if (!Observed.IsValid() || !Record->TryGetObjectField(Field,Delivery) || !Delivery || !Delivery->IsValid())
+                return false;
+            using Mode=media::DeliveryMode;
+            return Observed.mode==(Fallback ? Mode::TextFallback : Mode::TextOnlyChosen) &&
+                (*Delivery)->GetStringField(TEXT("DeliveryMode"))==(Fallback ? TEXT("TextFallback") : TEXT("TextOnlyChosen")) &&
+                (*Delivery)->GetStringField(TEXT("AudioHealth"))==(Fallback ? TEXT("Fault") : TEXT("NotRequested")) &&
+                (*Delivery)->GetStringField(TEXT("MediaPolicyVersion"))==LexToString(Observed.policyRevision) &&
+                (*Delivery)->GetStringField(TEXT("PlaybackGeneration"))==LexToString(Observed.playbackGeneration) &&
+                (*Delivery)->GetStringField(TEXT("RecoveryGeneration"))==LexToString(Observed.recoveryGeneration);
+        };
         FGuid Commit,Result;
-        return Record->GetStringField(TEXT("RunId"))==Id &&
+        return Record->GetNumberField(TEXT("SchemaVersion"))==4 &&
+            Matches(TEXT("CrowdDelivery"),Crowd) && Matches(TEXT("TeacherDelivery"),Teacher) &&
+            Record->GetStringField(TEXT("RunId"))==Id &&
             FGuid::ParseExact(Record->GetStringField(TEXT("CommitId")),EGuidFormats::Digits,Commit) && Commit.IsValid() &&
             FGuid::ParseExact(Record->GetStringField(TEXT("ResultId")),EGuidFormats::Digits,Result) && Result.IsValid() &&
             Record->GetStringField(TEXT("Ending"))==TEXT("Normal") &&
@@ -233,6 +260,8 @@ public:
         auto* Save=Host ? Host->GetRecoveryCoordinator() : nullptr;
         if (!Save || !Pawn || !Host->View()) return Fail(TEXT("Lost the normal player or persistence binding"));
         const auto State=Host->View().GetValue();
+        bCrowdDelivered=State.crowdContentDelivered;
+        bTeacherDelivered=State.teacherRecallDelivered;
         const auto Stage=Save->GetState();
         const auto Now=FPlatformTime::Seconds();
         if (!Deadline)
@@ -248,8 +277,12 @@ public:
             }
             else if (Host->GetAudioSettings().IsVoiceMuted()) return Fail(TEXT("Expected an unmuted fresh game"));
         }
+        if (State.phase==ExperimentPhase::Revisit && !bTeacherDelivered)
+            (bCrowdDelivered ? TeacherTrace : CrowdTrace).Observe(*D,*PC,
+                bCrowdDelivered ? RevisitSlot::Teacher : RevisitSlot::Crowd,
+                Save->AllowsGameplay() && PC->HasGameplayControl());
         if (Now>Deadline || Stage==EExperimentRecoveryState::RecoveryPaused || Stage==EExperimentRecoveryState::ExportPaused)
-            return Fail(FString::Printf(TEXT("Town phase=%d storage=%d position=%s crowd=%d teacher=%d %s"),
+            return Fail(FString::Printf(TEXT("Town phase=%d storage=%d position=%s seenCrowd=%d seenTeacher=%d %s"),
                 int32(State.phase),int32(Stage),*Pawn->GetActorLocation().ToCompactString(),
                 bSawCrowd,bSawTeacher,*Save->GetLastDiagnostic()));
         if (Fallback && (!D->GetPresentation() || !Fallback->CheckDelivery(Test,State,D->GetPresentation()->MediaSeconds())))
@@ -260,6 +293,7 @@ public:
             if (!State.revisitCompletedAt || !State.crowdContentDelivered || !State.teacherRecallDelivered ||
                 !bSawCrowd || !bSawTeacher) return Fail(TEXT("Premature end without both visible conversations"));
             if (Stage!=EExperimentRecoveryState::Terminal) return false;
+            ReportTown();
             Test.TestTrue(TEXT("A single terminal result retains both deliveries and the original branch"),Exported(State.runId));
             return true;
         }
@@ -304,6 +338,8 @@ public:
             return Fail(TEXT("Speaker, delivery mode or conversation key changed unexpectedly"));
         if (Fallback)
             if (const auto* Failure=Fallback->Observe(Test,*D,*PC,*Host,*Active)) return Fail(Failure);
+        (bCrowd ? Crowd : Teacher)=DeliveryRecord{
+            Media.mode,Media.policyRevision,Media.key.playbackGeneration,Media.key.recoveryGeneration};
         if (bCrowd)
         {
             FirstPlayback=Media.key.playbackGeneration;
