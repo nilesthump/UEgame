@@ -110,4 +110,110 @@ foreach ($bytes in @(
     if (!$rejected) { throw 'Accepted malformed committed export' }
     $count++
 }
+# Keep the synthetic attachment, private game copy and play receipt in sync,
+# so rejection exercises the delivery checks after evidence attribution.
+function Set-FixtureDelivery($Doc,[scriptblock]$Edit) {
+    $run=$Doc.Feedback[0].Runs[1]
+    $terminal=@{SchemaVersion=4;RunId=$run.RunId;ResultId=$run.ResultId;CommitId=$run.CommitId
+        Outcome='Magic';Ending='Normal';LockedTeacherBranch='Magic';RecoveryUsed=$false
+        CrowdContentDelivered=$true;TeacherRecallDelivered=$true
+        CrowdDelivery=@{DeliveryMode='VoiceAndText';AudioHealth='VoiceCompleted';MediaPolicyVersion='1'
+            PlaybackGeneration='9007199254740992';RecoveryGeneration='0'}
+        TeacherDelivery=@{DeliveryMode='VoiceAndText';AudioHealth='VoiceCompleted';MediaPolicyVersion='1'
+            PlaybackGeneration='9007199254740993';RecoveryGeneration='0'}}
+    & $Edit $run $terminal
+    $path=Join-Path $root $run.CommittedResult.Path
+    $terminal | ConvertTo-Json -Compress -Depth 6 | Set-Content $path
+    Copy-Item -LiteralPath $path -Destination (Join-Path $resultDir $run.CommittedResult.Path) -Force
+    $run.CommittedResult.Sha256=(Get-FileHash $path).Hash.ToLowerInvariant()
+    $session.Exports[1].Sha256=$run.CommittedResult.Sha256
+    $session | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $sessionDir 'session.json')
+}
+$null=Check noListeningInferred {param($d)
+    Set-FixtureDelivery $d {}
+    $d.Observations=@()
+} 'NotRun/Passed'
+$null=Check subjectiveFailure {param($d)
+    Set-FixtureDelivery $d { param($run,$t)
+        $run.Segments[0].SoundHealth='Failed'
+        $run.Segments[1].SoundHealth='Unknown'
+    }
+    $d.Observations[3].Status='Failed'
+} 'Failed/Passed'
+$null=Check unknownLegacySpeaker {param($d)
+    Set-FixtureDelivery $d { param($run,$t)
+        $t.CrowdDelivery=$null
+        $run.Segments[0].DeliveryMode='Unknown'
+        $run.Segments[0].SoundHealth='Unknown'
+    }
+} 'Passed/Incomplete'
+$null=Check oldResult {param($d)
+    Set-FixtureDelivery $d { param($run,$t)
+        $t.SchemaVersion=3
+        $t.Remove('CrowdDelivery')
+        $t.Remove('TeacherDelivery')
+    }
+} 'Passed/Passed'
+$null=Check knownSilentDelivery {param($d)
+    Set-FixtureDelivery $d { param($run,$t)
+        $t.CrowdDelivery.DeliveryMode=$run.Segments[0].DeliveryMode='TextFallback'
+        $t.CrowdDelivery.AudioHealth='Fault'
+        $run.Segments[0].SoundHealth='Failed'
+        $t.TeacherDelivery.DeliveryMode=$run.Segments[1].DeliveryMode='TextOnlyChosen'
+        $t.TeacherDelivery.AudioHealth='NotRequested'
+        $run.Segments[1].SoundHealth='Unknown'
+        [array]::Reverse($run.Segments)
+    }
+    $d.Observations=@()
+} 'NotRun/Passed'
+$null=Check notSureAboutMute {param($d)
+    Set-FixtureDelivery $d { param($run,$t)
+        $t.TeacherDelivery.DeliveryMode='TextOnlyChosen'
+        $t.TeacherDelivery.AudioHealth='NotRequested'
+        $run.Segments[1].DeliveryMode='Unknown'
+        $run.Segments[1].SoundHealth='Unknown'
+    }
+} 'Passed/Incomplete'
+Check claimedVoiceForFallback {param($d)
+    Set-FixtureDelivery $d { param($run,$t)
+        $t.CrowdDelivery.DeliveryMode='TextFallback'
+        $t.CrowdDelivery.AudioHealth='Fault'
+        $run.ObservedOutcome='Unknown'
+    }
+} Reject
+Check healthyWhenMuted {param($d)
+    Set-FixtureDelivery $d { param($run,$t)
+        $t.TeacherDelivery.DeliveryMode='TextOnlyChosen'
+        $t.TeacherDelivery.AudioHealth='NotRequested'
+        $run.Segments[1].DeliveryMode='Unknown'
+    }
+} Reject
+Check healthyOnFault {param($d)
+    Set-FixtureDelivery $d { param($run,$t)
+        $t.TeacherDelivery.DeliveryMode=$run.Segments[1].DeliveryMode='TextFallback'
+        $t.TeacherDelivery.AudioHealth='Fault'
+    }
+} Reject
+Check wrongModeOnMute {param($d)
+    Set-FixtureDelivery $d { param($run,$t)
+        $t.TeacherDelivery.DeliveryMode='TextOnlyChosen'
+        $t.TeacherDelivery.AudioHealth='NotRequested'
+        $run.Segments[1].SoundHealth='Unknown'
+    }
+} Reject
+Check reversedRecovery {param($d)
+    Set-FixtureDelivery $d { param($run,$t)
+        $t.RecoveryUsed=$true
+        $t.CrowdDelivery.RecoveryGeneration='1'
+    }
+} Reject
+Check wrongHealth {param($d)
+    Set-FixtureDelivery $d { param($run,$t) $t.CrowdDelivery.AudioHealth='Fault' }
+} Reject
+Check disguisedSchema {param($d)
+    Set-FixtureDelivery $d { param($run,$t) $t.SchemaVersion=3 }
+} Reject
+Check wrongBranch {param($d)
+    Set-FixtureDelivery $d { param($run,$t) $t.LockedTeacherBranch='Mixed' }
+} Reject
 "ManualEvidenceFixtures=$count Passed. FixtureRoot=$root"
