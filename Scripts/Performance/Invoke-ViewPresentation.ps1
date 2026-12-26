@@ -7,12 +7,14 @@ Run an ordinary-map view switch, turn or initial movement probe with the UE 5.6 
 .DESCRIPTION
 Captures only this invocation's execution PID. Does not request elevation,
 stop another trace, change display settings or judge the performance target.
+Pass -ProbePixels to record two 128x128 RGB regions per input in the isolated UE user directory.
 Retains raw data in .build/view-probe even if matching fails.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$EngineRoot,
-    [ValidateSet('Switch','Turn','Move')][string]$Action='Switch'
+    [ValidateSet('Switch','Turn','Move')][string]$Action='Switch',
+    [switch]$ProbePixels
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
@@ -22,6 +24,7 @@ $validation=Join-Path $root 'Scripts/Validation'
 Import-Module "$validation/ValidationProcessRunner.psm1"
 Import-Module "$PSScriptRoot/PresentMon.psm1"
 Import-Module "$PSScriptRoot/ViewTrace.psm1"
+if ($ProbePixels) {Import-Module "$PSScriptRoot/ViewPixels.psm1"}
 $engine=(Resolve-Path -LiteralPath $EngineRoot).Path
 $monitor=(Resolve-Path "$engine/Engine/Binaries/ThirdParty/PresentMon/Win64/PresentMon-1.8.0-x64.exe").Path
 $editor=(Resolve-Path "$engine/Engine/Binaries/Win64/UnrealEditor-Cmd.exe").Path
@@ -51,15 +54,20 @@ $plan=[ordered]@{
     Os=(Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version)
     PlannedAtUtc=[datetime]::UtcNow.ToString('o')
 }
+if ($ProbePixels) {
+    $plan.ProbePixels=$true
+    $plan.Observer+=' plus asynchronous reads of two 128x128 regions before presentation'
+    $plan.Limitations+=' RGB changes can be unrelated to input. Readback may perturb timing.'
+}
 $plan | ConvertTo-Json -Depth 6 | Set-Content "$out/plan.json"
 Write-Host "Probe records: $out"
 # This thread runs the same B14 entry in our process. Only its editor
 # child with the exact test, project and execution-report arguments qualifies.
-$job=Start-ThreadJob -ArgumentList $root,$validation,$engine,$probe -ScriptBlock {
-    param($root,$validation,$engine,$probe)
+$job=Start-ThreadJob -ArgumentList $root,$validation,$engine,$probe,([bool]$ProbePixels) -ScriptBlock {
+    param($root,$validation,$engine,$probe,$wantPixels)
     $ErrorActionPreference='Stop'
     Import-Module "$validation/ValidationUnrealEvidence.psm1"
-    Invoke-UnrealSuite -Root $root -EngineRoot $engine -Suite $probe
+    Invoke-UnrealSuite -Root $root -EngineRoot $engine -Suite $probe -ProbePixels:$wantPixels
 }
 $attempt=$null
 try {
@@ -75,6 +83,9 @@ try {
         if (!$children.Count) {continue}
         if ($children.Count -ne 1) {throw 'Ambiguous execution process.'}
         $worker=$children[0].ProcessId
+        if (($children[0].CommandLine -match '(?:^|[\s"])-ProbePixels(?:[\s"]|$)') -ne [bool]$ProbePixels) {
+            throw 'Unexpected pixel probe on the running worker.'
+        }
         $flags=@('-process_id',"$worker",'-session_name',"View$id",'-output_file',$csv,
             '-qpc_time','-no_top','-terminate_on_proc_exit','-timed','100','-terminate_after_timed')
         $attempt=Start-ValidationProcess $monitor $flags $root $out 140
@@ -99,10 +110,23 @@ $proc=Get-Content "$dir/processes.json" -Raw | ConvertFrom-Json
 $report=Get-Content "$dir/report/index.json" -Raw | ConvertFrom-Json
 if ($proc.Execution.ProcessId -ne $worker -or $report.tests.Count -ne 1 -or
     $report.tests[0].fullTestPath -cne $case) {throw 'Wrong probe worker or test.'}
+$flags=@($proc.Execution.Arguments | Where-Object {$_ -eq '-ProbePixels'})
+if ($flags.Count -ne [int]$ProbePixels.IsPresent) {throw 'Unexpected pixel probe execution receipt.'}
 $frames=@(Read-ViewInputs -Messages $report.tests[0].entries.event.message -Worker $worker -Kind $kind -Inputs $plan.Inputs)
 $match=Read-PresentMonFrames -CsvPath $csv -ProcessId $worker -QpcFrequency $plan.QpcFrequency -Intervals $frames
 $match | ConvertTo-Json -Depth 12 | Set-Content "$out/association.json"
 if ($match.Status -eq 'Invalid') {throw 'Invalid trace format or intervals.'}
+if ($ProbePixels) {
+    $users=@($proc.Execution.Arguments | Where-Object {$_ -clike '-UserDir=*'})
+    $runs=@($proc.Execution.Arguments | Where-Object {$_ -clike '-ExperimentTestRun=*'})
+    if ($runs.Count -ne 1 -or $runs[0] -cnotmatch '^-ExperimentTestRun=([0-9a-f]{32})\z') {
+        throw 'Missing isolated UE run identity.'
+    }
+    $user=Join-Path $root ".build/validation/$($suite.ValidationRunId)/data-$($Matches[1])/user"
+    if ($users.Count -ne 1 -or $users[0] -ne "-UserDir=$user") {throw 'Wrong private UE user directory.'}
+    $pairs=@(Read-ViewPixels -Messages $report.tests[0].entries.event.message -Samples $frames -Association $match -Saved (Join-Path $user 'Saved'))
+    ConvertTo-Json -InputObject $pairs -Depth 6 | Set-Content "$out/pixels.json"
+}
 $rows=@(for ($i=0;$i -lt $frames.Count;++$i) {
     $frame=$frames[$i]
     $sample=$match.Frames[$i]
@@ -119,7 +143,9 @@ $rows=@(for ($i=0;$i -lt $frames.Count;++$i) {
         } else {$null}
     }
 })
-[ordered]@{Action=$Action; Status=$match.Status; Limitation=$plan.Limitations; ValidationRunId=$suite.ValidationRunId
-    Samples=$frames; Estimates=$rows} | ConvertTo-Json -Depth 6 | Set-Content "$out/summary.json"
+$summary=[ordered]@{Action=$Action; Status=$match.Status; Limitation=$plan.Limitations; ValidationRunId=$suite.ValidationRunId
+    Samples=$frames; Estimates=$rows}
+if ($ProbePixels) {$summary.ProbePixels=$true}
+$summary | ConvertTo-Json -Depth 6 | Set-Content "$out/summary.json"
 $rows
 if ($match.Status -ne 'Matched') {throw 'Unmatched inputs remain in the summary.'}
