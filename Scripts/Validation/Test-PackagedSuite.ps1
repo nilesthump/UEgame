@@ -51,8 +51,74 @@ if ($planned.Stages.Count -ne 15 -or $planned.TerminalSchema -ne 4 -or $planned.
 }
 if ($planned.Stages[0].Plan.TestRunId -cne $planned.Stages[1].Plan.TestRunId -or
     $planned.Stages[0].Plan.TestRunId -ceq $planned.Stages[2].Plan.TestRunId) { throw 'Invalid paired run identity.' }
+$positional=& $entry $archiveDir defeat 60 | ConvertFrom-Json
+if ($positional.Stages.Count -ne 1 -or $positional.Stages[0].Plan.Name -ne 'defeat') {
+    throw 'Original positional timeout no longer selects the requested suite.'
+}
 Assert-Rejected 'editor host' { & $entry -Archive $archiveDir -Suite core } 'Unsupported package suite'
 Assert-Rejected 'repeat' { & $entry -Archive $archiveDir -Suite 'defeat,defeat' } 'repeated UE suite'
+
+# Exercise both supported spellings with no EngineRoot, executable or monitor.
+# Each action has a separate worker and user directory, even across repeat plans.
+& {
+    $actions='Switch','Turn','Move','Zoom','Rotate','Slash','Aim','Launch','Save','Tree','Rain'
+    $ids=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($pixels in $false,$true) {
+        $options=@{Archive=$archiveDir;PresentationActions=($actions -join ',')}
+        if ($pixels) { $options.PresentationActions=$actions; $options.ProbePixels=$true; $options.ProbeVSync=$true; $options.ProbeNoFrameLag=$true }
+        $plan=& $entry @options | ConvertFrom-Json -AsHashtable
+        if ($plan.Stages.Count -ne $actions.Count -or $plan.Status -cne 'NotRun' -or
+            !$plan.TechnicalOnly -or $plan.PlayerExperience -cne 'NotRun' -or
+            $plan.InputToPresent -cne 'NotRun' -or (Test-Path -LiteralPath $plan.Output) -or
+            $plan.PackageDigest -cne $buildSummary.Manifest.PackageDigest) {
+            throw 'A presentation plan lost its package, wrote output or claimed execution.'
+        }
+        for ($i=0;$i -lt $actions.Count;++$i) {
+            $action=$actions[$i]
+            $name=if ($action -eq 'Switch') {'View'} else {$action}
+            $kind=if ($action -eq 'Rain') {11} else {$i}
+            $count=if ($action -eq 'Rain') {1} elseif ($action -eq 'Tree') {2} else {6}
+            $seconds=if ($action -eq 'Rain') {440} else {100}
+            $case='UEgame.B05.World.'+$name+'Presentation'
+            $suiteName=$name.ToLowerInvariant()+'present'
+            $stage=$plan.Stages[$i]
+            $capture=$stage.Capture
+            $run=$stage.Plan
+            if ($stage.Status -cne 'NotRun' -or $capture.Action -cne $action -or
+                $null -eq $capture.Kind -or $capture.Kind -ne $kind -or $capture.Inputs -ne $count -or
+                $capture.TraceSeconds -ne $seconds -or $capture.ProbePixels -isnot [bool] -or
+                $capture.NoFrameLagRequested -ne $pixels -or $capture.VSyncRequested -ne $pixels -or
+                 $capture.ProbePixels -ne $pixels -or $capture.Suite -cne $suiteName -or
+                $capture.NativeCase -cne $case -or $run.Name -cne $suiteName -or
+                $run.Host -cne 'Viewport' -or $run.CaseId -cne "B14.$suiteName.1" -or
+                $run.Cases -isnot [array] -or $run.Cases.Count -ne 1 -or $run.Cases[0] -cne $case -or
+                $run.Resume -or $run.Restart -or $run.IsolatedPlayer -or $run.RescueGraybox -or
+                $run.TestRunId -cnotmatch '^[0-9a-f]{32}$' -or !$ids.Add($run.TestRunId)) {
+                throw "Wrong presentation stage or shared run for $action (pixels=$pixels)."
+            }
+            $request=@{Project='unused.uproject'; Directory=(Join-Path $plan.Output $suiteName)
+                NativeRun=$run; NativeCase=('^'+$case+'$')}
+            $flags=@(& $native { Get-SuiteArguments $args[0] $false } $request)
+            if (@($flags | Where-Object {$_ -ceq '-ProbePixels'}).Count -ne [int]$pixels -or
+                $flags -cnotcontains "-ExperimentTestRun=$($run.TestRunId)" -or
+                $flags -cnotcontains "-ExecCmds=Automation RunTests $($request.NativeCase);Quit") {
+                throw "Wrong execution flags for $action (pixels=$pixels)."
+            }
+        }
+    }
+    Assert-Rejected 'suite plus presentation' { & $entry -Archive $archiveDir -Suite defeat -PresentationActions Move }
+    Assert-Rejected 'legacy presentation' { & $entry -Archive $archiveDir -LegacySchema3 -PresentationActions Move }
+    Assert-Rejected 'thread override without presentation' { & $entry -Archive $archiveDir -ProbeNoFrameLag }
+    Assert-Rejected 'vsync without presentation' { & $entry -Archive $archiveDir -ProbeVSync }
+    Assert-Rejected 'pixels without presentation' { & $entry -Archive $archiveDir -ProbePixels }
+    Assert-Rejected 'ordinary suite with pixels' { & $entry -Archive $archiveDir -Suite defeat -ProbePixels }
+    Assert-Rejected 'empty presentation' { & $entry -Archive $archiveDir -PresentationActions @() }
+    Assert-Rejected 'blank presentation' { & $entry -Archive $archiveDir -PresentationActions ' ' }
+    Assert-Rejected 'empty list item' { & $entry -Archive $archiveDir -PresentationActions 'Move,,Turn' }
+    Assert-Rejected 'unknown presentation' { & $entry -Archive $archiveDir -PresentationActions 'Switch,Jump' }
+    Assert-Rejected 'duplicate presentation' { & $entry -Archive $archiveDir -PresentationActions 'Turn,Turn' }
+    Assert-Rejected 'duplicate presentation array' { & $entry -Archive $archiveDir -PresentationActions @('Aim','Aim') -ProbePixels }
+}
 
 $first='B01 bootstrap world ready: Run=123'
 $restarted=$first+[Environment]::NewLine+'B01 bootstrap world ready: Run=987'

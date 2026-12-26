@@ -102,4 +102,14 @@ function Wait-ValidationProcess {
     [pscustomobject]$receipt
 }
 
-Export-ModuleMember -Function Start-ValidationProcess, Wait-ValidationProcess, Stop-OwnedProcess
+# Only live attempts created by this runner have an observable worker.
+function Get-ValidationProcessId([string]$AttemptId) {
+    if (!$owned.ContainsKey($AttemptId)) { throw "Unknown process attempt '$AttemptId'." }
+    $attempt=$owned[$AttemptId]
+    if (!$attempt.Group -or $attempt.Group.Exited -or $attempt.Receipt.Cancelled -or !$attempt.Receipt.ProcessId) {
+        throw 'Validation process was not started.'
+    }
+    $attempt.Receipt.ProcessId
+}
+
+Export-ModuleMember -Function Get-ValidationProcessId, Start-ValidationProcess, Wait-ValidationProcess, Stop-OwnedProcess
