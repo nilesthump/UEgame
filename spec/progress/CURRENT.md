@@ -4,7 +4,7 @@
 
 ## 工作包状态
 
-B00、B01、B02、B03、B04、B05、B06、B07、B09、B14 已集成。当前主线是 [PR #72](https://github.com/nilesthump/UEgame/pull/72) 的 `56421e6`，已复核切削额度、雨后重燃、弹道、落地与继续点故障。[PR #71](https://github.com/nilesthump/UEgame/pull/71) 的 `7b64188`，接收同帧球面、倒木扫掠与追击、开雨边界和输入呈现诊断。[PR #70](https://github.com/nilesthump/UEgame/pull/70) 的 `32ac65d`，已复核原世界重开、三路结局、玩家战死及先见教师的回访。[PR #69](https://github.com/nilesthump/UEgame/pull/69) 的 `a3b857c`，合入倒地观察遮挡、世界声音运行时、设置恢复及视角切换呈现采样工具。[PR #68](https://github.com/nilesthump/UEgame/pull/68) 的 `352142b`，已复核正式救援、三路文字回访、跨进程恢复和未救援结局。[PR #67](https://github.com/nilesthump/UEgame/pull/67) 的 `a980554`，战斗组件和会话绑定、回访组件、七条定稿文本及对白请求已合入。B06 战斗接口已完成主线复核。[PR #66](https://github.com/nilesthump/UEgame/pull/66) 的 `85910bf`，已接收并复核 B05 玩家快照、B12 续存与遮罩、B06 战斗核心、B10 回访方向及媒体规则。[PR #65](https://github.com/nilesthump/UEgame/pull/65) 的 `e53a29d`，已接入玩家输入、相机、导航、音频运行时和存档恢复。B05 接口已在主线复核，B06 与 B10 启动。上批 [PR #64](https://github.com/nilesthump/UEgame/pull/64) 的 `7b6489f`，已接收导航几何和参数、跨进程存档发布、快照编解码及领域冻结与恢复组件。[PR #63](https://github.com/nilesthump/UEgame/pull/63) 接收导航投影规则和音量分组资产。[PR #62](https://github.com/nilesthump/UEgame/pull/62) 的共用移动已通过主线实景复核，B05 已开始实施。[PR #61](https://github.com/nilesthump/UEgame/pull/61) 接收七项动作音修订和 B12 技术终止及回退规则。B03 地表与小地图已完成主线复核，导航与弹道共用空间的跨域验证随 B04 和 B06 推进。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
+B00、B01、B02、B03、B04、B05、B06、B07、B09、B12、B14 已集成。当前主线是 [PR #73](https://github.com/nilesthump/UEgame/pull/73) 的 `b7ec857`，已复核木段支撑、存档格式 4、声音实例与两种文字送达。[PR #72](https://github.com/nilesthump/UEgame/pull/72) 的 `56421e6`，已复核切削额度、雨后重燃、弹道、落地与继续点故障。[PR #71](https://github.com/nilesthump/UEgame/pull/71) 的 `7b64188`，接收同帧球面、倒木扫掠与追击、开雨边界和输入呈现诊断。[PR #70](https://github.com/nilesthump/UEgame/pull/70) 的 `32ac65d`，已复核原世界重开、三路结局、玩家战死及先见教师的回访。[PR #69](https://github.com/nilesthump/UEgame/pull/69) 的 `a3b857c`，合入倒地观察遮挡、世界声音运行时、设置恢复及视角切换呈现采样工具。[PR #68](https://github.com/nilesthump/UEgame/pull/68) 的 `352142b`，已复核正式救援、三路文字回访、跨进程恢复和未救援结局。[PR #67](https://github.com/nilesthump/UEgame/pull/67) 的 `a980554`，战斗组件和会话绑定、回访组件、七条定稿文本及对白请求已合入。B06 战斗接口已完成主线复核。[PR #66](https://github.com/nilesthump/UEgame/pull/66) 的 `85910bf`，已接收并复核 B05 玩家快照、B12 续存与遮罩、B06 战斗核心、B10 回访方向及媒体规则。[PR #65](https://github.com/nilesthump/UEgame/pull/65) 的 `e53a29d`，已接入玩家输入、相机、导航、音频运行时和存档恢复。B05 接口已在主线复核，B06 与 B10 启动。上批 [PR #64](https://github.com/nilesthump/UEgame/pull/64) 的 `7b6489f`，已接收导航几何和参数、跨进程存档发布、快照编解码及领域冻结与恢复组件。[PR #63](https://github.com/nilesthump/UEgame/pull/63) 接收导航投影规则和音量分组资产。[PR #62](https://github.com/nilesthump/UEgame/pull/62) 的共用移动已通过主线实景复核，B05 已开始实施。[PR #61](https://github.com/nilesthump/UEgame/pull/61) 接收七项动作音修订和 B12 技术终止及回退规则。B03 地表与小地图已完成主线复核，导航与弹道共用空间的跨域验证随 B04 和 B06 推进。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
 
 当前任务共用既有分支 `pipeline/maintenance` 和完整工作树 `.worktrees/pipelines/maintenance`。集成协调者独占进度、任务表及 Git 索引，按功能分开提交。下列分工按集成基线记录。
 
@@ -195,3 +195,25 @@ B10 的 `recordreview` 在 `.build/field16trace-input` 以已接收的 TownDeliv
 B10 的集成协调者在 `.build/field16fix-input` 串行维护 Tests/Revisit 下的 TeacherReturnChecks.cpp、TownDeliveryChecks.cpp 和 TownSpeakerTrace.h，用同一只读观察器复核老师重播。B15 两份镜像的 ViewTrace.psm1 和 Test-ViewTrace.ps1 交由 `recordreview` 补充地图及战斗记录反例，协调者接收。
 
 B10、B12 和 B14 在 `54a6861`、`6cd2ee3` 接入两段关键对白的回执保存、结果复读和独立包 15 个阶段。见[送达顺序与重播](../evidence/evidence.md#正式路线的送达顺序与重播)。B15 的 `recordreview` 在 `.build/field21-input` 准备 Tests/Combat/CombatPresentationProbe.cpp 及同名头文件的五敌和多弹体观察。协调者负责接收和宿主核对。
+
+集成协调者以 [PR #73](https://github.com/nilesthump/UEgame/pull/73) 的 `b7ec857` 为下一轮基线。B15 协调者串行维护 `.build/field21-input` 的 Scripts/Performance 和 Validation/Performance，按每次发射的确切输入与响应帧核对负载。B12、B15 由 `recordreview` 在 `.build/field22-input` 的 Tests/Player/SavePresentationChecks.inl 和 ViewPresentationChecks.cpp 准备保存阶段与恢复后输入的观测。由协调者串行接收，测试套件与脚本仍归协调者。
+
+B08 复核缺少倒木竖劈后的实际通行。核对历史证据的 `review73` 接手 `.build/field23-input` 内 Tests/Trees 下 TreeWorldChecks.cpp 及必要的测试辅助文件，由协调者复测、安排另一位独立审查者。树木参数和运动逻辑如需改动由该领域与协调者另行明确。
+
+B15 的 `recordreview` 同步负责保存观测的 `.build/field22-input` 内 ViewTrace.psm1 和 Test-ViewTrace.ps1。协调者维护另四份注册与运行脚本，按地图、战斗、存档的顺序接收。B03、B05 由协调者在 `.build/field19c-input` 及后续测试镜像同步校验地图的 Mouse2D 实际灵敏度，保留原始输入和 30 Hz 刷新策略。
+
+集成协调者负责 B03 首次显示时的地图材质恢复，接手 `.build/field24-input` 中 World/Spherical 的 SphericalMinimapComponent 和 SphericalMinimapRig，必要时复核 Tests/Spherical/MinimapBindingChecks.cpp。B15 的首幅画面验证在 Scripts/Performance/ViewPixels.psm1 及 Validation/Performance/Test-ViewPixels.ps1。仍使用项目原有刷新间隔，不增加新的游戏输入。B08 集成协调者在 `.build/field23c-input` 及后续测试镜像接手 TreePassageChecks.h 与 TreeWorldChecks.cpp，核对首次受阻、另选切点及各段实际位置。
+
+B08 的集成协调者在 `.build/field23d-input` 串行修正 World/Trees/TreeMotionComponent.cpp 的重试时间边界及树木实测，保持初始参数、阻挡和分离限制。独审 `perfreview` 复核真实碰撞、版本与零位移的关系。
+
+B15 的 `recordreview` 在 `.build/field25-input` 准备 Tests/Player/TreePresentationChecks.inl、ViewPresentationChecks.cpp 和必要的 Tests/Combat 专项观察，范围是正常按键伐木、倒木运动与导航更新。共享注册和计时脚本由协调者串行维护。
+
+B15 伐木场景的 ViewTrace.psm1、Test-ViewTrace.ps1 由 `perfreview` 在 `.build/field25-input` 负责，与先前担任只读审查的范围分开。本场景交由另一人独审。协调者维护切树注册、呈现计划和框选复核脚本，核对切中前的起手与倒木移动时视角切换这两个不同输入。
+
+B03、B05 协调者在 `.build/field26-input` 接收 World/Player/ExperimentPlayerController.cpp、World/Spherical/SphericalMinimapComponent.cpp 和头文件及 Tests/Player/MapPresentationChecks.inl 的按需刷新复测。依据 A04 和缩放第 4 次超过 50 毫秒的原始记录，合并同批控制变化，在批末刷新实际有变化的地图，保留位置更新的 30 Hz 定时器。
+
+独审发现输入后角色若继续移动，同帧可能重复捕获。B03、B05 由协调者在 `.build/field26b-input` 补同绑定下被动更新的去重和 Tests/Spherical/MinimapBindingChecks.cpp 实测。B15 树木压力在 `.build/field25b-input` 由 `recordreview` 与 `perfreview` 分别续作原生观察与逐刀记录校验，独审由 `review73` 执行。
+
+B15 后续火雨与动态导航的真实输入采样在 `.build/field27-input` 单独准备。`recordreview` 限于 Tests/Player 的 RainPresentationChecks.inl 和 ViewPresentationChecks.cpp。`perfreview` 仅维护该草稿的 ViewTrace.psm1 和 Test-ViewTrace.ps1。协调者独占对应候选的共享宿主、注册、画面检查、正式目录与 Git，主线复测后再按批集成。
+
+B15 的集成协调者接手 `.build/field25c-input` 的 Tests/Player/TreePresentationChecks.inl，加入角色挡住倒木时经正常按键侧移的步骤，继续由 `review73` 核对木段运动与真实输入记录。
