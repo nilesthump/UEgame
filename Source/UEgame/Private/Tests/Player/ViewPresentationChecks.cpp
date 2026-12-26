@@ -1,7 +1,29 @@
 #if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+#include "GameFramework/PlayerInput.h"
 #include "World/Player/ViewSwitchTrace.h"
+#include "World/Player/CombatInputTrace.h"
+#include "World/Player/ExperimentPlayerConfig.h"
+#include "Combat/CombatDataMapper.h"
+#include "Combat/ExperimentCombatWorldComponent.h"
+#include "Environment/EnvironmentWorldComponent.h"
+#include "ExperimentAdapter/ExperimentWorldDirector.h"
+#include "EngineUtils.h"
+#include "UObject/UObjectIterator.h"
+#include "World/Navigation/SphericalNavigationComponent.h"
+#include "World/Trees/TreeGeometryComponent.h"
+#include "World/Trees/TreeMaterialActor.h"
+#include "World/Trees/TreeMotionComponent.h"
+#include "World/Trees/TreeWorldComponent.h"
+#include "Combat/ExperimentWeapon.h"
+#include "Tests/Combat/CombatPresentationProbe.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
 #include "Tests/Player/ViewPixelCapture.h"
 #include "World/Player/PlayerAxisTrace.h"
+#include "World/Spherical/MapPresentationTrace.h"
+#include "World/Spherical/SphericalMinimapComponent.h"
+#include "UI/Spherical/SphericalMinimapWidget.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "Engine/GameInstance.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Widgets/SWindow.h"
@@ -15,8 +37,21 @@
 #include "Engine/World.h"
 #include "UnrealClient.h"
 #include "InputKeyEventArgs.h"
+#include "ExperimentAdapter/ExperimentSubsystem.h"
+#include "Persistence/ExperimentRecoveryCoordinator.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
 #include "Misc/AutomationTest.h"
 #include "Performance/LatencyMarkerModule.h"
+
+bool QueueMagicRescueVictory(FAutomationTestBase&,AExperimentWorldDirector&);
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTreePresentationCheck,"UEgame.B05.World.TreePresentation",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSavePresentationCheck,"UEgame.B05.World.SavePresentation",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FViewPresentationCheck,"UEgame.B05.World.ViewPresentation",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
@@ -24,6 +59,18 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FViewPresentationCheck,"UEgame.B05.World.ViewPr
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTurnPresentationCheck,"UEgame.B05.World.TurnPresentation",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMovePresentationCheck,"UEgame.B05.World.MovePresentation",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSlashPresentationCheck,"UEgame.B05.World.SlashPresentation",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAimPresentationCheck,"UEgame.B05.World.AimPresentation",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLaunchPresentationCheck,"UEgame.B05.World.LaunchPresentation",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZoomPresentationCheck,"UEgame.B05.World.ZoomPresentation",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRotatePresentationCheck,"UEgame.B05.World.RotatePresentation",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
 
 namespace
@@ -110,7 +157,7 @@ bool CanRenderWorld(const UGameViewportClient& View)
     return Size.X>0 && Size.Y>0 && Platform && Platform->IsAllowedToRender();
 }
 
-// Restrict all three probes to the sole regular game window and its one local view.
+// Restrict all probes to the sole regular game window and its one local view.
 bool SingleView(UGameViewportClient& View,const AExperimentPlayerController& PC,const FPlayerAimFrame& Aim,
     const TWeakPtr<SWindow>& Window,FViewport* Surface)
 {
@@ -590,7 +637,12 @@ public:
     }
 };
 
-bool QueueAxisProbe(FAutomationTestBase& Test,bool bMove)
+#include "Tests/Player/MapPresentationChecks.inl"
+#include "Tests/Player/CombatPresentationChecks.inl"
+#include "Tests/Player/SavePresentationChecks.inl"
+#include "Tests/Player/TreePresentationChecks.inl"
+
+bool QueueAxisProbe(FAutomationTestBase& Test,bool bMove,bool bMap=false)
 {
     for (const auto& Context:GEngine->GetWorldContexts())
     {
@@ -599,7 +651,14 @@ bool QueueAxisProbe(FAutomationTestBase& Test,bool bMove)
         if (!View || World->WorldType!=EWorldType::Game || !View->Viewport || !View->GetWindow()) continue;
         if (auto* PC=Cast<AExperimentPlayerController>(World->GetFirstPlayerController()))
         {
-            ADD_LATENT_AUTOMATION_COMMAND(FObserveFirstPersonAxis(Test,*PC,*View,bMove));
+            if (bMap)
+            {
+                ADD_LATENT_AUTOMATION_COMMAND(FObserveMapAxis(Test,*PC,*View,bMove));
+            }
+            else
+            {
+                ADD_LATENT_AUTOMATION_COMMAND(FObserveFirstPersonAxis(Test,*PC,*View,bMove));
+            }
             return true;
         }
     }
@@ -623,6 +682,13 @@ bool FViewPresentationCheck::RunTest(const FString&)
     AddError(TEXT("Requires the game viewport"));
     return false;
 }
+bool FTreePresentationCheck::RunTest(const FString&) { return QueueTreeProbe(*this); }
+bool FSavePresentationCheck::RunTest(const FString&) { return QueueSaveProbe(*this); }
 bool FTurnPresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,false); }
 bool FMovePresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,true); }
+bool FZoomPresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,false,true); }
+bool FRotatePresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,true,true); }
+bool FSlashPresentationCheck::RunTest(const FString&) { return QueueCombatProbe(*this,ECombatSample::Slash); }
+bool FAimPresentationCheck::RunTest(const FString&) { return QueueCombatProbe(*this,ECombatSample::Aim); }
+bool FLaunchPresentationCheck::RunTest(const FString&) { return QueueCombatProbe(*this,ECombatSample::Launch); }
 #endif

@@ -16,6 +16,7 @@
 #include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "World/Spherical/SphericalDataMapper.h"
+#include "World/Spherical/MapPresentationTrace.h"
 #include "World/Spherical/SphericalMinimapRig.h"
 #include "World/Spherical/SphericalMinimapComponent.h"
 #include "World/Spherical/SphericalWorldRoot.h"
@@ -33,8 +34,27 @@ bool FSphericalMinimapBinding::RunTest(const FString&)
     auto* Map=PC->FindComponentByClass<USphericalMinimapComponent>();
     if (!TestNotNull(TEXT("Minimap from the normal game setup"),Map)) return false;
     if (!TestNotNull(TEXT("Normal game starts with a possessed pawn"),PC->GetPawn().Get())) return false;
-    Map->RefreshBinding();
-    if (!TestNotNull(TEXT("Normal game pawn is already displayed"),Map->GetDisplayedTarget())) return false;
+    // Inspect the stationary startup image before any refresh, camera input or rebind.
+    auto* Startup=Map->GetDisplayedTarget();
+    if (!TestNotNull(TEXT("Normal game pawn is already displayed"),Startup)) return false;
+    TArray<FColor> Pixels;
+    auto Read=[&](UTextureRenderTarget2D* Target)
+    {
+        auto* Resource=Target->GameThread_GetRenderTargetResource();
+        return Resource && Resource->ReadPixels(Pixels) && Pixels.Num()==Target->SizeX*Target->SizeY;
+    };
+    const auto CountColor=[&](auto Pred)
+    {
+        int32 Count=0;
+        for (const auto Color : Pixels) if (Pred(Color)) ++Count;
+        return Count;
+    };
+    if (!TestTrue(TEXT("Read the untouched map before first control input"),Read(Startup))) return false;
+    const auto TownPixels=[&](){return CountColor([](FColor C){return C.R>90 && C.R>1.35*C.G && C.G>1.25*C.B;});};
+    const auto ForestPixels=[&](){return CountColor([](FColor C){return C.G>75 && C.G>1.3*C.R && C.G>1.2*C.B;});};
+    const int32 Town=TownPixels(), Forest=ForestPixels();
+    AddInfo(FString::Printf(TEXT("Startup map colors town=%d forest=%d"),Town,Forest));
+    TestTrue(TEXT("Stationary startup map contains both region colors"),Town>8 && Forest>8);
     ASphericalWorldRoot* Root=nullptr;
     for (TActorIterator<ASphericalWorldRoot> It(World);It;++It)
         if (It->GetResolvedFrame() && It->GetOwner()) Root=*It;
@@ -87,12 +107,6 @@ bool FSphericalMinimapBinding::RunTest(const FString&)
     const auto Generation=Map->GetBindingGeneration();
     auto* First=Map->GetDisplayedTarget();
     if (!TestNotNull(TEXT("First pawn captured to a fresh texture"),First)) return false;
-    TArray<FColor> Pixels;
-    auto Read=[&](UTextureRenderTarget2D* Target)
-    {
-        auto* Resource=Target->GameThread_GetRenderTargetResource();
-        return Resource && Resource->ReadPixels(Pixels) && Pixels.Num()==Target->SizeX*Target->SizeY;
-    };
     if (!TestTrue(TEXT("Read actual D3D12 map render"),Read(First))) return false;
     const auto FirstView=Pixels;
     FString ReportDirectory;
@@ -103,19 +117,30 @@ bool FSphericalMinimapBinding::RunTest(const FString&)
         const FString Output=FPaths::Combine(ReportDirectory,TEXT("B03Minimap.png"));
         TestTrue(TEXT("Persist rendered minimap for observation"),FFileHelper::SaveArrayToFile(Png,*Output));
     }
-    const auto CountColor=[&](auto Pred)
-    {
-        int32 Count=0;
-        for (const auto Color : Pixels) if (Pred(Color)) ++Count;
-        return Count;
-    };
-    TestTrue(TEXT("Town outline appears in the capture"),CountColor([](FColor C){return C.R>90 && C.R>1.35*C.G && C.G>1.25*C.B;})>8);
-    TestTrue(TEXT("Forest outline appears in the capture"),CountColor([](FColor C){return C.G>75 && C.G>1.3*C.R && C.G>1.2*C.B;})>8);
+    TestTrue(TEXT("Town outline appears in the capture"),TownPixels()>8);
+    TestTrue(TEXT("Forest outline appears in the capture"),ForestPixels()>8);
+#if PLATFORM_WINDOWS
+    int32 Captures=0;
+    const auto Handle=FMapPresentationTrace::Observed().AddLambda(
+        [&](const USphericalMinimapComponent& Changed,const FMapPresentationTrace& Event)
+        {
+            if (&Changed==Map && Event.Point==FMapPresentationTrace::EPoint::Captured) ++Captures;
+        });
+    ON_SCOPE_EXIT { FMapPresentationTrace::Observed().Remove(Handle); };
+#endif
     Map->RotateMap({35,-16});
     Map->ZoomMap(1.f);
-    Map->RefreshBinding();
+    Map->RefreshChangedControls();
     TestTrue(TEXT("Rotation and zoom change the captured projection"),Read(First) && Pixels!=FirstView);
     TestEqual(TEXT("Map controls leave the pawn in place"),A->GetActorLocation(),Layout->TownGate);
+#if PLATFORM_WINDOWS
+    TestEqual(TEXT("Rotation and zoom share one input capture"),Captures,1);
+    A->SetActorLocation(Layout->RoadMarker);
+    Map->TickComponent(1.f/30.f,LEVELTICK_All,&Map->PrimaryComponentTick);
+    TestEqual(TEXT("Passive movement cannot recapture the same binding this frame"),Captures,1);
+    Map->RefreshBinding();
+    TestEqual(TEXT("An explicit refresh still sees the moved pawn"),Captures,2);
+#endif
     Map->SetMapVisible(false);
     TestNull(TEXT("Hidden map cannot display retired pixels"),Map->GetDisplayedTarget());
     Map->SetMapVisible(true);

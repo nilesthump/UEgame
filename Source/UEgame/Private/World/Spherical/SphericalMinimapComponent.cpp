@@ -1,5 +1,6 @@
 #include "World/Spherical/SphericalMinimapComponent.h"
 #include "World/Spherical/SphericalMinimapRig.h"
+#include "World/Spherical/MapPresentationTrace.h"
 #include "World/Spherical/SphericalWorldRoot.h"
 #include "World/Spherical/SphericalDataMapper.h"
 #include "UI/Spherical/SphericalMinimapWidget.h"
@@ -56,18 +57,43 @@ void USphericalMinimapComponent::SetMapVisible(bool bVisible)
 }
 void USphericalMinimapComponent::RotateMap(FVector2D Delta)
 {
-    if (!Run || !bRequested || Delta.ContainsNaN()) return;
+    if (!Run || !bRequested || Delta.ContainsNaN() || Delta.IsZero()) return;
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    const FQuat Before=Orientation;
+#endif
     Orientation=(FQuat(FVector::RightVector,FMath::DegreesToRadians(Delta.X*0.5)) *
                  FQuat(FVector::ForwardVector,FMath::DegreesToRadians(Delta.Y*0.5)) * Orientation).GetNormalized();
     bDirty=true;
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    if (FMapPresentationTrace::Observed().IsBound() && !Delta.IsZero())
+        FMapPresentationTrace::Observed().Broadcast(*this,{FMapPresentationTrace::EPoint::Rotated,Orientation,Distance,
+            FMath::RadiansToDegrees(Before.AngularDistance(Orientation))});
+#endif
 }
 void USphericalMinimapComponent::ZoomMap(float Steps)
 {
     if (!Run || !bRequested || !FMath::IsFinite(Steps)) return;
+    const float Before=Distance;
     Distance=FMath::Clamp(Distance-Steps*8.f,105.f,260.f);
+    if (Distance==Before) return;
     bDirty=true;
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    if (FMapPresentationTrace::Observed().IsBound() && Steps!=0.f)
+        FMapPresentationTrace::Observed().Broadcast(*this,{FMapPresentationTrace::EPoint::Zoomed,Orientation,Distance,
+            double(Before-Distance)});
+#endif
+}
+void USphericalMinimapComponent::RefreshChangedControls()
+{
+    // Merge wheel, stick and drag input before drawing. Passive position
+    // changes still use the regular rate-limited component tick.
+    if (bDirty && Run && bRequested) RefreshBinding();
 }
 void USphericalMinimapComponent::RefreshBinding()
+{
+    RefreshDisplay(false);
+}
+void USphericalMinimapComponent::RefreshDisplay(bool bPassive)
 {
     auto* PC=Cast<APlayerController>(GetOwner());
     const auto View=Host.IsValid() ? Host->View() : TOptional<experiment::ExperimentViewProjection>{};
@@ -111,6 +137,9 @@ void USphericalMinimapComponent::RefreshBinding()
         Pawn=CurrentPawn;
         Rig->BeginBinding(Run,Generation,Root->GetPublicMapLayout()->TownColor,Root->GetPublicMapLayout()->ForestColor);
     }
+    // Keep invalidation and rebinding live even if input already drew this
+    // frame. Only defer passive motion on an unchanged, valid binding.
+    if (bPassive && !bDirty && LastCaptureFrame==GFrameCounter) return;
     const auto ToMap=[Frame](experiment::Vec3d V)
     {
         const FVector W=FSphericalDataMapper::ToVector(V);
@@ -131,7 +160,8 @@ void USphericalMinimapComponent::RefreshBinding()
             Display.Heading=FVector::VectorPlaneProject(Axis,Display.Player).GetSafeNormal();
         }
     }
-    if (!bDirty && PreviousNormal.Equals(Display.Player,1e-7) && PreviousHeading.Equals(Display.Heading,1e-7)) return;
+    if (!bDirty && PreviousNormal.Equals(Display.Player,1e-7) && PreviousHeading.Equals(Display.Heading,1e-7) &&
+        !Rig->NeedsInitialRefresh()) return;
     const auto* Layout=Root->GetPublicMapLayout();
     const auto ProjectStatic=[&](FVector Point)
     {
@@ -143,7 +173,12 @@ void USphericalMinimapComponent::RefreshBinding()
     for (auto P : Layout->TownOutline) Display.Town.Add(ProjectStatic(P));
     for (auto P : Layout->ForestOutline) Display.Forest.Add(ProjectStatic(P));
     if (!Rig->Draw(Display,Orientation,Distance)) return;
+    LastCaptureFrame=GFrameCounter;
     Widget->SetTarget(Rig->GetRenderedTarget());
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    if (FMapPresentationTrace::Observed().IsBound())
+        FMapPresentationTrace::Observed().Broadcast(*this,{FMapPresentationTrace::EPoint::Captured,Orientation,Distance});
+#endif
     PreviousNormal=Display.Player;
     PreviousHeading=Display.Heading;
     bDirty=false;
@@ -155,7 +190,7 @@ UTextureRenderTarget2D* USphericalMinimapComponent::GetDisplayedTarget() const
 void USphericalMinimapComponent::TickComponent(float DeltaTime,ELevelTick Type,FActorComponentTickFunction* Tick)
 {
     Super::TickComponent(DeltaTime,Type,Tick);
-    RefreshBinding();
+    RefreshDisplay(true);
 }
 void USphericalMinimapComponent::ReleaseDisplay()
 {

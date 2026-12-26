@@ -22,7 +22,7 @@ public:
     ~FViewPixelCapture();
     bool WantsBaseline() const { return bArmed; }
     bool BeforeInput(uint64 CameraFrame,const TCHAR*& Failure);
-    void OnDrawn(UGameViewportClient& View,bool bTarget,const TCHAR*& Failure);
+    void OnDrawn(UGameViewportClient& View,bool bTarget,const TCHAR*& Failure,const FIntRect* MapRect=nullptr);
     bool Pending() const;
     bool Record(FAutomationTestBase& Test,int32 Sample,uint64 Input,uint64 Frame);
 };

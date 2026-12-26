@@ -22,6 +22,7 @@ public:
     ASphericalMinimapRig();
     void BeginBinding(uint64 RunId, uint64 BindingGeneration, FLinearColor TownColor, FLinearColor ForestColor);
     void ClearFrame();
+    bool NeedsInitialRefresh() const;
     bool Draw(const FSphericalMapFrame& Frame, FQuat Orientation, float Distance);
     UTextureRenderTarget2D* GetRenderedTarget() const;
 private:
@@ -34,5 +35,6 @@ private:
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Player;
     UPROPERTY() TObjectPtr<UMaterialInterface> Material;
     uint64 Run{}, Generation{};
-    bool bCaptured = false;
+    uint64 FirstCaptureFrame{};
+    bool bCaptured = false, bAwaitingMaterials = false;
 };

@@ -4,6 +4,7 @@
 #include "World/Player/ExperimentPlayerCameraManager.h"
 #include "World/Player/PlayerDataMapper.h"
 #include "World/Player/ViewSwitchTrace.h"
+#include "World/Player/CombatInputTrace.h"
 #include "World/Player/PlayerAxisTrace.h"
 #include "World/Spherical/SphericalMinimapComponent.h"
 #include "EnhancedInputComponent.h"
@@ -241,6 +242,9 @@ void AExperimentPlayerController::Edge(const FInputEdge& E)
 #if WITH_DEV_AUTOMATION_TESTS
     const auto Entered=FViewSwitchTrace::Observed().IsBound() ? FPlatformTime::Cycles64() : 0;
 #endif
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    const auto CombatEntered=FCombatInputTrace::Observed().IsBound() ? FPlatformTime::Cycles64() : 0;
+#endif
     if (E.Epoch != Epoch || !CanAccept()) return;
     auto& Held = Sources.FindOrAdd(E.Action);
     if (E.bPressed) {
@@ -287,13 +291,34 @@ void AExperimentPlayerController::Edge(const FInputEdge& E)
     else if (E.Action == TEXT("Horizontal")) Attack = EPlayerAttack::Horizontal;
     else if (E.Action == TEXT("Vertical")) Attack = EPlayerAttack::Vertical;
     else return;
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    const auto TraceCombat=[&]()
+    {
+        if (!CombatEntered) return;
+        const auto Applied=FPlatformTime::Cycles64();
+        const auto Motion=Character()->PlayerMovement()->GetMotionKey();
+        const FCombatInputTrace Value{{Motion.Run,Motion.RecoveryGeneration,E.Epoch,E.Order},
+            Attack,E.Key,E.bPressed,E.Cycles,CombatEntered,Applied,PlayerCamera()->GetViewRevision()};
+        FCombatInputTrace::Observed().Broadcast(*this,Value);
+    };
+#endif
     if (Attack == EPlayerAttack::Fireball || Attack == EPlayerAttack::Rock) {
-        if (E.bPressed) { Aiming.Add(Attack); RefreshAimIndicator(); return; }
+        if (E.bPressed) {
+            Aiming.Add(Attack);
+            RefreshAimIndicator();
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+            TraceCombat();
+#endif
+            return;
+        }
         if (!Aiming.Remove(Attack)) return;
         RefreshAimIndicator();
     } else if (!E.bPressed) return;
     const auto Key = Character()->PlayerMovement()->GetMotionKey();
     Pending.Add({Attack,{Key.Run,Key.RecoveryGeneration,Epoch,E.Order},Key,E.Order,E.Cycles,PlayerCamera()->GetViewRevision(),GFrameCounter});
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    TraceCombat();
+#endif
 }
 
 void AExperimentPlayerController::Axis(const FInputActionValue& Value,FName Name)
@@ -318,6 +343,16 @@ void AExperimentPlayerController::Axis(const FInputActionValue& Value,FName Name
         if (!bMapAxesArmed) return;
         auto* Minimap = FindComponentByClass<USphericalMinimapComponent>();
         if (!Minimap) return;
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+        if (Entered)
+        {
+            using Point=FPlayerAxisTrace::EPoint;
+            if (Name==TEXT("Zoom") && Value.Get<float>()!=0.f)
+                FPlayerAxisTrace::Observed().Broadcast(*this,{Point::MapZoom,Epoch,Entered,{Value.Get<float>(),0.}});
+            if (Name==TEXT("RotateMouse") && !Value.Get<FVector2D>().IsZero())
+                FPlayerAxisTrace::Observed().Broadcast(*this,{Point::MapRotate,Epoch,Entered,Value.Get<FVector2D>()});
+        }
+#endif
         if (Name == TEXT("Zoom")) Minimap->ZoomMap(Value.Get<float>());
         if (Name == TEXT("RotateStick")) Minimap->RotateMap(Value.Get<FVector2D>()*(Dt*100.f));
         // Drag can be rebound. Resolve it after the current batch of press/release edges.
@@ -398,8 +433,11 @@ void AExperimentPlayerController::PostProcessInput(float DeltaTime,bool bGamePau
             FMath::Abs(GetInputAnalogKeyState(EKeys::Gamepad_RightY)) < .15;
         if (bInspecting) {
             const auto* Drag = Sources.Find(TEXT("Drag"));
-            if (Drag && !Drag->IsEmpty() && !MapDragDelta.IsNearlyZero())
-                if (auto* Minimap = FindComponentByClass<USphericalMinimapComponent>()) Minimap->RotateMap(MapDragDelta);
+            if (auto* Minimap = FindComponentByClass<USphericalMinimapComponent>())
+            {
+                if (Drag && !Drag->IsEmpty() && !MapDragDelta.IsNearlyZero()) Minimap->RotateMap(MapDragDelta);
+                Minimap->RefreshChangedControls();
+            }
             bMapAxesArmed |= bStickNeutral && FMath::Abs(GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis)) < .05 &&
                 FMath::Abs(GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis)) < .05;
         } else {

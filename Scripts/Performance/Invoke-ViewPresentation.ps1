@@ -1,7 +1,7 @@
 #Requires -Version 7.2
 <#
 .SYNOPSIS
-Run an ordinary-map view switch, turn or initial movement probe with the UE 5.6 PresentMon tool.
+Run an ordinary-map camera, movement, minimap, combat or checkpoint probe with the UE 5.6 PresentMon tool.
 .EXAMPLE
 ./Scripts/Performance/Invoke-ViewPresentation.ps1 -EngineRoot 'G:/Epic Games/UE_5.6'
 .DESCRIPTION
@@ -13,7 +13,7 @@ Retains raw data in .build/view-probe even if matching fails.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$EngineRoot,
-    [ValidateSet('Switch','Turn','Move')][string]$Action='Switch',
+    [ValidateSet('Switch','Turn','Move','Zoom','Rotate','Slash','Aim','Launch','Save','Tree')][string]$Action='Switch',
     [switch]$ProbePixels
 )
 Set-StrictMode -Version Latest
@@ -32,19 +32,15 @@ $id=[guid]::NewGuid().ToString('N')
 $out=Join-Path $root ".build/view-probe/$id"
 [void](New-Item -ItemType Directory -Path $out)
 $csv=Join-Path $out 'frames.csv'
-$kind = switch ($Action) { Switch {0} Turn {1} Move {2} }
-$probe = @('viewpresent','turnpresent','movepresent')[$kind]
-$case = 'UEgame.B05.World.' + @('View','Turn','Move')[$kind] + 'Presentation'
-$description = @(
-    'Six simulated V taps in the stationary rescue view'
-    'Six first-person mouse turns, alternating +40 and -40 from rest'
-    'Six first-person forward starts with W from rest'
-)
+$scenario=Get-ViewProbeScenario $Action
+$kind=$scenario.Kind
+$probe=$scenario.Suite
+$case=$scenario.NativeCase
 $plan=[ordered]@{
-    Scenario=$description[$kind]; Suite=$probe; NativeCase=$case
-    DeltaUnit=@('view revision','microdegrees of yaw','micrometres forward')[$kind]
+    Scenario=$scenario.Scenario; Suite=$probe; NativeCase=$case
+    DeltaUnit=$scenario.DeltaUnit
     Active='Slate application active with target top-level window at changed draw. Occlusion unknown.'
-    Inputs=6; QpcFrequency=[Diagnostics.Stopwatch]::Frequency
+    Inputs=$(if ($kind -eq 9) {2} else {6}); QpcFrequency=[Diagnostics.Stopwatch]::Frequency
     Host='Win64 Development D3D12 windowed 1280x720, project quality settings'
     Observer='Viewport event, accepted input, changed local camera draw, RHI brackets, PresentMon 1.8 QPC'
     Limitations='A changed camera does not establish a visible pixel change. Dropped frames stay unmatched. Uncalibrated ETW, panel timing and overhead. No pass decision.'
@@ -53,6 +49,23 @@ $plan=[ordered]@{
     Gpu=@(Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion,CurrentHorizontalResolution,CurrentVerticalResolution,CurrentRefreshRate)
     Os=(Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version)
     PlannedAtUtc=[datetime]::UtcNow.ToString('o')
+}
+if ($kind -eq 9) {
+    $plan.Observer='Town after rescue. First horizontal swing, subsequent geometry and navigation change, then view switch while the separated trunk moves. RHI brackets and PresentMon 1.8 QPC.'
+    $plan.Limitations='The first blade response precedes the cut. Pending navigation does not prove active Recast work. Dropped frames stay unmatched. Uncalibrated timing. No pass decision.'
+} elseif ($kind -eq 8) {
+    $plan.Observer='Checkpoint request, observed gameplay suspension, verified reopen, immediate simulated V, response draw, RHI brackets, PresentMon 1.8 QPC'
+    $plan.Limitations='Observed suspension bounds include scheduling. Event latency starts with the legal post-save tap. No calibrated panel timing or overhead. Dropped frames stay unmatched. No pass decision.'
+} elseif ($kind -ge 5) {
+    $plan.Observer='Viewport button, accepted input, combat update, first drawn action or reticle paint, RHI brackets, PresentMon 1.8 QPC'
+    $plan.Limitations='Projection alone cannot establish pixel visibility. Dropped frames stay unmatched. Uncalibrated ETW, panel timing and overhead. No pass decision.'
+} elseif ($kind -ge 3) {
+    $plan.Observer='Viewport axis, map control update, scheduled minimap capture, map paint, RHI brackets, PresentMon 1.8 QPC'
+    $plan.Limitations='Half-second inspection warm-up before sampling. Map updates can span frames. Dropped frames stay unmatched. Uncalibrated ETW, panel timing and overhead. No pass decision.'
+}
+if ($kind -eq 7) {
+    $plan.Observer+=' plus two timed encounter and projectile observations, before viewport dispatch and at response draw'
+    $plan.Limitations+=' Loaded requires five living enemies, a new rock and at least one advancing prior rock. TwoPriorAdvanced requires two. No proof that each AI ticked or that prior rocks were visible.'
 }
 if ($ProbePixels) {
     $plan.ProbePixels=$true
@@ -113,6 +126,28 @@ if ($proc.Execution.ProcessId -ne $worker -or $report.tests.Count -ne 1 -or
 $flags=@($proc.Execution.Arguments | Where-Object {$_ -eq '-ProbePixels'})
 if ($flags.Count -ne [int]$ProbePixels.IsPresent) {throw 'Unexpected pixel probe execution receipt.'}
 $frames=@(Read-ViewInputs -Messages $report.tests[0].entries.event.message -Worker $worker -Kind $kind -Inputs $plan.Inputs)
+if ($kind -eq 7) {
+    foreach ($frame in $frames) {
+        $x=$frame.Load
+        $x.ObservationMs=(($x.PreEnd-$x.PreBegin)+($x.DrawEnd-$x.DrawBegin))*1000.0/$plan.QpcFrequency
+    }
+    $frames.Load | ConvertTo-Json -Depth 4 | Set-Content "$out/load.json"
+}
+if ($kind -eq 8) {
+    foreach ($frame in $frames) {
+        $x=$frame.Save
+        $x.SuspendedMinMs=($x.CommitLast-$x.Capture)*1000.0/$plan.QpcFrequency
+        $x.SuspendedMaxMs=($x.Opened-$x.Request)*1000.0/$plan.QpcFrequency
+        $x.ReopenedToInputMs=($frame.Received-$x.Opened)*1000.0/$plan.QpcFrequency
+    }
+    $frames.Save | ConvertTo-Json -Depth 4 | Set-Content "$out/checkpoints.json"
+}
+if ($kind -eq 9) {
+    $tree=$frames[0].Tree
+    $tree.FirstPressToObservedCutMs=($tree.CutAt-$frames[0].Received)*1000.0/$plan.QpcFrequency
+    $tree.SplitToViewInputMs=($frames[1].Received-$tree.SplitAt)*1000.0/$plan.QpcFrequency
+    $tree | ConvertTo-Json -Depth 4 | Set-Content "$out/tree.json"
+}
 $match=Read-PresentMonFrames -CsvPath $csv -ProcessId $worker -QpcFrequency $plan.QpcFrequency -Intervals $frames
 $match | ConvertTo-Json -Depth 12 | Set-Content "$out/association.json"
 if ($match.Status -eq 'Invalid') {throw 'Invalid trace format or intervals.'}

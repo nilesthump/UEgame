@@ -17,6 +17,7 @@ public:
     void BindSpatial(ASphericalWorldRoot* InRoot,UExperimentSubsystem* InHost);
     void SetMapVisible(bool bVisible);
     void RefreshBinding();
+    void RefreshChangedControls();
     void RotateMap(FVector2D Delta);
     void ZoomMap(float Steps);
     uint64 GetBindingGeneration() const { return Generation; }
@@ -25,6 +26,8 @@ public:
 protected:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
+    void RefreshDisplay(bool bPassive);
+    uint64 LastCaptureFrame = MAX_uint64;
     void Invalidate();
     void ReleaseDisplay();
     void OnPawnChanged(APawn* NewPawn);

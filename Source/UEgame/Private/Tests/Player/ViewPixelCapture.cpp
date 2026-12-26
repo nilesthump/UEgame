@@ -32,6 +32,10 @@ struct FViewPixelCapture::FPair
     void* const Native;
     const FIntPoint Extent;
     const FIntPoint Corner;
+    // Map updates are throttled. Wait for the first paint of the captured
+    // map without substituting an adjacent frame or forcing a component tick.
+    const bool bMap;
+    TAtomic<uint64> TargetFrame{0};
 
     // Game thread only. Slate passes the resource of the window it actually
     // queued. Don't retain a viewport reference across a resize.
@@ -47,14 +51,16 @@ struct FViewPixelCapture::FPair
     TArray<uint8> Bytes;
     TAtomic<bool> Complete{false};
 
-    FPair(const SWindow& InWindow,void* InNative,FIntPoint Size)
-        : Base(GFrameCounter),Window(&InWindow),Native(InNative),Extent(Size),
-          Corner(Size.X/2-Side/2,Size.Y*2/3-Side/2) {}
+    FPair(const SWindow& InWindow,void* InNative,FIntPoint Size,FIntPoint InCorner,bool bMapImage)
+        : Base(GFrameCounter),Window(&InWindow),Native(InNative),Extent(Size),Corner(InCorner),bMap(bMapImage)
+    {
+        if (!bMap) TargetFrame.Store(Base+1);
+    }
 
     void CheckWindow(SWindow& Actual,void* Resource)
     {
-        if (&Actual!=Window || (GFrameCounter!=Base && GFrameCounter!=Base+1)) return;
-        const int32 Index=int32(GFrameCounter-Base);
+        if (&Actual!=Window || (GFrameCounter!=Base && GFrameCounter!=TargetFrame.Load())) return;
+        const int32 Index=GFrameCounter==Base ? 0 : 1;
         // FSlateRHIRenderer::DrawWindows_Private passes &ViewportInfo->ViewportRHI.
         const auto* Viewport=static_cast<const FViewportRHIRef*>(Resource);
         if (++Windows[Index]!=1 || (Index && !bTargetDrawn) || !Viewport || !Viewport->IsValid() ||
@@ -71,8 +77,8 @@ struct FViewPixelCapture::FPair
     void AddCopy(FRDGBuilder& Graph,SWindow& Actual,FRDGTexture* Texture)
     {
         const uint64 Frame=GFrameCounterRenderThread;
-        if (&Actual!=Window || (Frame!=Base && Frame!=Base+1)) return;
-        const int32 Index=int32(Frame-Base);
+        if (&Actual!=Window || (Frame!=Base && Frame!=TargetFrame.Load())) return;
+        const int32 Index=Frame==Base ? 0 : 1;
         if (!Texture || Copies[Index] || Texture->Desc.Extent!=Extent || Texture->Desc.NumSamples!=1)
         {
             bTextureError=true;
@@ -100,7 +106,7 @@ struct FViewPixelCapture::FPair
 
     void Poll()
     {
-        if (Complete.Load() || GFrameCounterRenderThread<=Base+1) return;
+        if (Complete.Load() || !TargetFrame.Load() || GFrameCounterRenderThread<=TargetFrame.Load()) return;
         if (bTextureError || !Copies[0] || !Copies[1])
         {
             Complete.Store(true);
@@ -166,7 +172,7 @@ bool FViewPixelCapture::BeforeInput(uint64 CameraFrame,const TCHAR*& Failure)
     return true;
 }
 
-void FViewPixelCapture::OnDrawn(UGameViewportClient& View,bool bTarget,const TCHAR*& Failure)
+void FViewPixelCapture::OnDrawn(UGameViewportClient& View,bool bTarget,const TCHAR*& Failure,const FIntRect* MapRect)
 {
     if (!bEnabled) return;
     const auto Window=View.GetWindow();
@@ -179,15 +185,28 @@ void FViewPixelCapture::OnDrawn(UGameViewportClient& View,bool bTarget,const TCH
         Failure=TEXT("Pixel capture needs a D3D12 game window with an in-bounds region");
         return;
     }
+    FIntPoint Corner(Extent.X/2-Side/2,Extent.Y*2/3-Side/2);
+    if (MapRect)
+    {
+        if (MapRect->Min.X<0 || MapRect->Min.Y<0 || MapRect->Max.X>Extent.X || MapRect->Max.Y>Extent.Y ||
+            MapRect->Width()<Side || MapRect->Height()<Side)
+        {
+            Failure=TEXT("Missing an in-bounds map image for pixel capture");
+            return;
+        }
+        Corner=FIntPoint((MapRect->Min.X+MapRect->Max.X)/2-Side/2,(MapRect->Min.Y+MapRect->Max.Y)/2-Side/2);
+    }
     if (bTarget)
     {
-        if (!Pair || Pair->bTargetDrawn || GFrameCounter!=Pair->Base+1 ||
+        if (!Pair || Pair->bTargetDrawn || Pair->bMap!=(MapRect!=nullptr) || Pair->Corner!=Corner ||
+            (MapRect ? GFrameCounter<=Pair->Base : GFrameCounter!=Pair->Base+1) ||
             Renderer!=Slate || Pair->Window!=Window.Get() ||
             Pair->Native!=Native->GetOSWindowHandle() || Pair->Extent!=Extent)
         {
-            Failure=TEXT("The changed draw must immediately follow the baseline in the same game window");
+            Failure=TEXT("The changed draw does not match its baseline window, frame or region");
             return;
         }
+        if (MapRect) Pair->TargetFrame.Store(GFrameCounter);
         Pair->bTargetDrawn=true;
         return;
     }
@@ -196,7 +215,7 @@ void FViewPixelCapture::OnDrawn(UGameViewportClient& View,bool bTarget,const TCH
         Failure=TEXT("Duplicate baseline draw for pixel capture");
         return;
     }
-    Pair=MakeShared<FPair,ESPMode::ThreadSafe>(*Window,Native->GetOSWindowHandle(),Extent);
+    Pair=MakeShared<FPair,ESPMode::ThreadSafe>(*Window,Native->GetOSWindowHandle(),Extent,Corner,MapRect!=nullptr);
     Renderer=Slate;
     OnWindow=Slate->OnSlateWindowRendered().AddLambda([State=Pair](SWindow& Actual,void* Resource)
     {
@@ -225,7 +244,7 @@ bool FViewPixelCapture::Record(FAutomationTestBase& Test,int32 Sample,uint64 Inp
     const auto Result=Pair;
     Detach();
     if (!Result || !Result->Complete.Load() || Result->bTextureError || Result->Bytes.Num()!=2*PlaneBytes ||
-        Result->bWindowError || !Result->bTargetDrawn || Result->Base+1!=Frame ||
+        Result->bWindowError || !Result->bTargetDrawn || Result->TargetFrame.Load()!=Frame ||
         Result->Windows[0]!=1 || Result->Windows[1]!=1 || !Result->Chain)
     {
         Test.AddError(TEXT("Missing or ambiguous D3D12 backbuffer pair, resize or swap chain change"));

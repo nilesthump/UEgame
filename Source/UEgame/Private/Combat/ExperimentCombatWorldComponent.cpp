@@ -1,4 +1,5 @@
 #include "Combat/ExperimentCombatWorldComponent.h"
+#include "Combat/CombatPresentationTrace.h"
 #include "Combat/ExperimentCombatConfig.h"
 #include "Combat/ExperimentCombatantComponent.h"
 #include "Combat/ExperimentProjectile.h"
@@ -221,6 +222,12 @@ void UExperimentCombatWorldComponent::TickComponent(float DeltaTime,ELevelTick T
     // drained. Closed frames discard requests and must not simulate that cut.
     const bool bGameplay=Bindings.Gameplay && Bindings.Gameplay();
     const bool bValid=Bindings.Gameplay && (!bGameplay || (IsCombatReady() && TickCombat(DeltaTime)));
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    if (FCombatPresentationTrace::Observed().IsBound())
+        FCombatPresentationTrace::Observed().Broadcast(*this,
+            {FCombatPresentationTrace::EStage::Settled,FPlatformTime::Cycles64(),nullptr,Step,0,{},nullptr,0,
+                bGameplay && bValid && !bStopPending});
+#endif
     if (!bGameplay || !bValid || bStopPending) DiscardPendingAudio();
     Requests.Reset();
     NpcRequests.Reset();
