@@ -9,7 +9,7 @@ struct FInputKeyEventArgs;
 // event reference and the diagnostic sequence never enters gameplay.
 struct FPlayerAxisTrace
 {
-    enum class EPoint : uint8 { Raw, MoveAxis, MoveApplied, MouseLookApplied, MoveStick, LookStick, Interrupted };
+    enum class EPoint : uint8 { Raw, MoveAxis, MoveApplied, MouseLookApplied, MoveStick, LookStick, Interrupted, MapZoom, MapRotate };
     EPoint Point;
     uint64 Epoch{};
     uint64 Entered{};

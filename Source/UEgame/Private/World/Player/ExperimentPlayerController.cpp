@@ -318,6 +318,16 @@ void AExperimentPlayerController::Axis(const FInputActionValue& Value,FName Name
         if (!bMapAxesArmed) return;
         auto* Minimap = FindComponentByClass<USphericalMinimapComponent>();
         if (!Minimap) return;
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+        if (Entered)
+        {
+            using Point=FPlayerAxisTrace::EPoint;
+            if (Name==TEXT("Zoom") && Value.Get<float>()!=0.f)
+                FPlayerAxisTrace::Observed().Broadcast(*this,{Point::MapZoom,Epoch,Entered,{Value.Get<float>(),0.}});
+            if (Name==TEXT("RotateMouse") && !Value.Get<FVector2D>().IsZero())
+                FPlayerAxisTrace::Observed().Broadcast(*this,{Point::MapRotate,Epoch,Entered,Value.Get<FVector2D>()});
+        }
+#endif
         if (Name == TEXT("Zoom")) Minimap->ZoomMap(Value.Get<float>());
         if (Name == TEXT("RotateStick")) Minimap->RotateMap(Value.Get<FVector2D>()*(Dt*100.f));
         // Drag can be rebound. Resolve it after the current batch of press/release edges.

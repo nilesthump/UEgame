@@ -1,5 +1,6 @@
 #include "World/Spherical/SphericalMinimapComponent.h"
 #include "World/Spherical/SphericalMinimapRig.h"
+#include "World/Spherical/MapPresentationTrace.h"
 #include "World/Spherical/SphericalWorldRoot.h"
 #include "World/Spherical/SphericalDataMapper.h"
 #include "UI/Spherical/SphericalMinimapWidget.h"
@@ -57,15 +58,31 @@ void USphericalMinimapComponent::SetMapVisible(bool bVisible)
 void USphericalMinimapComponent::RotateMap(FVector2D Delta)
 {
     if (!Run || !bRequested || Delta.ContainsNaN()) return;
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    const FQuat Before=Orientation;
+#endif
     Orientation=(FQuat(FVector::RightVector,FMath::DegreesToRadians(Delta.X*0.5)) *
                  FQuat(FVector::ForwardVector,FMath::DegreesToRadians(Delta.Y*0.5)) * Orientation).GetNormalized();
     bDirty=true;
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    if (FMapPresentationTrace::Observed().IsBound() && !Delta.IsZero())
+        FMapPresentationTrace::Observed().Broadcast(*this,{FMapPresentationTrace::EPoint::Rotated,Orientation,Distance,
+            FMath::RadiansToDegrees(Before.AngularDistance(Orientation))});
+#endif
 }
 void USphericalMinimapComponent::ZoomMap(float Steps)
 {
     if (!Run || !bRequested || !FMath::IsFinite(Steps)) return;
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    const float Before=Distance;
+#endif
     Distance=FMath::Clamp(Distance-Steps*8.f,105.f,260.f);
     bDirty=true;
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    if (FMapPresentationTrace::Observed().IsBound() && Steps!=0.f)
+        FMapPresentationTrace::Observed().Broadcast(*this,{FMapPresentationTrace::EPoint::Zoomed,Orientation,Distance,
+            double(Before-Distance)});
+#endif
 }
 void USphericalMinimapComponent::RefreshBinding()
 {
@@ -144,6 +161,10 @@ void USphericalMinimapComponent::RefreshBinding()
     for (auto P : Layout->ForestOutline) Display.Forest.Add(ProjectStatic(P));
     if (!Rig->Draw(Display,Orientation,Distance)) return;
     Widget->SetTarget(Rig->GetRenderedTarget());
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    if (FMapPresentationTrace::Observed().IsBound())
+        FMapPresentationTrace::Observed().Broadcast(*this,{FMapPresentationTrace::EPoint::Captured,Orientation,Distance});
+#endif
     PreviousNormal=Display.Player;
     PreviousHeading=Display.Heading;
     bDirty=false;

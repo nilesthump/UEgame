@@ -16,6 +16,10 @@ public:
     void SetTarget(UTextureRenderTarget2D* Texture);
 protected:
     virtual TSharedRef<SWidget> RebuildWidget() override;
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Clip,
+        FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const override;
+#endif
     virtual void ReleaseSlateResources(bool bReleaseChildren) override;
     virtual FReply NativeOnMouseButtonDown(const FGeometry&,const FPointerEvent&) override;
     virtual FReply NativeOnMouseMove(const FGeometry&,const FPointerEvent&) override;

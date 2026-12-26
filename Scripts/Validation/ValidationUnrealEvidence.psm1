@@ -70,6 +70,8 @@ function Test-PixelProbeRun($Run) {
         viewpresent='UEgame.B05.World.ViewPresentation'
         turnpresent='UEgame.B05.World.TurnPresentation'
         movepresent='UEgame.B05.World.MovePresentation'
+        zoompresent='UEgame.B05.World.ZoomPresentation'
+        rotatepresent='UEgame.B05.World.RotatePresentation'
     }
     if ($Run.Name -isnot [string] -or $Run.Name -cnotin $allowed.Keys -or
         $Run.CaseId -cne "B14.$($Run.Name).1" -or $Run.Host -isnot [string] -or $Run.Host -cne 'Viewport' -or

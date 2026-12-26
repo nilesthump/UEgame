@@ -1,7 +1,7 @@
 #Requires -Version 7.2
 <#
 .SYNOPSIS
-Run an ordinary-map view switch, turn or initial movement probe with the UE 5.6 PresentMon tool.
+Run an ordinary-map camera, movement or minimap probe with the UE 5.6 PresentMon tool.
 .EXAMPLE
 ./Scripts/Performance/Invoke-ViewPresentation.ps1 -EngineRoot 'G:/Epic Games/UE_5.6'
 .DESCRIPTION
@@ -13,7 +13,7 @@ Retains raw data in .build/view-probe even if matching fails.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$EngineRoot,
-    [ValidateSet('Switch','Turn','Move')][string]$Action='Switch',
+    [ValidateSet('Switch','Turn','Move','Zoom','Rotate')][string]$Action='Switch',
     [switch]$ProbePixels
 )
 Set-StrictMode -Version Latest
@@ -32,17 +32,19 @@ $id=[guid]::NewGuid().ToString('N')
 $out=Join-Path $root ".build/view-probe/$id"
 [void](New-Item -ItemType Directory -Path $out)
 $csv=Join-Path $out 'frames.csv'
-$kind = switch ($Action) { Switch {0} Turn {1} Move {2} }
-$probe = @('viewpresent','turnpresent','movepresent')[$kind]
-$case = 'UEgame.B05.World.' + @('View','Turn','Move')[$kind] + 'Presentation'
+$kind = switch ($Action) { Switch {0} Turn {1} Move {2} Zoom {3} Rotate {4} }
+$probe = @('viewpresent','turnpresent','movepresent','zoompresent','rotatepresent')[$kind]
+$case = 'UEgame.B05.World.' + @('View','Turn','Move','Zoom','Rotate')[$kind] + 'Presentation'
 $description = @(
     'Six simulated V taps in the stationary rescue view'
     'Six first-person mouse turns, alternating +40 and -40 from rest'
     'Six first-person forward starts with W from rest'
+    'Six mouse wheel zooms after entering map inspection in the rescue scene'
+    'Six alternating raw mouse drags of 40 units in inspection, scaled by Mouse2D sensitivity'
 )
 $plan=[ordered]@{
     Scenario=$description[$kind]; Suite=$probe; NativeCase=$case
-    DeltaUnit=@('view revision','microdegrees of yaw','micrometres forward')[$kind]
+    DeltaUnit=@('view revision','microdegrees of yaw','micrometres forward','thousandths of a centimetre','thousandths of a degree')[$kind]
     Active='Slate application active with target top-level window at changed draw. Occlusion unknown.'
     Inputs=6; QpcFrequency=[Diagnostics.Stopwatch]::Frequency
     Host='Win64 Development D3D12 windowed 1280x720, project quality settings'
@@ -53,6 +55,10 @@ $plan=[ordered]@{
     Gpu=@(Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion,CurrentHorizontalResolution,CurrentVerticalResolution,CurrentRefreshRate)
     Os=(Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version)
     PlannedAtUtc=[datetime]::UtcNow.ToString('o')
+}
+if ($kind -ge 3) {
+    $plan.Observer='Viewport axis, map control update, scheduled minimap capture, map paint, RHI brackets, PresentMon 1.8 QPC'
+    $plan.Limitations='Half-second inspection warm-up before sampling. Map updates can span frames. Dropped frames stay unmatched. Uncalibrated ETW, panel timing and overhead. No pass decision.'
 }
 if ($ProbePixels) {
     $plan.ProbePixels=$true

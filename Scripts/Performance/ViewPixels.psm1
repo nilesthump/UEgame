@@ -31,12 +31,27 @@ function Read-ViewPixels {
         if ($obs.Count -ne $fields.Count -or ($fields | Where-Object {!$obs.ContainsKey($_)})) {
             throw 'Missing or extra pixel fields.'
         }
+        $map=$sample.ContainsKey('Kind') -and $sample.Kind -in 3,4
+        if ($map) {
+            # The normal map refresh may skip frames. Keep the pre-input baseline.
+            if ($obs.Base -ne $sample.InputFrame -or $obs.Base -ge $obs.Frame -or
+                $sample.MapRight -gt $obs.Width -or $sample.MapBottom -gt $obs.Height -or
+                $sample.MapLeft+128 -gt $sample.MapRight -or $sample.MapTop+128 -gt $sample.MapBottom) {
+                throw 'Unexpected minimap baseline or paint bounds.'
+            }
+            $x=[Math]::Floor(($sample.MapLeft+$sample.MapRight)/2)-64
+            $y=[Math]::Floor(($sample.MapTop+$sample.MapBottom)/2)-64
+        } else {
+            if ($obs.Base+1 -ne $obs.Frame) {throw 'Nonconsecutive camera frames.'}
+            $x=[Math]::Floor($obs.Width/2)-64
+            $y=[Math]::Floor($obs.Height*2/3)-64
+        }
         if ($obs.Sample -ne $i+1 -or $obs.Sample -ne $sample.Sample -or $obs.PID -ne $sample.PID -or
             $obs.PID -ne $Association.ProcessId -or $obs.Input -ne $sample.Input -or !$obs.Base -or
-            $obs.Base+1 -ne $obs.Frame -or $obs.Frame -ne $sample.Frame -or $frame.FrameId -ne $obs.Frame -or
+            $obs.Frame -ne $sample.Frame -or $frame.FrameId -ne $obs.Frame -or
             !$obs.Chain -or $obs.Size -ne 128 -or $obs.Format -notin 8,10 -or $obs.Changed -gt 16384 -or
             $obs.Width -lt 128 -or $obs.Height -lt 256 -or $obs.Width -gt 16384 -or $obs.Height -gt 16384 -or
-            $obs.X -ne [Math]::Floor($obs.Width/2)-64 -or $obs.Y -ne [Math]::Floor($obs.Height*2/3)-64) {
+            $obs.X -ne $x -or $obs.Y -ne $y) {
             throw 'Foreign frame, input or unexpected pixel region.'
         }
         $addr='0x{0:X16}' -f $obs.Chain

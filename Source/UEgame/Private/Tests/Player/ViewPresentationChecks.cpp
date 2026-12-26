@@ -1,7 +1,12 @@
 #if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+#include "GameFramework/PlayerInput.h"
 #include "World/Player/ViewSwitchTrace.h"
 #include "Tests/Player/ViewPixelCapture.h"
 #include "World/Player/PlayerAxisTrace.h"
+#include "World/Spherical/MapPresentationTrace.h"
+#include "World/Spherical/SphericalMinimapComponent.h"
+#include "UI/Spherical/SphericalMinimapWidget.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "Engine/GameInstance.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Widgets/SWindow.h"
@@ -24,6 +29,11 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FViewPresentationCheck,"UEgame.B05.World.ViewPr
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTurnPresentationCheck,"UEgame.B05.World.TurnPresentation",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMovePresentationCheck,"UEgame.B05.World.MovePresentation",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZoomPresentationCheck,"UEgame.B05.World.ZoomPresentation",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRotatePresentationCheck,"UEgame.B05.World.RotatePresentation",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
 
 namespace
@@ -110,7 +120,7 @@ bool CanRenderWorld(const UGameViewportClient& View)
     return Size.X>0 && Size.Y>0 && Platform && Platform->IsAllowedToRender();
 }
 
-// Restrict all three probes to the sole regular game window and its one local view.
+// Restrict all probes to the sole regular game window and its one local view.
 bool SingleView(UGameViewportClient& View,const AExperimentPlayerController& PC,const FPlayerAimFrame& Aim,
     const TWeakPtr<SWindow>& Window,FViewport* Surface)
 {
@@ -590,7 +600,9 @@ public:
     }
 };
 
-bool QueueAxisProbe(FAutomationTestBase& Test,bool bMove)
+#include "Tests/Player/MapPresentationChecks.inl"
+
+bool QueueAxisProbe(FAutomationTestBase& Test,bool bMove,bool bMap=false)
 {
     for (const auto& Context:GEngine->GetWorldContexts())
     {
@@ -599,7 +611,14 @@ bool QueueAxisProbe(FAutomationTestBase& Test,bool bMove)
         if (!View || World->WorldType!=EWorldType::Game || !View->Viewport || !View->GetWindow()) continue;
         if (auto* PC=Cast<AExperimentPlayerController>(World->GetFirstPlayerController()))
         {
-            ADD_LATENT_AUTOMATION_COMMAND(FObserveFirstPersonAxis(Test,*PC,*View,bMove));
+            if (bMap)
+            {
+                ADD_LATENT_AUTOMATION_COMMAND(FObserveMapAxis(Test,*PC,*View,bMove));
+            }
+            else
+            {
+                ADD_LATENT_AUTOMATION_COMMAND(FObserveFirstPersonAxis(Test,*PC,*View,bMove));
+            }
             return true;
         }
     }
@@ -625,4 +644,6 @@ bool FViewPresentationCheck::RunTest(const FString&)
 }
 bool FTurnPresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,false); }
 bool FMovePresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,true); }
+bool FZoomPresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,false,true); }
+bool FRotatePresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,true,true); }
 #endif

@@ -39,6 +39,33 @@ foreach ($bits in 8,10) {
     $rows=@(Read-ViewPixels -Messages $lines -Samples $inputs -Association $association -Saved $saved)
     if ($rows.Count -ne 2 -or $rows[0].RgbChanges -ne 0 -or $rows[1].RgbChanges -ne 1 -or
         $rows[0].VisibleFeedback -ne 'Unverified') {throw "RGB or alpha mismatch for $bits bits."}
+    # A map draw can legitimately occur several frames after the input.
+    $maps=@($inputs | ForEach-Object {
+        $copy=$_.Clone()
+        $copy.Kind=3
+        $copy.InputFrame=$copy.Frame-3
+        $copy.MapLeft=994
+        $copy.MapTop=24
+        $copy.MapRight=1234
+        $copy.MapBottom=264
+        $copy
+    })
+    $metadata=@($lines | ForEach-Object {
+        $_.Replace('Base=109','Base=107').Replace('Base=114','Base=112').Replace('X=576 Y=416','X=1050 Y=80')
+    })
+    foreach ($kind in 3,4) {
+        foreach ($map in $maps) { $map.Kind=$kind }
+        $results=@(Read-ViewPixels -Messages $metadata -Samples $maps -Association $association -Saved $saved)
+        if ($results.Count -ne 2 -or $results[1].RgbChanges -ne 1) { throw 'Lost a map sample.' }
+        foreach ($field in 'Base=107','X=1050','Y=80') {
+            $badMap=$metadata.Clone()
+            $badMap[0]=$badMap[0].Replace($field,$field+'1')
+            $reject=$false
+            try { $null=Read-ViewPixels -Messages $badMap -Samples $maps -Association $association -Saved $saved }
+            catch { $reject=$true }
+            if (!$reject) { throw "Accepted wrong minimap $field." }
+        }
+    }
     $bad=@{
         'Sample=2'='Sample=1'; 'PID=17'='PID=18'; 'Input=4'='Input=5'; 'Frame=115'='Frame=116'
         'Base=114'='Base=110'; 'Chain=291'='Chain=293'; 'Y=416'='Y=417'; 'Size=128'='Size=127'
