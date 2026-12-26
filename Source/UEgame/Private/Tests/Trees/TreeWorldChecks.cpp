@@ -2,6 +2,7 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 #include "Tests/Trees/TreeWorldFixture.h"
+#include "Tests/Trees/TreePassageChecks.h"
 #include "Combat/CombatSpan.h"
 #include "Combat/ExperimentCombatantComponent.h"
 #include "Combat/ExperimentCombatConfig.h"
@@ -451,6 +452,11 @@ bool FTreeFractureCheck::RunTest(const FString&)
     if (!CheckRiderSupport(*this)) return false;
     if (!CheckRadialLanding(*this) || !CheckHighCutSweep(*this)) return false;
     if (!CheckTiltedHinge(*this,.8) || !CheckTiltedHinge(*this,-.8)) return false;
+    {
+        FTreeWorldFixture Passage;
+        if (!TestTrue(TEXT("Fell a trunk for the passage check"),FellOnSphere(Passage,18000.,0.)) ||
+            !TreePassage::Check(*this,Passage)) return false;
+    }
     FTreeWorldFixture F;
     if (!TestTrue(TEXT("Three separately accepted strokes create a stump and a log"),
         F.Open() && F.Fell() && F.Find()->CaptureMaterial().Wood.kind==experiment::TimberKind::Stump &&

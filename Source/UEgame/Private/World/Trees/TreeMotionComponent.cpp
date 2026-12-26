@@ -79,9 +79,15 @@ bool UTreeMotionComponent::PlanMotionSegment(double Seconds,const UTreeGeometryC
     Out.bBlocked=State.Block!=ETreeBlock::None;
     Out.bUnresolved=State.Block==ETreeBlock::Unresolved;
     if (!Seconds || State.Mode==ETreeMotion::Stationary || State.Mode==ETreeMotion::Settled) return true;
-    if (State.RetrySeconds>Seconds)
+    // A retry that ends exactly at this boundary leaves no motion interval.
+    // Intervals are differences of world timestamps. Allow a picosecond
+    // for cancellation there and in the countdown (0.15 minus 3 x 0.05).
+    // Do not turn that residue into a new pose or clear a genuine blocker.
+    const double WaitLeft=State.RetrySeconds-Seconds;
+    constexpr double Roundoff=1.e-12;
+    if (State.RetrySeconds>0. && WaitLeft>=-Roundoff)
     {
-        Out.Next.RetrySeconds-=Seconds;
+        Out.Next.RetrySeconds=WaitLeft>Roundoff ? WaitLeft : 0.;
         return true;
     }
     auto Block=[&](ETreeBlock Reason)
