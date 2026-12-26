@@ -225,3 +225,13 @@ B08 完整验收已由 `perfreview` 按主线复核。火雨及动态导航切�
 ## 主线 `6fe62fc` 的后续工作
 
 [独立包十五阶段及主线火雨](../evidence/evidence.md#独立包的十五个阶段)已复测。B15 总集成负责人在既有 `pipeline/maintenance` 工作树独占进度、任务表及 evidence.md 的同步，使用隔离副本复核本机 Win64 Development 包，未发布。独立审查者复核构建、运行与证据。包内手工观察及试玩沿用本次构建的 PlayCandidate 入口，不将自动化回执记入本人体验。
+
+## B15 独立包的呈现诊断
+
+基线 `ae8bf4b`，工作树 `.worktrees/pipelines/maintenance`，分支 `pipeline/maintenance`。协调者串行接手 B14 的 Invoke-PackagedSuite.ps1 和 ValidationProcessRunner.psm1，同步负责 B15 的 Scripts/Performance 下 Invoke-ViewPresentation.ps1、ViewCapture.psm1 和 Validation/Performance 下的相关用例。B14 的 `recordreview` 在 `.build/field77-input/Scripts/Validation/Test-PackagedSuite.ps1` 补独立包计划正反例，`review73` 独审。目标是让同一批已烘焙的 11 类原生场景在独立包副本中记录真实呈现，独立于默认的 15 阶段功能复测。原始包、源音效和用户会话不动。
+
+B15 在 `.build/field77-input` 和后续试验镜像中由 `perfreview` 接手 PresentMon.psm1 及 Test-PresentMon.ps1，核对下一显示间隔。由 `recordreview` 接手 ViewPixels.psm1 及 Test-ViewPixels.ps1，区分原始像素变化和颜色差幅。协调者分别记录默认设置、诊断开销对照和只在测试进程请求垂直同步的实测，在 Test-ViewCapture.ps1 复核进程身份与采样关联。保留所有原始帧、未匹配及失败，不修改玩家设置。
+
+协调者在 `.build/field77c-input` 汇总候选，并接手上述包计划用例，补充仅对隔离游戏进程关闭一帧流水重叠的对照。先检查运行日志确认参数生效，再与默认、关闭回读及垂直同步的原始观测分别核对，不改项目配置或引擎。
+
+B14/B15 的 `31542fe` 在独立包上增加[呈现诊断和对照](../evidence/evidence.md#独立包输入与呈现对照)。后续在同一技术包复核限制排队的其余场景，并单独核验屏幕可见性、采样扰动和玩家设备。原包的 15 阶段功能复测和新增呈现诊断分别执行。

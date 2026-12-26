@@ -493,3 +493,32 @@ B03、B05、B14、B15 在原 30 Hz 刷新下，从模拟事件时间戳跟踪同
 [合入后重跑火雨](G:/UEgame/.worktrees/pipelines/maintenance/.build/next12/.build/validation/3fb1a4244e844e91819bb8964afa1c96/summary.json)通过 1/1，[529 项产品输入](G:/UEgame/.worktrees/pipelines/maintenance/.build/main75-recheck-products.json)与合入前相同。点燃、首次雨和变细分别在环境时钟 175.482、180.001、193.448 秒，树干半径 280 mm 降到 273 mm。导航在第 52560 帧仍待更新，第 52561 帧已不再等待，最终发布版本从 2 升到 3。[本次视角切换](G:/UEgame/.worktrees/pipelines/maintenance/.build/next12/.build/view-probe/375b7047b2df4eabbc1a8a918f3d0efc/summary.json)估计为 12.2571 ms，原始区域内有 15890 个像素变化。合入前后的两次模拟输入独立保留，不据此推断完整延迟或实物手柄情况。
 
 为定位无画面进程第 0 帧的报错，沿用 UE 核心的发现参数，另存详细日志。[中文进程 37192](G:/UEgame/.worktrees/pipelines/maintenance/.build/next12/.build/main75-null-startup/discovery.log)显示两条 Condition failed 同属 UE 5.6.1 的 FStructuredLogFormatTest。仅给[英语对照进程 46376](G:/UEgame/.worktrees/pipelines/maintenance/.build/next12/.build/main75-null-language/discovery.log)追加 `-language=en`，区域设置仍为 zh-CN，该项通过，未再出现这两条错误。`recordreview` 对照引擎 StructuredLogFormatTest.cpp 及本机中英文资源，37 个键中两处译文与英文预期不同，涉及错误计数和列表分隔符。未更改引擎、产品语言或原始验收条件。这两次诊断只列出项目用例，不计入项目执行数。
+
+### 独立包输入与呈现对照
+
+**50 ms 目标尚未证实。** 四轮独立包测共 186 次模拟输入。下表和[逐次查看页](G:/UEgame/.worktrees/pipelines/maintenance/.build/UEgame-0.1.0-6fe62fc/输入延迟.html)保留失败和超线记录。首轮地图旋转第 2 次估计 59.7462 ms。垂直同步轮有 12 次丢帧，另外 11 次估值达到或超过 50 ms。暂无正式声音、实物手柄和人工体验结论。没有修改产品、玩家设置和原始包。
+
+沿用 [Win64 Development 构建](G:/UEgame/.worktrees/pipelines/maintenance/.build/next12/.build/validation/6148656777b6467594f826bbb3d2eaa7/summary-a75c2da7c95643f0be12e74ff93a4421.json) `6148656777b6467594f826bbb3d2eaa7`，UE 5.6.1、MSVC 19.38.33130.00、Windows 11 10.0.26200、Ryzen 9 7940HX、内存 16337764352 字节。D3D12 选中 RTX 4060 Laptop，驱动 32.0.16.1742，系统报告 Radeon 610M 的桌面为 2560×1600、165 Hz。1280×720 窗口，项目画质，不另设帧率上限。每轮使用独立包副本，先发现再运行。每项使用独立进程和用户目录，未控制操作系统和驱动缓存。每轮结束时原包和副本均通过清单核对。
+
+执行入口为 `Scripts/Validation/Invoke-PackagedSuite.ps1` 的 `-PresentationActions`，传入本机归档、引擎目录和 `-Execute`。11 类包括切换视角、转向、移动、地图缩放与旋转、挥剑、瞄准、发射、保存后切视角各 6 次，伐木及倒木 2 次，雨中树干变细时切视角 1 次。6 类对照固定为切视角、转向、移动、旋转、瞄准、发射。取样轮加 `-ProbePixels`，异步读取前后各一块 128×128 背缓冲。另有[单项预跑](G:/UEgame/.worktrees/pipelines/maintenance/.build/field77/.build/packaged/cd0f001f045249708f7cb64b344d8bf4/summary.json)，切视角 6/6 匹配，22.0183–32.2099 ms，独立保留。
+
+| 运行条件与原始报告 | 匹配 / 输入 | 丢帧 | ≥50 ms | P50 | P95 | 最大 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [默认，取样，11 类](G:/UEgame/.worktrees/pipelines/maintenance/.build/field77/.build/packaged/16266e8fad0a444194d027c763f936ea/summary.json) | 57/57 | 0 | 1 | 22.4805 | 41.3329 | 59.7462 |
+| [垂直同步，取样，11 类](G:/UEgame/.worktrees/pipelines/maintenance/.build/field77b/.build/packaged/f10c231249a9423b83c849de3fae9809/summary.json) | 45/57 | 12 | 11 | 44.4344 | 61.1175 | 77.3007 |
+| [限制排队，取样，6 类](G:/UEgame/.worktrees/pipelines/maintenance/.build/field77c/.build/packaged/0c5fd05ca0994eed886909b818e3852f/summary.json) | 36/36 | 0 | 0 | 14.6765 | 28.5785 | 30.9169 |
+| [默认，不取样，6 类](G:/UEgame/.worktrees/pipelines/maintenance/.build/field77c/.build/packaged/00f5c0c40a1a46f09b8fff9b70710a9f/summary.json) | 36/36 | 0 | 1 | 23.5397 | 43.2868 | 50.2896 |
+
+时间单位为毫秒，分位数取已匹配样本的最近秩，丢帧不补时长。[地图旋转记录](G:/UEgame/.worktrees/pipelines/maintenance/.build/field77/.build/packaged/16266e8fad0a444194d027c763f936ea/B14.rotatepresent.1/capture/summary.json)保留进程、事件、原生帧号、输入及时间线，原始帧在同目录 `frames.csv`，关联在 `association.json`。按客户端收到事件到绘制、绘制到 Present、Present 到系统估计显示三段计算。地图旋转 PID 46552、输入 4611686018427387909、帧 1371 的三段为 10.8882、19.6193、29.2387 ms。该次下一条同进程同交换链显示记录仅晚 0.7349 ms。默认轮 57 个样本的渲染完成和显示估值相同，无法从两列分离屏幕扫描时间。[首轮原始数据复算](G:/UEgame/.worktrees/pipelines/maintenance/.build/replay77-default/samples.csv)记录的下一间距为 0.0518–20.1436 ms，41 个短于 165 Hz 的标称周期。间距不计入耗时，也无法说明屏幕像素的可见时长。
+
+`-ProbeVSync` 仅给该轮测试进程加 `-vsync`。57 次 SyncInterval/AllowsTearing 均为 1/0，默认轮均为 0/1。垂直同步轮的转向丢 5、旋转丢 2、瞄准丢 2、保存后切换丢 3，4 项关联失败，整轮 Failed。超线估值分别为切视角 54.8573、转向 56.7341、移动 55.8002、缩放 60.0724、挥剑 61.1175、瞄准 55.1119 / 77.3007 / 61.5179 / 57.3784、发射 51.8262 / 51.9617。
+
+`-ProbeNoFrameLag` 组的 6 个游戏日志均确认 `r.OneFrameThreadLag=0`。默认取样中同 6 类的 P50、P95 和最大值为 23.7211、44.9131、59.7462 ms。限制排队后绘制到提交这一段的 P50 从 11.8976 降到 4.3467 ms，旋转最大估值 14.5480 ms。关闭像素回读的对照仍有切视角第 1 次 50.2896 ms。 各轮的进程调度、缓存和显示合成条件可能不同，不能把轮间差量直接当作回读开销或从慢帧扣除。未校准采样扰动、系统时间误差和面板显示，所有观测保持 Unverified。
+
+默认轮发射中有 5 次同时观察到五敌和先前弹体推进，4 次有两枚先前弹体推进，两段负载采样合计 0.0148–0.0378 ms。保存暂停的观测下界最小 34.4770、上界最大 43.8845 ms，只在恢复可操作后发出计时输入。首刀到实际切入 117.6371 ms 单列，首刀动作反馈估值 20.5915 ms。自然降雨在环境 180.000 秒开始，193.449 秒树干变细，视角输入估计 14.8732 ms，导航版本从 2 到 3。
+
+[像素复算](G:/UEgame/.worktrees/pipelines/maintenance/.build/replay77-default/pixel-check.json)共核对 933888 个位置，659067 处原始 RGB 有变化，其中 158562 处仅变动 10 位通道的低两位。移动第 3 次变化 11911 处，截取各通道高 8 位后最大差仅 18，达到 16 的只有 3 处。瞄准中心 15×15 局部每次有 45 处差至少 16，42 处至少 64。该统计只描述颜色差，无法排除拖影或无关画面变化。
+
+首轮脚本留在 `.build/proof-pack77a`，垂直同步为 `.build/proof-pack77f`，其余两轮为 `.build/proof-pack77g`。首轮新增指标由后续解析器回放原始帧与像素取得。[编辑器记录回放](G:/UEgame/.worktrees/pipelines/maintenance/.build/replay77-editor/fa0990b5fcee4bc8af7884e7c4a51f17/rollup.json)用临时计划补全宿主元数据，监视器收据只重定向至字节一致的 CSV 副本。25 组覆盖 11 类动作，118 次有像素、18 次无像素，131 匹配、5 丢帧，旧有字段无差异。另 4 组历史报告因缺字段被拒绝，只复核既有时间区间，3 份失败和 1 个空目录未计入。未将离线回放计为新实跑。
+
+`31542fe` 的六组脚本检查通过，包括 45 个 PresentMon 夹具、19 个 UE 证据夹具、8/10 位像素、输入轨迹、包计划和进程身份及失败记录。首版包计划曾挤占位置超时参数，独审发现后已恢复旧调用并补用例。合成用例里反序列化的 60.004 ms 曾因浮点精确比较报错，现用小于一个 QPC 刻度的比较容差，正式 50 ms 判断不变。另跑七项仓库及验证工具检查通过，包含 35 个人工记录夹具和 40 个合成性能用例。独审 `review73` 核对正式代码与实测脚本、四轮归档及副本、原始计时和像素以及历史回放，支持提交诊断工具。归档及各副本均为 47 项、940394494 字节。
