@@ -57,6 +57,27 @@ foreach ($bits in 8,10) {
         foreach ($map in $maps) { $map.Kind=$kind }
         $results=@(Read-ViewPixels -Messages $metadata -Samples $maps -Association $association -Saved $saved)
         if ($results.Count -ne 2 -or $results[1].RgbChanges -ne 1) { throw 'Lost a map sample.' }
+        if ($results[0].MapBefore.BothObserved -or $results[0].MapAfter.BothObserved) {
+            throw 'Accepted a grayscale map as having both outlines.'
+        }
+        # The first plane is blank. The second contains orange and green
+        # pixels in UE BGRA8 or A2B10G10R10 layout.
+        $pair=[byte[]]::new(131072)
+        $town=if ($bits -eq 8) {0x00ff8000} else {0x000803ff}
+        $forest=if ($bits -eq 8) {0x0000ff00} else {0x000ffc00}
+        foreach ($i in 0..9) {
+            [BitConverter]::GetBytes([uint32]$town).CopyTo($pair,65536+$i*4)
+            [BitConverter]::GetBytes([uint32]$forest).CopyTo($pair,65600+$i*4)
+        }
+        [IO.File]::WriteAllBytes($files[0],$pair)
+        $startup=$metadata.Clone()
+        $startup[0]=$startup[0].Replace('Changed=0','Changed=20')
+        $startupRows=@(Read-ViewPixels -Messages $startup -Samples $maps -Association $association -Saved $saved)
+        if ($startupRows[0].MapBefore.BothObserved -or !$startupRows[0].MapAfter.BothObserved -or
+            $startupRows[0].MapAfter.Town -ne 10 -or $startupRows[0].MapAfter.Forest -ne 10) {
+            throw "Wrong startup map color counts at $bits bits."
+        }
+        [IO.File]::WriteAllBytes($files[0],[byte[]]::new(131072))
         foreach ($field in 'Base=107','X=1050','Y=80') {
             $badMap=$metadata.Clone()
             $badMap[0]=$badMap[0].Replace($field,$field+'1')

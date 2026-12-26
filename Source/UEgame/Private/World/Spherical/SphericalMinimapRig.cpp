@@ -51,7 +51,8 @@ ASphericalMinimapRig::ASphericalMinimapRig()
 void ASphericalMinimapRig::ClearFrame()
 {
     Run = Generation = 0;
-    bCaptured = false;
+    bCaptured = bAwaitingMaterials = false;
+    FirstCaptureFrame = 0;
     Capture->TextureTarget = nullptr;
     Capture->ClearShowOnlyComponents();
     for (auto* Part : {Globe.Get(),Town.Get(),Forest.Get(),Landmarks.Get(),Player.Get()})
@@ -105,6 +106,20 @@ void DrawOutline(UInstancedStaticMeshComponent* Part, const TArray<FVector>& Poi
 }
 }
 
+bool ASphericalMinimapRig::NeedsInitialRefresh() const
+{
+    // A first capture can use a fallback while scene proxies or shaders
+    // are being prepared. Their completion does not update our texture.
+    // IsComplete also considers shader permutations outside this view
+    // and can remain false even when this scene renders in full color.
+    if (!bAwaitingMaterials || GFrameCounter==FirstCaptureFrame ||
+        !Material || Material->IsCompiling()) return false;
+    for (auto* Part : {Globe.Get(),Town.Get(),Forest.Get(),Landmarks.Get(),Player.Get()})
+        if (!Part->IsRenderStateCreated() || !Part->GetStaticMesh() ||
+            Part->GetStaticMesh()->IsCompiling() || Part->IsPSOPrecaching()) return false;
+    return true;
+}
+
 bool ASphericalMinimapRig::Draw(const FSphericalMapFrame& Frame, FQuat Orientation, float Distance)
 {
     if (!Run || Frame.Run!=Run || Frame.Generation!=Generation || !Capture->TextureTarget) return false;
@@ -121,6 +136,12 @@ bool ASphericalMinimapRig::Draw(const FSphericalMapFrame& Frame, FQuat Orientati
     Player->AddInstance(FTransform(Pose,Frame.Player*51.2+Frame.Heading*1.9,FVector(0.011)));
     GlobeRoot->SetRelativeRotation(Orientation);
     Capture->SetRelativeLocation(FVector(0,0,Distance));
+    if (!bCaptured)
+    {
+        FirstCaptureFrame=GFrameCounter;
+        bAwaitingMaterials=true;
+    }
+    else if (NeedsInitialRefresh()) bAwaitingMaterials=false;
     Capture->CaptureScene();
     bCaptured = true;
     return true;

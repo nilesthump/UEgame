@@ -148,7 +148,8 @@ void USphericalMinimapComponent::RefreshBinding()
             Display.Heading=FVector::VectorPlaneProject(Axis,Display.Player).GetSafeNormal();
         }
     }
-    if (!bDirty && PreviousNormal.Equals(Display.Player,1e-7) && PreviousHeading.Equals(Display.Heading,1e-7)) return;
+    if (!bDirty && PreviousNormal.Equals(Display.Player,1e-7) && PreviousHeading.Equals(Display.Heading,1e-7) &&
+        !Rig->NeedsInitialRefresh()) return;
     const auto* Layout=Root->GetPublicMapLayout();
     const auto ProjectStatic=[&](FVector Point)
     {

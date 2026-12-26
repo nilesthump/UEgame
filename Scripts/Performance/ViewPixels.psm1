@@ -1,6 +1,29 @@
 #Requires -Version 7.2
 Set-StrictMode -Version Latest
 
+# The rescue minimap has orange town and green forest outlines. Count
+# both independently on each plane. A gray material placeholder can
+# otherwise produce a large difference on the first control input.
+function Measure-MapColors([byte[]]$Bytes,[int]$Offset,[int]$Bits) {
+    $town=0
+    $forest=0
+    for ($p=$Offset;$p -lt $Offset+65536;$p+=4) {
+        if ($Bits -eq 8) {
+            $b=$Bytes[$p]
+            $g=$Bytes[$p+1]
+            $r=$Bytes[$p+2]
+        } else {
+            $v=[BitConverter]::ToUInt32($Bytes,$p)
+            $r=($v -band 1023) -shr 2
+            $g=($v -shr 12) -band 255
+            $b=($v -shr 22) -band 255
+        }
+        if ($r -gt 90 -and $r -gt 1.35*$g -and $g -gt 1.25*$b) {++$town}
+        if ($g -gt 75 -and $g -gt 1.3*$r -and $g -gt 1.2*$b) {++$forest}
+    }
+    [pscustomobject]@{Town=$town;Forest=$forest;BothObserved=($town -gt 8 -and $forest -gt 8)}
+}
+
 # Read only the isolated game's compact pair of SDR back-buffer regions.
 # RGB differences alone cannot establish causality, visibility or scanout.
 function Read-ViewPixels {
@@ -88,8 +111,13 @@ function Read-ViewPixels {
             if (($base -band $mask) -ne ($target -band $mask)) { ++$changed }
         }
         if ($changed -ne $obs.Changed) {throw 'Raw RGB differences disagree with the game report.'}
-        [pscustomobject]@{Observation=$obs; RawPath=$file.FullName; Chain=$addr; RgbChanges=$changed
+        $record=[pscustomobject]@{Observation=$obs; RawPath=$file.FullName; Chain=$addr; RgbChanges=$changed
             PresentStatus=$frame.Status; RegionPixels=16384; VisibleFeedback='Unverified'}
+        if ($map) {
+            $record | Add-Member NoteProperty MapBefore (Measure-MapColors $bytes 0 $obs.Format)
+            $record | Add-Member NoteProperty MapAfter (Measure-MapColors $bytes 65536 $obs.Format)
+        }
+        $record
     }
     $result
 }
