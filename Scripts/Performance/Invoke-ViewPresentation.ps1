@@ -13,7 +13,7 @@ Retains raw data in .build/view-probe even if matching fails.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$EngineRoot,
-    [ValidateSet('Switch','Turn','Move','Zoom','Rotate','Slash','Aim','Launch','Save','Tree')][string]$Action='Switch',
+    [ValidateSet('Switch','Turn','Move','Zoom','Rotate','Slash','Aim','Launch','Save','Tree','Rain')][string]$Action='Switch',
     [switch]$ProbePixels
 )
 Set-StrictMode -Version Latest
@@ -40,7 +40,7 @@ $plan=[ordered]@{
     Scenario=$scenario.Scenario; Suite=$probe; NativeCase=$case
     DeltaUnit=$scenario.DeltaUnit
     Active='Slate application active with target top-level window at changed draw. Occlusion unknown.'
-    Inputs=$(if ($kind -eq 9) {2} else {6}); QpcFrequency=[Diagnostics.Stopwatch]::Frequency
+    Inputs=$(if ($kind -eq 11) {1} elseif ($kind -eq 9) {2} else {6}); QpcFrequency=[Diagnostics.Stopwatch]::Frequency
     Host='Win64 Development D3D12 windowed 1280x720, project quality settings'
     Observer='Viewport event, accepted input, changed local camera draw, RHI brackets, PresentMon 1.8 QPC'
     Limitations='A changed camera does not establish a visible pixel change. Dropped frames stay unmatched. Uncalibrated ETW, panel timing and overhead. No pass decision.'
@@ -50,7 +50,13 @@ $plan=[ordered]@{
     Os=(Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version)
     PlannedAtUtc=[datetime]::UtcNow.ToString('o')
 }
-if ($kind -eq 9) {
+$plan.TraceSeconds=100
+if ($kind -eq 11) {
+    # Allow real-time progression into the first rain interval plus native load.
+    $plan.TraceSeconds=440
+    $plan.Observer='Ignite a tree before natural rain, observe its geometry change and pending navigation, then measure one V tap and the subsequent navigation publication.'
+    $plan.Limitations='Pre-input pending navigation does not imply that a Recast worker is busy at draw. Environment time and presentation QPC are separate. Uncalibrated ETW, panel timing and overhead. No pass decision.'
+} elseif ($kind -eq 9) {
     $plan.Observer='Town after rescue. First horizontal swing, subsequent geometry and navigation change, then view switch while the separated trunk moves. RHI brackets and PresentMon 1.8 QPC.'
     $plan.Limitations='The first blade response precedes the cut. Pending navigation does not prove active Recast work. Dropped frames stay unmatched. Uncalibrated timing. No pass decision.'
 } elseif ($kind -eq 8) {
@@ -100,8 +106,8 @@ try {
             throw 'Unexpected pixel probe on the running worker.'
         }
         $flags=@('-process_id',"$worker",'-session_name',"View$id",'-output_file',$csv,
-            '-qpc_time','-no_top','-terminate_on_proc_exit','-timed','100','-terminate_after_timed')
-        $attempt=Start-ValidationProcess $monitor $flags $root $out 140
+            '-qpc_time','-no_top','-terminate_on_proc_exit','-timed',[string]$plan.TraceSeconds,'-terminate_after_timed')
+        $attempt=Start-ValidationProcess $monitor $flags $root $out ($plan.TraceSeconds+40)
         break
     }
 } finally {
@@ -147,6 +153,9 @@ if ($kind -eq 9) {
     $tree.FirstPressToObservedCutMs=($tree.CutAt-$frames[0].Received)*1000.0/$plan.QpcFrequency
     $tree.SplitToViewInputMs=($frames[1].Received-$tree.SplitAt)*1000.0/$plan.QpcFrequency
     $tree | ConvertTo-Json -Depth 4 | Set-Content "$out/tree.json"
+}
+if ($kind -eq 11) {
+    $frames[0].Rain | ConvertTo-Json -Depth 4 | Set-Content "$out/rain.json"
 }
 $match=Read-PresentMonFrames -CsvPath $csv -ProcessId $worker -QpcFrequency $plan.QpcFrequency -Intervals $frames
 $match | ConvertTo-Json -Depth 12 | Set-Content "$out/association.json"

@@ -400,4 +400,93 @@ foreach ($kind in 0,1,2,3,4,5,6,7,8) {
     Write-Output "Kind $kind retained all six samples and rejected $($mutations.Count+$extra) malformed timelines."
 }
 
+function Test-RainProbe {
+    $plan=Get-ViewProbeScenario Rain
+    if ($plan.Kind -ne 11 -or $plan.Name -cne 'Rain' -or $plan.Suite -cne 'rainpresent' -or
+        $plan.NativeCase -cne 'UEgame.B05.World.RainPresentation' -or !$plan.Scenario -or
+        $plan.DeltaUnit -cne 'view revision') {throw 'Wrong rescue rain scenario.'}
+
+    $view=(New-ProbeLine 8 1).Replace('Kind=8','Kind=11').Replace(' Input=1 ',' Input=9 ')
+    $rain='RainProbe PID=17 Run=2147483657 Generation=0 Control=4 Input=9 Frame=101 ' +
+        'Binding=2 Spatial=3 Epoch=1 Entity=1000 EntityGeneration=1 HoldInput=3 ReleaseInput=6 Action=4 Projectile=25 ' +
+        'HoldFrame=10 ReleaseFrame=30 IgniteFrame=40 RainFrame=90 ThinFrame=96 ' +
+        'IgniteMs=167100 RainMs=180001 ThinMs=180520 BaseMs=180525 DrawMs=180530 ' +
+        'InitialRadiusUm=280000 ThinRadiusUm=274100 InitialGeometry=1 ThinGeometry=5 ' +
+        'InitialNav=6 PrePending=1 Pending=1 FinalFrame=108 FinalNav=10'
+    $lines=@($view,$rain)
+    $sample=@(Read-ViewInputs -Messages $lines -Worker 17 -Kind 11 -Inputs 1)
+    if ($sample.Count -ne 1 -or $sample[0].Kind -ne 11 -or $sample[0].FrameId -ne 101 -or
+        $sample[0].Rain.Count -ne 34 -or $sample[0].Rain.ThinRadiusUm -ne 274100 -or
+        !$sample[0].Rain.Pending -or $sample[0].ContainsKey('Save') -or $sample[0].ContainsKey('Combat') -or
+        $sample[0].ContainsKey('Tree')) {throw 'Missing rain sample or unrelated observation.'}
+
+    # Allow the first rain millisecond, thinning at the input baseline,
+    # and a rebuild that has already published at the first changed draw.
+    $edge=$lines.Clone()
+    $edge[0]=$edge[0].Replace('Active=1','Active=0')
+    $edge[1]=$edge[1].Replace('ThinFrame=96','ThinFrame=100').Replace('IgniteMs=167100','IgniteMs=179999').
+        Replace('RainMs=180001','RainMs=180000').Replace('ThinMs=180520','ThinMs=180525').
+        Replace(' Pending=1 ',' Pending=0 ').Replace('DrawMs=180530','DrawMs=299999')
+    $edge=$edge -creplace 'Run=2147483657','Run=18446744073709551615' -creplace 'Generation=0','Generation=3'
+    $result=@(Read-ViewInputs -Messages $edge -Worker 17 -Kind 11 -Inputs 1)
+    if ($result.Count -ne 1 -or $result[0].Rain.Pending -or $result[0].Active -or
+        $result[0].Rain.Run -ne [uint64]::MaxValue -or $result[0].Rain.Generation -ne 3) {
+        throw 'Lost a valid inactive rain observation or its full run identity.'
+    }
+
+    $mutations=@(
+        @{
+            'Kind=11'='Kind=10'; 'Sample=1'='Sample=2'; 'InputFrame=100'='InputFrame=99'
+            'EnteredFrame=101'='EnteredFrame=100'; 'AppliedFrame=101'='AppliedFrame=102'
+            'Serial=101'='Serial=0'; 'Views=1'='Views=2'; 'Windows=1'='Windows=0'
+            'Views=1 Windows'='Views=1 FirstPerson=1 Windows'; 'Received=1001'='Received=1002'
+            'Notifications=1'='Notifications=2'; 'BeginQpc=1005'='BeginQpc=1003'
+        }
+        @{
+            ' PID=17'=' PID=42'; ' Run=2147483657'=' Run=33'; ' Generation=0'=' Generation=1'
+            ' Control=4'=' Control=5'; ' Input=9'=' Input=8'; ' Frame=101'=' Frame=100'
+            'Binding=2'='Binding=0'; 'Spatial=3'='Spatial=0'; 'Epoch=1'='Epoch=2'
+            'Entity=1000'='Entity=1001'; 'EntityGeneration=1'='EntityGeneration=2'
+            'HoldInput=3'='HoldInput=0'; 'ReleaseInput=6'='ReleaseInput=3'; ' ReleaseInput=6'=' ReleaseInput=9'
+            'Action=4'='Action=0'; 'Projectile=25'='Projectile=0'
+            'HoldFrame=10'='HoldFrame=0'; 'ReleaseFrame=30'='ReleaseFrame=10'
+            'IgniteFrame=40'='IgniteFrame=30'; 'RainFrame=90'='RainFrame=40'
+            'ThinFrame=96'='ThinFrame=90'; ' ThinFrame=96'=' ThinFrame=101'
+            'IgniteMs=167100'='IgniteMs=180000'; ' IgniteMs=167100'=' IgniteMs=0'
+            'RainMs=180001'='RainMs=179999'; 'ThinMs=180520'='ThinMs=180001'
+            'BaseMs=180525'='BaseMs=180519'; 'DrawMs=180530'='DrawMs=180525'; ' DrawMs=180530'=' DrawMs=300000'
+            'InitialRadiusUm=280000'='InitialRadiusUm=274100'; 'ThinRadiusUm=274100'='ThinRadiusUm=0'
+            'InitialGeometry=1'='InitialGeometry=0'; 'ThinGeometry=5'='ThinGeometry=1'
+            'InitialNav=6'='InitialNav=0'; 'FinalNav=10'='FinalNav=6'
+            'PrePending=1'='PrePending=0'; ' Pending=1'=' Pending=2'; 'FinalFrame=108'='FinalFrame=101'
+            ' FinalNav=10'=''; 'FinalFrame=108 FinalNav=10'='FinalFrame=108 FinalNav=18446744073709551616'
+            'Spatial=3 Epoch=1'='Epoch=1 Spatial=3'; 'Binding=2 Spatial'='Binding=2 Binding=2 Spatial'
+            ' Projectile=25'=' Projectile=-3'; 'Epoch=1 Entity'='epoch=1 Entity'
+        }
+    )
+    $count=0
+    for ($i=0;$i -lt $mutations.Count;++$i) {
+        foreach ($word in $mutations[$i].Keys) {
+            $bad=$lines.Clone()
+            if (!$bad[$i].Contains($word)) {throw "Missing rain fixture token $word."}
+            $bad[$i]=$bad[$i].Replace($word,$mutations[$i][$word])
+            Assert-RejectedProbe $bad 11 "record $i $word" 1
+            ++$count
+        }
+    }
+    Assert-RejectedProbe @($view) 11 'missing rain' 1
+    Assert-RejectedProbe ($lines+$rain) 11 'duplicate rain' 1
+    Assert-RejectedProbe ($lines+$view) 11 'duplicate view' 1
+    Assert-RejectedProbe $lines 11 'two requested rain samples' 2
+    Assert-RejectedProbe ($lines+(New-SaveLine 1)) 11 'foreign checkpoint' 1
+    Assert-RejectedProbe ($lines+(New-ActionLine 5 1)) 11 'foreign slash' 1
+    Assert-RejectedProbe ($lines+(New-LoadLine 1)) 11 'foreign launch' 1
+    Assert-RejectedProbe ($lines+'TreeProbe PID=17') 11 'foreign tree' 1
+    Assert-RejectedProbe ($lines -creplace ' Input=9 ',' Input=4611686018427387904 ') 11 'axis input' 1
+    $switch=@(1..6 | ForEach-Object {New-ProbeLine 0 $_})
+    Assert-RejectedProbe ($switch+$rain) 0 'foreign rain'
+    Write-Output "Kind 11 retained the rain sample and rejected $($count+10) malformed timelines."
+}
+
 Test-TreeProbe
+Test-RainProbe

@@ -51,6 +51,7 @@
     {"Name": "launchpresent", "Host": "Viewport", "Cases": ["UEgame.B05.World.LaunchPresentation"]},
     {"Name": "savepresent", "Host": "Viewport", "Cases": ["UEgame.B05.World.SavePresentation"]},
     {"Name": "treepresent", "Host": "Viewport", "Cases": ["UEgame.B05.World.TreePresentation"]},
+    {"Name": "rainpresent", "Host": "Viewport", "Cases": ["UEgame.B05.World.RainPresentation"]},
     {"Name": "turnpresent", "Host": "Viewport", "Cases": ["UEgame.B05.World.TurnPresentation"]},
     {"Name": "movepresent", "Host": "Viewport", "Cases": ["UEgame.B05.World.MovePresentation"]},
     {"Name": "viewpresent", "Host": "Viewport", "Cases": ["UEgame.B05.World.ViewPresentation"]},
