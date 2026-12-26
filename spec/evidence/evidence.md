@@ -36,7 +36,7 @@ GOV-01–04、FLOW-01、MAIN-01 保留旧流程的历史接收结果。
 | PROD-B14 | 0.1.0 | 四层验收工具 | Integrated | [PR #58](https://github.com/nilesthump/UEgame/pull/58) 与 [PR #59](https://github.com/nilesthump/UEgame/pull/59) 已合入。独立复核主线 `afbcd16` 的 168 个产品输入与运行清单逐项相符。Ubuntu 24.04 / GCC 13.3 / CTest 3.28.3 原生执行 16/16，UE 核心 16/16，D3D12 视口模拟输入与隔离文件故障各 1/1。三份 UE 报告逐例成功、零错误警告，发现及执行进程均退出 0 并完成清理，编辑器与模块身份匹配。UE 5.6.1 Win64 Development 完成构建、Cook、Archive，复核 47 个归档文件，独立游戏以 D3D12 加载默认地图并退出 0。[全流程报告](G:/UEgame/.build/validation-main-afbcd16/.build/validation/3eed312a214540289b6d0ae259234a20/summary-e924c2797eaf4d5095a33dfea85137a8.json) · [独立游戏日志](G:/UEgame/.build/validation-main-afbcd16/.build/validation/3eed312a214540289b6d0ae259234a20/packaging/startup/startup.log) | 同一包导入空人工记录后，包内观察、呈现延迟、本人反馈均为 NotRun，技术与交付门禁均为 Incomplete。[人工导入报告](G:/UEgame/.build/validation-main-afbcd16/.build/validation/3eed312a214540289b6d0ae259234a20/summary-d7a1ea27c3b04f6295c212675f954125.json)。独立复跑 CTest 反例、14 个 UE 报告夹具及素材身份、21 个人工记录夹具、40 个合成性能夹具及模板/缺文件检查和 5 个进程用例通过。[进程回执](G:/UEgame/.build/validation-main-afbcd16/.build/validation/process-c85e574006de494e8a7a8d6da7d6c841/receipts.json)。另核过往[外部 Linux 回传](G:/UEgame/.build/B14-2b3743c0/.build/validation/b3bb6911bb8a4018bc48cfa69809a690/summary-8db0205973294ae08f9f27ee5805c3cd.json)，Linux 为 Passed、缺 UE 时为 Blocked。[普通地图批次](#正式地图声音与进程恢复)另行实测。[主线归档与存档隔离复测](#a3b857c-主线复核)。实物手柄、独立包体验、真实呈现延迟和本人反馈归 B15。 |
 | PROD-B13 | 0.1.0 | 世界音效和回访对白源 | 源素材重建通过，设备听辨待验 | [PR #61](https://github.com/nilesthump/UEgame/pull/61) 合入主线 `919d4c0`。按制作配方重新渲染，独立复核 16/16 个 WAV 和导入清单均与主线逐字节一致。[重建记录](G:/UEgame/.build/main-919d4c0-audio/receipt.txt) · [16 项分轨试听](../../Assets/Audio/SFX/) · [七项动作音第三版](G:/UEgame/.worktrees/pipelines/maintenance/.build/B13-listening-actions-v3/七项动作音合辑.wav) · [起跳与防反分项对听](G:/UEgame/.worktrees/pipelines/maintenance/.build/B13-listening-jump-parry-v3/) · [火球分层试听](G:/UEgame/.worktrees/pipelines/maintenance/.build/B13-listening-fireball-v3/火球分层试听.html) 见[候选实测](#正式地图的救援和回访)。 | 本人已反馈首版动作声和火球，随后回复“先不改了”，保留 16 项现版。7 条对白已制成。旁白未定稿。未取得完整设备听辨记录，未执行正式声音导入和包内有声验收。 |
 | DISPLAY-01 | 0.1.0 | 回访正文和独立字幕 | 首批三条整体通过，另四条逐项通过 | [实际显示和字幕观察](#display-01-回访正文与独立字幕)覆盖 0001、0002、0003、0005、0006、0007、0008，含重播和中断。`c5f4363` 记录观察后，`7002840` 逐条转为 final。 | 0004 保留草稿，声音 NotRun。 |
-| PROD-B15 | 0.1.0 | 全场集成与交付 | [主线包复测 14/14](#32ac65d-主线复核)，交付未完成 | [Win64 独立包自动化](#角色与重开技术包) | 实物手柄、正常声音、性能覆盖、包内人工观察及本人四类比较记录待验。 |
+| PROD-B15 | 0.1.0 | 全场集成与交付 | [独立包复测 15/15](#独立包的十五个阶段)，交付未完成 | [Win64 独立包自动化](#角色与重开技术包) | 实物手柄、正常声音、性能覆盖、包内人工观察及本人四类比较记录待验。 |
 | PERF-01 | 0.1.0 | 输入→渲染 <50ms | 尚未证实 | [最初视角切换](#切换视角的实际呈现采样)和[三种操作的两轮诊断](#转向起步与视角切换的呈现诊断) | 尚缺实际可见性、误差、开销标定及其他操作与负载覆盖 |
 | FEEL-01 | 0.1.0 | 本人因果体验 | NotRun | 无 | 未试玩 |
 
@@ -469,3 +469,27 @@ B03、B05、B14、B15 在原 30 Hz 刷新下，从模拟事件时间戳跟踪同
 [视角切换输入 3](G:/UEgame/.worktrees/pipelines/maintenance/.build/next12/.build/view-probe/ad4c178278cb483ebcc2fe6e19e55e88/summary.json)对应活动窗口的唯一呈现记录。收到事件至绘制 2.8413 ms，绘制到 Present 6.6836 ms，估计显示再等 3.8792 ms，合计 13.4041 ms。128 × 128 区域内变化 15894 个像素，可能含其他画面变化。只有一次有效样本，未校准显示器和诊断开销。保留原始数据，不据此判定全场达标。
 
 脚本复核含[原生证据](G:/UEgame/.worktrees/pipelines/maintenance/.build/field27a-Test-UnrealEvidence.ps1.log)、[呈现记录](G:/UEgame/.worktrees/pipelines/maintenance/.build/field27a-Test-PresentMon.ps1.log)、[输入关联](G:/UEgame/.worktrees/pipelines/maintenance/.build/field27a-Test-ViewTrace.ps1.log)及[像素](G:/UEgame/.worktrees/pipelines/maintenance/.build/field27a-Test-ViewPixels.ps1.log)，分别覆盖 19 项、31 项、雨天 66 个异常输入及既有场景、8 和 10 位样本。合成用例只用于检验记录处理。
+
+### 6fe62fc 主线复核
+
+[PR #75](https://github.com/nilesthump/UEgame/pull/75) 接收 `98665fd` 和 `5e2ada2`。雨天测试和记录由 `review73` 独立核验，包括原生报告、52522 行呈现记录和原始像素。changes、repository-baseline、core-linux 成功，narrative-text 按路径跳过。无未解决讨论，未取得第二个 GitHub 账号批准，沿用现有所有者权限经 PR 合并，保留源分支。常规 Git 传输多次中断，借助 GitHub API 逐项核对原始提交身份并快进开发分支。取回原签名合并记录，校验提交、双亲 `e9d714b` 和 `5e2ada2` 及完整目录树后只快进。
+
+[529 项产品输入](G:/UEgame/.worktrees/pipelines/maintenance/.build/main75-products.json)与 `6fe62fc` 归档一致，连同验证脚本、构建及用例在内[585 项](G:/UEgame/.worktrees/pipelines/maintenance/.build/main75-archive.json)逐文件一致。隔离镜像按实际输入标识，不内嵌本地 Git 分支。本次技术构建开始于合入前，合入后再次对照主线。[完整验证记录](G:/UEgame/.worktrees/pipelines/maintenance/.build/next12/.build/validation/6148656777b6467594f826bbb3d2eaa7/summary-a75c2da7c95643f0be12e74ff93a4421.json)中 Linux 45/45，UE 核心 45/45，实际文件故障和视口输入各 1/1，继续点写入和重开恢复各 1/1。后两项合计一组跨进程场景。独审 `perfreview` 复核 Linux 101 项输入、33 份编译源与链接和 UE 五份报告的 15 个进程。Linux 构建有时钟偏移警告。UE 具名用例无错误或警告，NullRHI 的核心及继续点进程均在引擎初始化完成前记录两次 Condition failed，另有 VisionOS 编辑器图标警告。
+
+跨进程实测由进程 25736 写入、50404 恢复，Run `13895459946884666035` 有三份格式 4 的提交，第三份的父提交与恢复源均为第二份。保留代次 1，激活代次 2。离线时长仍记为未知。
+
+[本地打包日志](G:/UEgame/.worktrees/pipelines/maintenance/.build/next12/.build/validation/6148656777b6467594f826bbb3d2eaa7/packaging/8a7a703282cd408d8bc75bb9c92a96c7.stdout.log)和[独立启动](G:/UEgame/.worktrees/pipelines/maintenance/.build/next12/.build/validation/6148656777b6467594f826bbb3d2eaa7/packaging/startup/startup.log)确认 UE 5.6.1 Win64 Development 已构建、烘焙和归档，独立进程用 D3D12 加载默认地图 B01Bootstrap。归档清单 47 份文件。未发布。手工记录未导入，包内人工观察、端到端性能和本人体验均为 NotRun，技术与交付总状态保留 Incomplete。
+
+### 独立包的十五个阶段
+
+[Win64 包副本复测](G:/UEgame/.worktrees/pipelines/maintenance/.build/next12/.build/packaged/78e865d5285943b5b99a8d8397c13a75/summary.json) 15/15，使用构建 `6148656777b6467594f826bbb3d2eaa7` 的隔离副本。原包与副本清单在执行后仍相符。冷启动写入和恢复、年代回滚和恢复各用两个不同的进程，另测待命、世界音频装配、倒地遮挡、魔法、剑术、混用、失败后重开、成功后重开、玩家战死、教师先行与魔法缺音回退。
+
+九份终态结果均为格式 4。两次小孩遇难、一次玩家战死，没有回访送达记录。魔法三次、剑术一次、混用一次在民众和教师两段均为主动选择纯文字。缺音用例的 Run `11059503624123795303` 两段均为 TextFallback，声音健康状态为 Fault，播放代次分别为 5 和 7。包内正常语音、实物手柄、用户手动操作及本人四类比较仍待实测。原始结果、脚本记录与真人反馈分开保存。
+
+独审 `review73` 核对归档和副本各 47 项、940394494 字节，逐项一致。发现进程只列出用例，另有 15 个实际独立进程分别通过各自的 D3D12 用例。九份导出与各自终态存档所含 JSONL 逐字节一致，RunId、ResultId、CommitId 和父链均已复核。
+
+### 主线火雨复测与引擎启动自检
+
+[合入后重跑火雨](G:/UEgame/.worktrees/pipelines/maintenance/.build/next12/.build/validation/3fb1a4244e844e91819bb8964afa1c96/summary.json)通过 1/1，[529 项产品输入](G:/UEgame/.worktrees/pipelines/maintenance/.build/main75-recheck-products.json)与合入前相同。点燃、首次雨和变细分别在环境时钟 175.482、180.001、193.448 秒，树干半径 280 mm 降到 273 mm。导航在第 52560 帧仍待更新，第 52561 帧已不再等待，最终发布版本从 2 升到 3。[本次视角切换](G:/UEgame/.worktrees/pipelines/maintenance/.build/next12/.build/view-probe/375b7047b2df4eabbc1a8a918f3d0efc/summary.json)估计为 12.2571 ms，原始区域内有 15890 个像素变化。合入前后的两次模拟输入独立保留，不据此推断完整延迟或实物手柄情况。
+
+为定位无画面进程第 0 帧的报错，沿用 UE 核心的发现参数，另存详细日志。[中文进程 37192](G:/UEgame/.worktrees/pipelines/maintenance/.build/next12/.build/main75-null-startup/discovery.log)显示两条 Condition failed 同属 UE 5.6.1 的 FStructuredLogFormatTest。仅给[英语对照进程 46376](G:/UEgame/.worktrees/pipelines/maintenance/.build/next12/.build/main75-null-language/discovery.log)追加 `-language=en`，区域设置仍为 zh-CN，该项通过，未再出现这两条错误。`recordreview` 对照引擎 StructuredLogFormatTest.cpp 及本机中英文资源，37 个键中两处译文与英文预期不同，涉及错误计数和列表分隔符。未更改引擎、产品语言或原始验收条件。这两次诊断只列出项目用例，不计入项目执行数。
