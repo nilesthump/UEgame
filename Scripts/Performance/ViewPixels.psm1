@@ -104,15 +104,59 @@ function Read-ViewPixels {
         if ($file.PSIsContainer -or $file.Length -ne 131072) {throw 'Missing or truncated raw pixel pair.'}
         $bytes=[IO.File]::ReadAllBytes($file.FullName)
         $mask=if ($obs.Format -eq 8) {0x00FFFFFF} else {0x3FFFFFFF}
-        $changed=0
+        # Keep the native RGB comparison. For the strength distribution use
+        # each channel's high eight bits before subtraction. BGRA8 stores BGR
+        # at 0/8/16, A2B10G10R10 stores RGB at 0/10/20. Alpha never counts.
+        $shift=if ($obs.Format -eq 8) {0} else {2}
+        $middle=$shift+[int]$obs.Format
+        $last=$middle+[int]$obs.Format
+        $aim=$null
+        if ($sample.ContainsKey('Kind') -and $sample.Kind -eq 6) {
+            # Use the painted reticle centre from the same action receipt.
+            # Clip a 15 x 15 box to the available plane, never search for a hit.
+            if (!$sample.ContainsKey('Combat') -or $sample.Combat.X -cnotmatch '^[0-9]+$' -or
+                $sample.Combat.Y -cnotmatch '^[0-9]+$') {throw 'Missing reticle position.'}
+            $cx=[int]$sample.Combat.X-[int]$obs.X
+            $cy=[int]$sample.Combat.Y-[int]$obs.Y
+            if ($cx -lt 0 -or $cx -ge 128 -or $cy -lt 0 -or $cy -ge 128) {
+                throw 'Reticle centre outside the pixel pair.'
+            }
+            $left=[Math]::Max(0,$cx-7)
+            $right=[Math]::Min(128,$cx+8)
+            $top=[Math]::Max(0,$cy-7)
+            $bottom=[Math]::Min(128,$cy+8)
+            $aim=[pscustomobject]@{X=([int]$obs.X+$left);Y=([int]$obs.Y+$top)
+                Width=($right-$left);Height=($bottom-$top);RegionPixels=(($right-$left)*($bottom-$top))
+                MaxChannelDelta8=0;PixelsAtLeast16=0;PixelsAtLeast64=0}
+        }
+        $changed=$peak=$at16=$at64=0
         for ($k=0; $k -lt 65536; $k+=4) {
             $base=[BitConverter]::ToUInt32($bytes,$k)
             $target=[BitConverter]::ToUInt32($bytes,$k+65536)
-            if (($base -band $mask) -ne ($target -band $mask)) { ++$changed }
+            if (($base -band $mask) -eq ($target -band $mask)) { continue }
+            ++$changed
+            $d0=[Math]::Abs([int](($base -shr $shift) -band 255)-[int](($target -shr $shift) -band 255))
+            $d1=[Math]::Abs([int](($base -shr $middle) -band 255)-[int](($target -shr $middle) -band 255))
+            $d2=[Math]::Abs([int](($base -shr $last) -band 255)-[int](($target -shr $last) -band 255))
+            $delta=[Math]::Max($d0,[Math]::Max($d1,$d2))
+            $peak=[Math]::Max($peak,$delta)
+            if ($delta -ge 16) { ++$at16 }
+            if ($delta -ge 64) { ++$at64 }
+            if ($aim) {
+                $column=($k -shr 2) -band 127
+                $row=$k -shr 9
+                if ($column -ge $left -and $column -lt $right -and $row -ge $top -and $row -lt $bottom) {
+                    $aim.MaxChannelDelta8=[Math]::Max($aim.MaxChannelDelta8,$delta)
+                    if ($delta -ge 16) { ++$aim.PixelsAtLeast16 }
+                    if ($delta -ge 64) { ++$aim.PixelsAtLeast64 }
+                }
+            }
         }
         if ($changed -ne $obs.Changed) {throw 'Raw RGB differences disagree with the game report.'}
         $record=[pscustomobject]@{Observation=$obs; RawPath=$file.FullName; Chain=$addr; RgbChanges=$changed
+            MaxChannelDelta8=$peak;PixelsAtLeast16=$at16;PixelsAtLeast64=$at64
             PresentStatus=$frame.Status; RegionPixels=16384; VisibleFeedback='Unverified'}
+        if ($aim) { $record | Add-Member NoteProperty AimRegion $aim }
         if ($map) {
             $record | Add-Member NoteProperty MapBefore (Measure-MapColors $bytes 0 $obs.Format)
             $record | Add-Member NoteProperty MapAfter (Measure-MapColors $bytes 65536 $obs.Format)

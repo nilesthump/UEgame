@@ -38,6 +38,9 @@ foreach ($bits in 8,10) {
     [IO.File]::WriteAllBytes($files[1],$raw)
     $rows=@(Read-ViewPixels -Messages $lines -Samples $inputs -Association $association -Saved $saved)
     if ($rows.Count -ne 2 -or $rows[0].RgbChanges -ne 0 -or $rows[1].RgbChanges -ne 1 -or
+        $rows[0].MaxChannelDelta8 -ne 0 -or $rows[0].PixelsAtLeast16 -or $rows[0].PixelsAtLeast64 -or
+        $rows[1].MaxChannelDelta8 -ne 128 -or $rows[1].PixelsAtLeast16 -ne 1 -or $rows[1].PixelsAtLeast64 -ne 1 -or
+        $rows[0].PSObject.Properties['AimRegion'] -or
         $rows[0].VisibleFeedback -ne 'Unverified') {throw "RGB or alpha mismatch for $bits bits."}
     $rain=$inputs[0].Clone()
     $rain.Kind=11
@@ -103,6 +106,7 @@ foreach ($bits in 8,10) {
             $copy.RegionTop=416
             $copy.RegionRight=704
             $copy.RegionBottom=544
+            if ($kind -eq 6) { $copy.Combat=@{X=640;Y=480} }
             $copy
         })
         if ($kind -eq 9) {
@@ -118,6 +122,54 @@ foreach ($bits in 8,10) {
         catch { $reject=$true }
         if (!$reject) {throw 'Accepted wrong action region.'}
     }
+    # Off-centre reticle at (11,27) in the plane. Include both box corners,
+    # adjacent outside pixels, a negative channel change and a multichannel hit.
+    $aim=$inputs[0].Clone()
+    $aim.Kind=6
+    $aim.InputFrame=$aim.Frame-1
+    $aim.RegionLeft=576; $aim.RegionTop=416; $aim.RegionRight=704; $aim.RegionBottom=544
+    $aim.Combat=@{X=[uint64]587;Y=[uint64]443}
+    $pair=[byte[]]::new(131072)
+    $unit=if ($bits -eq 8) {1} else {4}
+    $rgb=if ($bits -eq 8) {0x00ffffff} else {0x3fffffff}
+    $changes=@(
+        @(4,20,0,(15*$unit)),
+        @(11,27,(($unit-1) -shl $bits),((16*$unit) -shl $bits)),
+        @(18,34,((64*$unit) -shl (2*$bits)),0),
+        @(19,27,0,$rgb),
+        @(12,25,(210*$unit),(147*$unit)),
+        @(11,35,0,(16*$unit))
+    )
+    if ($bits -eq 10) { $changes+=,@(10,27,0,3) } # native difference, identical high 8 bits
+    foreach ($pixel in $changes) {
+        $offset=4*(128*$pixel[1]+$pixel[0])
+        [BitConverter]::GetBytes([uint32]$pixel[2]).CopyTo($pair,$offset)
+        [BitConverter]::GetBytes([uint32]$pixel[3]).CopyTo($pair,65536+$offset)
+    }
+    [IO.File]::WriteAllBytes($files[0],$pair)
+    $line=$lines[0].Replace('Changed=0',"Changed=$($changes.Count)")
+    $row=Read-ViewPixels -Messages @($line) -Samples @($aim) -Association $one -Saved $saved
+    $box=$row.AimRegion
+    if ($row.VisibleFeedback -cne 'Unverified' -or $row.RgbChanges -ne $changes.Count -or
+        $row.MaxChannelDelta8 -ne 255 -or $row.PixelsAtLeast16 -ne 5 -or $row.PixelsAtLeast64 -ne 2 -or
+        $box.X -ne 580 -or $box.Y -ne 436 -or $box.Width -ne 15 -or $box.Height -ne 15 -or
+        $box.RegionPixels -ne 225 -or $box.MaxChannelDelta8 -ne 64 -or
+        $box.PixelsAtLeast16 -ne 3 -or $box.PixelsAtLeast64 -ne 1) {
+        throw "Wrong full or reticle RGB strength for $bits bits."
+    }
+    $aim.Combat=@{X=576;Y=416}
+    $box=(Read-ViewPixels -Messages @($line) -Samples @($aim) -Association $one -Saved $saved).AimRegion
+    if ($box.X -ne 576 -or $box.Y -ne 416 -or $box.RegionPixels -ne 64 -or
+        $box.Width -ne 8 -or $box.Height -ne 8 -or $box.MaxChannelDelta8 -or
+        $box.PixelsAtLeast16 -or $box.PixelsAtLeast64) { throw 'Incorrect clipped reticle region.' }
+    foreach ($badAim in @(@{X=704;Y=416},@{X=576;Y=415},@{})) {
+        $aim.Combat=$badAim
+        $reject=$false
+        try { $null=Read-ViewPixels -Messages @($line) -Samples @($aim) -Association $one -Saved $saved }
+        catch { $reject=$true }
+        if (!$reject) { throw 'Invalid reticle centre accepted.' }
+    }
+    [IO.File]::WriteAllBytes($files[0],[byte[]]::new(131072))
     $bad=@{
         'Sample=2'='Sample=1'; 'PID=17'='PID=18'; 'Input=4'='Input=5'; 'Frame=115'='Frame=116'
         'Base=114'='Base=110'; 'Chain=291'='Chain=293'; 'Y=416'='Y=417'; 'Size=128'='Size=127'

@@ -6,7 +6,17 @@ Inspect a B14 RunFull archive, or run selected product cases on a private Win64 
 ./Scripts/Validation/Invoke-PackagedSuite.ps1 -Archive '<RunFull directory>/packaging/archive'
 .EXAMPLE
 ./Scripts/Validation/Invoke-PackagedSuite.ps1 -Archive '<RunFull directory>/packaging/archive' -Suite againfail,againwin -Execute
+.EXAMPLE
+./Scripts/Validation/Invoke-PackagedSuite.ps1 -Archive '<archive>' -PresentationActions 'Switch,Move,Zoom' -ProbePixels -EngineRoot '<UE root>' -Execute
 .NOTES
+Presentation diagnostics run separately from the functional plan. Select one or more
+actions with -PresentationActions. Each uses its own game, user directory and
+process-scoped trace in a single verified package copy. A trace match is not a
+latency verdict. -ProbePixels enables asynchronous 128x128 region readback.
+-ProbeVSync requests vertical synchronization only in each test process. Inspect
+the observed SyncInterval and AllowsTearing per input, not the request alone.
+-ProbeNoFrameLag requests r.OneFrameThreadLag=0 in the isolated game only.
+Check the game log for application of the override. Neither switch edits project settings.
 The default prints a plan without launching processes or writing files.
 The default includes magicfallback and requires schema 4 terminal exports.
 Use -LegacySchema3 only to recheck a previous schema 3 package. This excludes
@@ -20,7 +30,12 @@ param(
         'againfail','againwin','defeat','teacherreturn'),
     [switch]$Execute,
     [switch]$LegacySchema3,
-    [ValidateRange(30,3600)][int]$TimeoutSeconds=420
+    [ValidateRange(30,3600)][int]$TimeoutSeconds=420,
+    [string[]]$PresentationActions,
+    [string]$EngineRoot,
+    [switch]$ProbePixels,
+    [switch]$ProbeVSync,
+    [switch]$ProbeNoFrameLag
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
@@ -34,14 +49,38 @@ $delivery=Import-Module (Join-Path $modules 'ValidationDelivery.psm1') -PassThru
 $map='/Game/UEgame/Maps/B01Bootstrap'
 $binary='Windows/UEgame/Binaries/Win64/UEgame.exe'
 $resultSchema=if ($LegacySchema3) { 3 } else { 4 }
-if (!$LegacySchema3 -and !$PSBoundParameters.ContainsKey('Suite')) { $Suite+='magicfallback' }
-$selected=@($Suite -split ',' | ForEach-Object { $_.Trim() })
 $outcomes=@{occluded='ChildDied'; againfail='ChildDied'; defeat='PlayerDied'; againwin='Magic'
     teacherreturn='Magic'; endmagic='Magic'; endsword='Sword'; endmixed='Mixed'}
 if (!$LegacySchema3) { $outcomes.magicfallback='Magic' }
-$allowed=@('ColdStart','EraRecovery','standby','soundmap') + $outcomes.Keys
-if ($selected | Where-Object { $_ -notin $allowed }) { throw 'Unsupported package suite.' }
-$plans=@(& $native { New-UnrealSuitePlan $args[0] $args[1] } $root $selected)
+$captures=@{}
+if ($PSBoundParameters.ContainsKey('PresentationActions')) {
+    if ($PSBoundParameters.ContainsKey('Suite') -or $LegacySchema3 -or !$PresentationActions) {
+        throw 'Select presentation actions separately on a current package.'
+    }
+    Import-Module "$PSScriptRoot/../Performance/ViewCapture.psm1"
+    if ($Execute) {
+        if (!$EngineRoot) { throw 'EngineRoot is required for packaged presentation capture.' }
+        $monitor=(Resolve-Path -LiteralPath (Join-Path $EngineRoot 'Engine/Binaries/ThirdParty/PresentMon/Win64/PresentMon-1.8.0-x64.exe')).Path
+    }
+    $plans=@(foreach ($value in ($PresentationActions -split ',')) {
+        $name=$value.Trim()
+        $capture=New-ViewCapturePlan $name -ProbePixels:$ProbePixels -InspectHost:$Execute
+        $suiteName=$capture.Suite
+        if ($captures.ContainsKey($suiteName)) {throw "Repeated presentation action $name."}
+        $one=@(& $native { New-UnrealSuitePlan $args[0] @($args[1]) -ProbePixels:$args[2] } $root $suiteName ([bool]$ProbePixels))
+        if ($one.Count -ne 1 -or $one[0].Host -ne 'Viewport' -or $one[0].Cases.Count -ne 1 -or
+            $one[0].Cases[0] -cne $capture.NativeCase) {throw "Invalid native case for $name."}
+        $captures[$suiteName]=$capture
+        $one[0]
+    })
+} else {
+    if ($ProbePixels -or $ProbeVSync -or $ProbeNoFrameLag -or $EngineRoot) {throw 'Capture options require explicit presentation actions.'}
+    if (!$LegacySchema3 -and !$PSBoundParameters.ContainsKey('Suite')) { $Suite+='magicfallback' }
+    $selected=@($Suite -split ',' | ForEach-Object { $_.Trim() })
+    $allowed=@('ColdStart','EraRecovery','standby','soundmap') + $outcomes.Keys
+    if ($selected | Where-Object { $_ -notin $allowed }) { throw 'Unsupported package suite.' }
+    $plans=@(& $native { New-UnrealSuitePlan $args[0] $args[1] } $root $selected)
+}
 if (!$plans.Count) { throw 'No planned tests.' }
 
 function Assert-SamePackage($Expected,$Actual) {
@@ -84,13 +123,33 @@ function Save-Record($Object,[string]$Path) {
     $Object | ConvertTo-Json -Depth 15 | Set-Content -LiteralPath $Path -Encoding utf8
 }
 
-function Invoke-PackageProcess([string]$Folder,[string[]]$Launch) {
+function Invoke-PackageProcess([string]$Folder,[string[]]$Launch,$Capture=$null) {
     # Discovery and execution can exit immediately after the final log line.
-    # Synchronous logging is for these functional checks only.
-    $Launch += '-FORCELOGFLUSH'
+    # Keep synchronous logging for discovery and functional checks only.
+    if ($Capture) {
+        $trace=New-OwnedFolder (Join-Path $Folder 'capture')
+        Save-Record $Capture (Join-Path $trace 'plan.json')
+    }
+    else { $Launch += '-FORCELOGFLUSH' }
     $attempt=Start-ValidationProcess -Program $program -ArgumentList $Launch -WorkingDirectory (Split-Path $program) -OutputDirectory $Folder -TimeoutSeconds $TimeoutSeconds
-    $receipt=Wait-ValidationProcess $attempt
-    Save-Record $receipt (Join-Path $Folder 'process.json')
+    $monitorAttempt=$null
+    try {
+        if ($Capture) {
+            $worker=Get-ValidationProcessId $attempt
+            $flags=@(Get-ViewMonitorArguments $worker $Capture.TraceId (Join-Path $trace 'frames.csv') $Capture.TraceSeconds)
+            $monitorAttempt=Start-ValidationProcess $Capture.Monitor $flags $root $trace ($Capture.TraceSeconds+40)
+        }
+    } finally {
+        try {
+            $receipt=Wait-ValidationProcess $attempt
+            Save-Record $receipt (Join-Path $Folder 'process.json')
+        } finally {
+            if ($monitorAttempt) {
+                $record=Wait-ValidationProcess $monitorAttempt
+                Save-Record $record (Join-Path $trace 'monitor.json')
+            }
+        }
+    }
     & $native { Assert-UnrealProcess $args[0] } $receipt
     $receipt
 }
@@ -178,8 +237,27 @@ foreach ($run in $plans) {
     if ($run.Cases.Count -ne 1 -or $run.Host -eq 'Editor' -or $run.IsolatedPlayer -or $run.RescueGraybox) {
         throw "Unexpected suite host or filter for $($run.Name)."
     }
-    $summary.Stages+=[ordered]@{Plan=$run; Status='NotRun'; Reason='Pending discovery'; Directory=$null
+    $stage=[ordered]@{Plan=$run; Status='NotRun'; Reason='Pending discovery'; Directory=$null
         ProcessId=$null; WriterProcessId=$null; Marker=$null; Device=$null; Duration=$null; Export=$null}
+    if ($captures.Count) {
+        $tracePlan=$captures[$run.Name]
+        $tracePlan.VSyncRequested=[bool]$ProbeVSync
+        $tracePlan.NoFrameLagRequested=[bool]$ProbeNoFrameLag
+        $tracePlan.TraceId=[guid]::NewGuid().ToString('N')
+        $tracePlan.TestRunId=$run.TestRunId
+        $tracePlan.BuildId=$manifest.BuildId
+        $tracePlan.PackageDigest=$manifest.PackageDigest
+        $tracePlan.SourceIdentity=$manifest.SourceIdentity
+        $tracePlan.Startup='Fresh process and user directory after package inventory. OS and driver caches uncontrolled.'
+        $tracePlan.Input='Simulated viewport events. Physical device-to-client delay unknown.'
+        if ($Execute) {
+            $tracePlan.Monitor=$monitor
+            $tracePlan.Program=Get-ValidationPath (Join-Path $dir "copy/$binary")
+        }
+        $stage.Capture=$tracePlan
+        $stage.Association='NotRun'
+    }
+    $summary.Stages+=$stage
 }
 if (!$Execute) {
     $summary | ConvertTo-Json -Depth 10
@@ -240,6 +318,8 @@ try {
                 throw 'Unexpected catalog argument layout.'
             }
             $launch=@($options | Select-Object -Skip 3)
+            if ($ProbeVSync) { $launch+='-vsync' }
+            if ($ProbeNoFrameLag) { $launch+='-ini:Engine:[SystemSettings]:r.OneFrameThreadLag=0' }
             $user=Get-ValidationPath (Join-Path $dir "data-$($run.TestRunId)/user")
             if ($launch -cnotcontains "-UserDir=$user") { throw 'Unexpected worker user root.' }
             if (!$run.Resume) { [void](New-OwnedFolder $user) }
@@ -250,7 +330,7 @@ try {
                     throw 'Writer marker changed before resume.'
                 }
             }
-            $process=Invoke-PackageProcess $folder $launch
+            $process=Invoke-PackageProcess $folder $launch $item['Capture']
             $item.ProcessId=$process.ProcessId
             $executionLog=Get-Content -Raw -LiteralPath (Join-Path $folder 'execution.log')
             Assert-HostLog $executionLog $run.TestRunId
@@ -269,6 +349,13 @@ try {
                 } else { $writers[$run.TestRunId]=$item }
             }
             $item.Export=Read-TerminalResult $user $run.Name $executionLog
+            if ($captures.Count) {
+                $trace=Join-Path $folder 'capture'
+                $record=Get-Content -Raw -LiteralPath (Join-Path $trace 'monitor.json') | ConvertFrom-Json
+                $result=Complete-ViewCapture $item.Capture $id $dir $folder $trace $process $record $process.ProcessId
+                $item.Association=$result.Status
+                if ($item.Association -ne 'Matched') {throw 'Unmatched inputs remain in the trace summary.'}
+            }
             $item.Status='Passed'
             $item.Reason=''
         } catch { $item.Status='Failed'; $item.Reason=$_.Exception.Message }
@@ -296,7 +383,8 @@ try {
     @("# Win64 packaged suites · $($bound.Status)", '', "Build $($bound.BuildId)", $bound.Reason,
         "Expected terminal schema $($bound.TerminalSchema)."
         if ($bound.LegacySchema3) { 'Legacy archive replay only. No delivery metadata verified.' }
-        'Technical checks only. Manual observation, presentation latency, physical gamepad and listening remain untested.', ''
+        'Technical checks only. No manual, latency, physical gamepad or listening verdict.', ''
+        if ($captures.Count) { 'Presentation estimates and unmatched inputs are stored under each stage in capture/.', '' }
         foreach ($stage in $bound.Stages) {
             "- $($stage.Plan.Cases[0]) — $($stage.Status) $($stage.Reason)"
         }
@@ -305,6 +393,7 @@ try {
         [pscustomobject]@{Case=$_.Plan.Cases[0]; Status=$_.Status; ProcessId=$_.ProcessId; Writer=$_.WriterProcessId; Reason=$_.Reason}
     } | Format-Table -AutoSize -Wrap
     if ($LegacySchema3) { 'Legacy schema 3 replay only. No delivery metadata verified.' }
+    if ($captures.Count) { 'Diagnostic association only. Inspect every estimate and gap. No latency verdict.' }
     "Status=$($summary.Status) $($summary.Reason)"
     "Report=$result"
 }
