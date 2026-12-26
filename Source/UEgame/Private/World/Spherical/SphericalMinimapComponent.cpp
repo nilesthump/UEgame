@@ -57,7 +57,7 @@ void USphericalMinimapComponent::SetMapVisible(bool bVisible)
 }
 void USphericalMinimapComponent::RotateMap(FVector2D Delta)
 {
-    if (!Run || !bRequested || Delta.ContainsNaN()) return;
+    if (!Run || !bRequested || Delta.ContainsNaN() || Delta.IsZero()) return;
 #if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
     const FQuat Before=Orientation;
 #endif
@@ -73,10 +73,9 @@ void USphericalMinimapComponent::RotateMap(FVector2D Delta)
 void USphericalMinimapComponent::ZoomMap(float Steps)
 {
     if (!Run || !bRequested || !FMath::IsFinite(Steps)) return;
-#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
     const float Before=Distance;
-#endif
     Distance=FMath::Clamp(Distance-Steps*8.f,105.f,260.f);
+    if (Distance==Before) return;
     bDirty=true;
 #if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
     if (FMapPresentationTrace::Observed().IsBound() && Steps!=0.f)
@@ -84,7 +83,17 @@ void USphericalMinimapComponent::ZoomMap(float Steps)
             double(Before-Distance)});
 #endif
 }
+void USphericalMinimapComponent::RefreshChangedControls()
+{
+    // Merge wheel, stick and drag input before drawing. Passive position
+    // changes still use the regular rate-limited component tick.
+    if (bDirty && Run && bRequested) RefreshBinding();
+}
 void USphericalMinimapComponent::RefreshBinding()
+{
+    RefreshDisplay(false);
+}
+void USphericalMinimapComponent::RefreshDisplay(bool bPassive)
 {
     auto* PC=Cast<APlayerController>(GetOwner());
     const auto View=Host.IsValid() ? Host->View() : TOptional<experiment::ExperimentViewProjection>{};
@@ -128,6 +137,9 @@ void USphericalMinimapComponent::RefreshBinding()
         Pawn=CurrentPawn;
         Rig->BeginBinding(Run,Generation,Root->GetPublicMapLayout()->TownColor,Root->GetPublicMapLayout()->ForestColor);
     }
+    // Keep invalidation and rebinding live even if input already drew this
+    // frame. Only defer passive motion on an unchanged, valid binding.
+    if (bPassive && !bDirty && LastCaptureFrame==GFrameCounter) return;
     const auto ToMap=[Frame](experiment::Vec3d V)
     {
         const FVector W=FSphericalDataMapper::ToVector(V);
@@ -161,6 +173,7 @@ void USphericalMinimapComponent::RefreshBinding()
     for (auto P : Layout->TownOutline) Display.Town.Add(ProjectStatic(P));
     for (auto P : Layout->ForestOutline) Display.Forest.Add(ProjectStatic(P));
     if (!Rig->Draw(Display,Orientation,Distance)) return;
+    LastCaptureFrame=GFrameCounter;
     Widget->SetTarget(Rig->GetRenderedTarget());
 #if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
     if (FMapPresentationTrace::Observed().IsBound())
@@ -177,7 +190,7 @@ UTextureRenderTarget2D* USphericalMinimapComponent::GetDisplayedTarget() const
 void USphericalMinimapComponent::TickComponent(float DeltaTime,ELevelTick Type,FActorComponentTickFunction* Tick)
 {
     Super::TickComponent(DeltaTime,Type,Tick);
-    RefreshBinding();
+    RefreshDisplay(true);
 }
 void USphericalMinimapComponent::ReleaseDisplay()
 {

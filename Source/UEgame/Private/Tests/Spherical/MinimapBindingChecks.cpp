@@ -16,6 +16,7 @@
 #include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "World/Spherical/SphericalDataMapper.h"
+#include "World/Spherical/MapPresentationTrace.h"
 #include "World/Spherical/SphericalMinimapRig.h"
 #include "World/Spherical/SphericalMinimapComponent.h"
 #include "World/Spherical/SphericalWorldRoot.h"
@@ -118,11 +119,28 @@ bool FSphericalMinimapBinding::RunTest(const FString&)
     }
     TestTrue(TEXT("Town outline appears in the capture"),TownPixels()>8);
     TestTrue(TEXT("Forest outline appears in the capture"),ForestPixels()>8);
+#if PLATFORM_WINDOWS
+    int32 Captures=0;
+    const auto Handle=FMapPresentationTrace::Observed().AddLambda(
+        [&](const USphericalMinimapComponent& Changed,const FMapPresentationTrace& Event)
+        {
+            if (&Changed==Map && Event.Point==FMapPresentationTrace::EPoint::Captured) ++Captures;
+        });
+    ON_SCOPE_EXIT { FMapPresentationTrace::Observed().Remove(Handle); };
+#endif
     Map->RotateMap({35,-16});
     Map->ZoomMap(1.f);
-    Map->RefreshBinding();
+    Map->RefreshChangedControls();
     TestTrue(TEXT("Rotation and zoom change the captured projection"),Read(First) && Pixels!=FirstView);
     TestEqual(TEXT("Map controls leave the pawn in place"),A->GetActorLocation(),Layout->TownGate);
+#if PLATFORM_WINDOWS
+    TestEqual(TEXT("Rotation and zoom share one input capture"),Captures,1);
+    A->SetActorLocation(Layout->RoadMarker);
+    Map->TickComponent(1.f/30.f,LEVELTICK_All,&Map->PrimaryComponentTick);
+    TestEqual(TEXT("Passive movement cannot recapture the same binding this frame"),Captures,1);
+    Map->RefreshBinding();
+    TestEqual(TEXT("An explicit refresh still sees the moved pawn"),Captures,2);
+#endif
     Map->SetMapVisible(false);
     TestNull(TEXT("Hidden map cannot display retired pixels"),Map->GetDisplayedTarget());
     Map->SetMapVisible(true);

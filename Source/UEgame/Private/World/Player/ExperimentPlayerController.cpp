@@ -433,8 +433,11 @@ void AExperimentPlayerController::PostProcessInput(float DeltaTime,bool bGamePau
             FMath::Abs(GetInputAnalogKeyState(EKeys::Gamepad_RightY)) < .15;
         if (bInspecting) {
             const auto* Drag = Sources.Find(TEXT("Drag"));
-            if (Drag && !Drag->IsEmpty() && !MapDragDelta.IsNearlyZero())
-                if (auto* Minimap = FindComponentByClass<USphericalMinimapComponent>()) Minimap->RotateMap(MapDragDelta);
+            if (auto* Minimap = FindComponentByClass<USphericalMinimapComponent>())
+            {
+                if (Drag && !Drag->IsEmpty() && !MapDragDelta.IsNearlyZero()) Minimap->RotateMap(MapDragDelta);
+                Minimap->RefreshChangedControls();
+            }
             bMapAxesArmed |= bStickNeutral && FMath::Abs(GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis)) < .05 &&
                 FMath::Abs(GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis)) < .05;
         } else {

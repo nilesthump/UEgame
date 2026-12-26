@@ -209,7 +209,7 @@ public:
             if (!Test.TestTrue(TEXT("One accepted map axis, actual transform, capture, image paint and Present interval"),
                 Notifications==1 && Key.inputId>LastInput && Key.run && Key.controlEpoch && Revision &&
                 (!Count || Key.controlEpoch==LastControl) && InputFrame && InputFrame==Baseline.GameFrame &&
-                InputFrame+1==EnteredFrame && EnteredFrame==AppliedFrame && AppliedFrame<=CaptureFrame &&
+                InputFrame+1==EnteredFrame && EnteredFrame==AppliedFrame && AppliedFrame==CaptureFrame &&
                 Delta==uint64(FMath::RoundToInt64(bRotate ? 20000.*Gain : 8000.)) &&
                 CaptureFrame==Frame && Received==Expected && Received>=Sent && Entered>=Received && Applied>=Entered &&
                 Captured>=Applied && Drawn>=Captured && Pair.Starts==1 && Pair.Ends==1 &&
