@@ -66,6 +66,25 @@ foreach ($bits in 8,10) {
             if (!$reject) { throw "Accepted wrong minimap $field." }
         }
     }
+    foreach ($kind in 5,6,7) {
+        $combat=@($inputs | ForEach-Object {
+            $copy=$_.Clone()
+            $copy.Kind=$kind
+            $copy.InputFrame=$copy.Frame-1
+            $copy.RegionLeft=576
+            $copy.RegionTop=416
+            $copy.RegionRight=704
+            $copy.RegionBottom=544
+            $copy
+        })
+        $results=@(Read-ViewPixels -Messages $lines -Samples $combat -Association $association -Saved $saved)
+        if ($results.Count -ne 2) {throw 'Missing action sample.'}
+        $combat[0].RegionTop=415
+        $reject=$false
+        try { $null=Read-ViewPixels -Messages $lines -Samples $combat -Association $association -Saved $saved }
+        catch { $reject=$true }
+        if (!$reject) {throw 'Accepted wrong action region.'}
+    }
     $bad=@{
         'Sample=2'='Sample=1'; 'PID=17'='PID=18'; 'Input=4'='Input=5'; 'Frame=115'='Frame=116'
         'Base=114'='Base=110'; 'Chain=291'='Chain=293'; 'Y=416'='Y=417'; 'Size=128'='Size=127'

@@ -1,6 +1,13 @@
 #if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
 #include "GameFramework/PlayerInput.h"
 #include "World/Player/ViewSwitchTrace.h"
+#include "World/Player/CombatInputTrace.h"
+#include "World/Player/ExperimentPlayerConfig.h"
+#include "Combat/ExperimentCombatWorldComponent.h"
+#include "Combat/ExperimentWeapon.h"
+#include "Tests/Combat/CombatPresentationProbe.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
 #include "Tests/Player/ViewPixelCapture.h"
 #include "World/Player/PlayerAxisTrace.h"
 #include "World/Spherical/MapPresentationTrace.h"
@@ -29,6 +36,13 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FViewPresentationCheck,"UEgame.B05.World.ViewPr
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTurnPresentationCheck,"UEgame.B05.World.TurnPresentation",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMovePresentationCheck,"UEgame.B05.World.MovePresentation",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSlashPresentationCheck,"UEgame.B05.World.SlashPresentation",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAimPresentationCheck,"UEgame.B05.World.AimPresentation",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLaunchPresentationCheck,"UEgame.B05.World.LaunchPresentation",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::NonNullRHI | EAutomationTestFlags::ProductFilter)
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZoomPresentationCheck,"UEgame.B05.World.ZoomPresentation",
@@ -601,6 +615,7 @@ public:
 };
 
 #include "Tests/Player/MapPresentationChecks.inl"
+#include "Tests/Player/CombatPresentationChecks.inl"
 
 bool QueueAxisProbe(FAutomationTestBase& Test,bool bMove,bool bMap=false)
 {
@@ -646,4 +661,7 @@ bool FTurnPresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*th
 bool FMovePresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,true); }
 bool FZoomPresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,false,true); }
 bool FRotatePresentationCheck::RunTest(const FString&) { return QueueAxisProbe(*this,true,true); }
+bool FSlashPresentationCheck::RunTest(const FString&) { return QueueCombatProbe(*this,ECombatSample::Slash); }
+bool FAimPresentationCheck::RunTest(const FString&) { return QueueCombatProbe(*this,ECombatSample::Aim); }
+bool FLaunchPresentationCheck::RunTest(const FString&) { return QueueCombatProbe(*this,ECombatSample::Launch); }
 #endif

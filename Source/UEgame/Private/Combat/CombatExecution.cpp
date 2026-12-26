@@ -1,4 +1,5 @@
 #include "Combat/ExperimentCombatWorldComponent.h"
+#include "Combat/CombatPresentationTrace.h"
 #include "Combat/ExperimentCombatConfig.h"
 #include "Combat/ExperimentCombatantComponent.h"
 #include "Combat/ExperimentProjectile.h"
@@ -23,6 +24,11 @@ bool UExperimentCombatWorldComponent::EnqueueIntent(const FPlayerAttackIntent& I
         Intent.Attack>EPlayerAttack::Rock || (Bindings.IsIntentCurrent && !Bindings.IsIntentCurrent(Intent))) return false;
     Requests.Add(Intent);
     LastInput=Intent.SourceOrder;
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    if (FCombatPresentationTrace::Observed().IsBound())
+        FCombatPresentationTrace::Observed().Broadcast(*this,
+            {FCombatPresentationTrace::EStage::Queued,FPlatformTime::Cycles64(),&Intent});
+#endif
     return true;
 }
 
@@ -181,6 +187,9 @@ bool UExperimentCombatWorldComponent::StartNpc(const FNpcIntent& Intent)
 bool UExperimentCombatWorldComponent::StartPlayer(const FPlayerAttackIntent& Intent,FCombatBatch& Batch)
 {
     using namespace experiment;
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    const uint64 Entered=FCombatPresentationTrace::Observed().IsBound() ? FPlatformTime::Cycles64() : 0;
+#endif
     auto& Player=Members[0];
     const auto Time=Bindings.Clock();
     if (!Time || !Player.Vital->IsAlive() || Player.Vital->IsStaggered(Time->engineWorldSeconds) ||
@@ -243,6 +252,16 @@ bool UExperimentCombatWorldComponent::StartPlayer(const FPlayerAttackIntent& Int
         }
         Flights.Add(P);
     }
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+    if (Entered)
+    {
+        const auto Created=FPlatformTime::Cycles64();
+        AActor* Actor=bSword ? static_cast<AActor*>(Player.Weapon.Get()) : Flights.Last().Get();
+        const uint64 Entity=bSword ? Player.Weapon->ReadWeapon().Entity : Flights.Last()->ReadFlight().Entity;
+        FCombatPresentationTrace::Observed().Broadcast(*this,
+            {FCombatPresentationTrace::EStage::Created,Created,&Intent,Step,Entered,Key,Actor,Entity});
+    }
+#endif
     StageAudio(Player,bSword ? EWorldAudioCue::SwordSwing : EWorldAudioCue::Cast,Origin);
     if (Bindings.bRevisit) return true;
     Batch.Executions.Add({*Time,Key.serial,*CombatRules::PlayerMethod(Move),*Directed,Intent.Input});
