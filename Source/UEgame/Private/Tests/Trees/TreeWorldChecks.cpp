@@ -1,7 +1,14 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
 #include "Tests/Trees/TreeWorldFixture.h"
+#include "Combat/CombatSpan.h"
+#include "Combat/ExperimentCombatantComponent.h"
+#include "Combat/ExperimentCombatConfig.h"
 #include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "World/Trees/TreeCheckpointParticipant.h"
 #include "Persistence/ExperimentWorldSnapshotComponent.h"
 
@@ -161,6 +168,76 @@ bool FTreeBarrierCheck::RunTest(const FString&)
 
 namespace
 {
+bool CheckRiderSupport(FAutomationTestBase& Test)
+{
+    FTreeWorldFixture F;
+    if (!Test.TestTrue(TEXT("The severed log is ready for its first falling interval"),
+        F.Open() && F.Fell() && F.Find(1001)->Motion()->CaptureMotion().Mode==ETreeMotion::Fall)) return false;
+    auto* Log=F.Find(1001);
+    const auto Begin=Log->GetActorTransform();
+    const auto Key=Log->CaptureMaterial().Key;
+    const auto Start=F.Origin+FVector(0,0,F.Config->HeightCm+160.);
+    auto* Rider=F.World->SpawnActor<ACharacter>(Start,FRotator::ZeroRotator);
+    if (!Test.TestTrue(TEXT("Spawn a rider above the cut log"),IsValid(Rider))) return false;
+    ON_SCOPE_EXIT { Rider->Destroy(); };
+    auto* Life=NewObject<UExperimentCombatantComponent>(Rider);
+    Life->RegisterComponent();
+    FCombatMember Member;
+    Member.Key={17,25,1,1,0};
+    Member.Character=Rider;
+    Member.Vital=Life;
+    if (!Test.TestTrue(TEXT("Register the rider for combat support sampling"),
+        Life->ResetForRun(Member.Key,experiment::CombatRole::Player,*GetDefault<UExperimentCombatConfig>()))) return false;
+    constexpr float Dt=.016f;
+    auto* Movement=Rider->GetCharacterMovement();
+    Movement->bRunPhysicsWithNoController=true;
+    Movement->SetMovementMode(MOVE_Falling);
+    for (int32 I=0;I<60 && Movement->IsFalling();++I) Movement->StartNewPhysics(Dt,0);
+    FFindFloorResult Floor;
+    Movement->FindFloor(Rider->GetActorLocation(),Floor,false);
+    if (!Test.TestTrue(FString::Printf(TEXT("Rider landed on log, floor %s, base %s, gap %.3f"),
+        *GetNameSafe(Floor.HitResult.GetComponent()),*GetNameSafe(Rider->GetMovementBase()),Floor.GetDistanceToFloor()),
+        Movement->IsMovingOnGround() && Rider->GetActorLocation().Z<Start.Z-40. && Floor.IsWalkableFloor() &&
+        Floor.GetDistanceToFloor()<=UCharacterMovementComponent::MAX_FLOOR_DIST &&
+        Floor.HitResult.GetComponent()==Log->Geometry() && Rider->GetMovementBase()==Log->Geometry())) return false;
+
+    // Sample the installed floor through the same combat path used by the tree driver.
+    F.Input.Seconds=Dt;
+    const FCombatSpan Span{0.,1.,Dt};
+    Member.Current=FCombatSegment::Body(*Rider->GetCapsuleComponent());
+    const auto Sample=[&](){
+        Member.Previous=Member.Current;
+        Movement->StartNewPhysics(Dt,0);
+        Member.Current=FCombatSegment::Body(*Rider->GetCapsuleComponent());
+        return Span.SampleBodies(MakeArrayView(&Member,1),F.Input.Bodies) && F.Input.Bodies.Num()==1;
+    };
+    const auto Standing=Rider->GetActorTransform();
+    if (!Test.TestTrue(TEXT("The live support prevents rotation without carrying the rider"),
+        Sample() && F.Input.Bodies[0].Support.Get()==Log->Geometry() && F.Advance() &&
+        Log->Motion()->CaptureMotion().Block==ETreeBlock::Supporting && Log->CaptureMaterial().Key==Key &&
+        Log->GetActorTransform().Equals(Begin) && Rider->GetActorTransform().Equals(Standing,.01))) return false;
+
+    Rider->LaunchCharacter(FVector(0,650,420),true,true);
+    if (!Test.TestTrue(TEXT("The rider jumps sideways off the log"),Movement->HandlePendingLaunch())) return false;
+    for (int32 I=0;I<20;++I)
+    {
+        const bool bRetry=(I+1)*F.Input.Seconds>F.Config->RecheckSeconds;
+        if (!Test.TestTrue(TEXT("Airborne samples release the support while the rider remains tracked"),
+            Sample() && Movement->IsFalling() && !Rider->GetMovementBase() &&
+            !F.Input.Bodies[0].Support.IsValid() && F.Advance())) return false;
+        if (bRetry)
+            return Test.TestTrue(TEXT("Rotation resumes once on the first recheck after the rider clears the log"),
+                Rider->GetActorLocation().Y-Standing.GetLocation().Y>F.Config->RadiusCm+
+                    Rider->GetCapsuleComponent()->GetScaledCapsuleRadius() &&
+                Log->Motion()->CaptureMotion().Block==ETreeBlock::None && !Log->GetActorTransform().Equals(Begin) &&
+                Log->CaptureMaterial().Key.poseRevision==Key.poseRevision+1);
+        if (!Test.TestTrue(TEXT("The recheck delay keeps the released wood still"),
+            Log->GetActorTransform().Equals(Begin) && Log->CaptureMaterial().Key==Key)) return false;
+    }
+    Test.AddError(TEXT("The released log never rechecked its support"));
+    return false;
+}
+
 bool FellOnSphere(FTreeWorldFixture& F,double SphereCm,double LeanDegrees,double RootDropCm=0.)
 {
     if (!F.Open()) return false;
@@ -371,6 +448,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTreeFractureCheck,"UEgame.B08.World.FractureMo
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FTreeFractureCheck::RunTest(const FString&)
 {
+    if (!CheckRiderSupport(*this)) return false;
     if (!CheckRadialLanding(*this) || !CheckHighCutSweep(*this)) return false;
     if (!CheckTiltedHinge(*this,.8) || !CheckTiltedHinge(*this,-.8)) return false;
     FTreeWorldFixture F;
