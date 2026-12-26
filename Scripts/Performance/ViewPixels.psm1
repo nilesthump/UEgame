@@ -1,0 +1,73 @@
+#Requires -Version 7.2
+Set-StrictMode -Version Latest
+
+# Read only the isolated game's compact pair of SDR back-buffer regions.
+# RGB differences alone cannot establish causality, visibility or scanout.
+function Read-ViewPixels {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string[]]$Messages,
+        [Parameter(Mandatory)][object[]]$Samples,
+        [Parameter(Mandatory)]$Association,
+        [Parameter(Mandatory)][string]$Saved
+    )
+    $ErrorActionPreference='Stop'
+    $lines=@($Messages | Where-Object { $_ -clike 'ViewPixels *' })
+    if (!$Samples.Count -or $lines.Count -ne $Samples.Count -or $Association.Frames.Count -ne $Samples.Count -or
+        $Association.Status -eq 'Invalid' -or ![BitConverter]::IsLittleEndian) {
+        throw 'Incomplete pixel observations or unsupported byte order.'
+    }
+    $chain=$null
+    $shape=$null
+    $result=for ($i=0; $i -lt $Samples.Count; ++$i) {
+        $sample=$Samples[$i]
+        $frame=$Association.Frames[$i]
+        $obs=@{}
+        foreach ($pair in ($lines[$i].Split(' ') | Select-Object -Skip 1)) {
+            if ($pair -cnotmatch '^([A-Za-z]+)=([0-9]+)\z') {throw 'Malformed pixel metadata.'}
+            $obs.Add($Matches[1],[uint64]$Matches[2])
+        }
+        $fields='Sample','PID','Input','Base','Frame','Chain','Width','Height','X','Y','Size','Format','Changed'
+        if ($obs.Count -ne $fields.Count -or ($fields | Where-Object {!$obs.ContainsKey($_)})) {
+            throw 'Missing or extra pixel fields.'
+        }
+        if ($obs.Sample -ne $i+1 -or $obs.Sample -ne $sample.Sample -or $obs.PID -ne $sample.PID -or
+            $obs.PID -ne $Association.ProcessId -or $obs.Input -ne $sample.Input -or !$obs.Base -or
+            $obs.Base+1 -ne $obs.Frame -or $obs.Frame -ne $sample.Frame -or $frame.FrameId -ne $obs.Frame -or
+            !$obs.Chain -or $obs.Size -ne 128 -or $obs.Format -notin 8,10 -or $obs.Changed -gt 16384 -or
+            $obs.Width -lt 128 -or $obs.Height -lt 256 -or $obs.Width -gt 16384 -or $obs.Height -gt 16384 -or
+            $obs.X -ne [Math]::Floor($obs.Width/2)-64 -or $obs.Y -ne [Math]::Floor($obs.Height*2/3)-64) {
+            throw 'Foreign frame, input or unexpected pixel region.'
+        }
+        $addr='0x{0:X16}' -f $obs.Chain
+        $layout="$($obs.Width)x$($obs.Height):$($obs.Format)"
+        if ($i -and ($addr -cne $chain -or $layout -cne $shape)) {throw 'Changed swap chain or pixel format.'}
+        $chain=$addr
+        $shape=$layout
+        # Missing/ambiguous/Dropped intervals still cannot supply a display time.
+        # For any uniquely identified row also verify the native chain pointer.
+        if ($frame.Rows.Count -eq 1 -and $frame.Rows[0].SwapChainAddress -cne $addr) {
+            throw 'PresentMon row belongs to another swap chain.'
+        }
+        if ($frame.Status -ceq 'Matched' -and
+            ($frame.Rows.Count -ne 1 -or $Association.SwapChainAddress -cne $addr -or $frame.Rows[0].Dropped -ne '0')) {
+            throw 'Inconsistent display association.'
+        }
+        $path=Join-Path $Saved "ProbePixels/$($obs.PID)/$($obs.PID)-$($obs.Sample)-$($obs.Frame).raw"
+        $file=Get-Item -LiteralPath $path
+        if ($file.PSIsContainer -or $file.Length -ne 131072) {throw 'Missing or truncated raw pixel pair.'}
+        $bytes=[IO.File]::ReadAllBytes($file.FullName)
+        $mask=if ($obs.Format -eq 8) {0x00FFFFFF} else {0x3FFFFFFF}
+        $changed=0
+        for ($k=0; $k -lt 65536; $k+=4) {
+            $base=[BitConverter]::ToUInt32($bytes,$k)
+            $target=[BitConverter]::ToUInt32($bytes,$k+65536)
+            if (($base -band $mask) -ne ($target -band $mask)) { ++$changed }
+        }
+        if ($changed -ne $obs.Changed) {throw 'Raw RGB differences disagree with the game report.'}
+        [pscustomobject]@{Observation=$obs; RawPath=$file.FullName; Chain=$addr; RgbChanges=$changed
+            PresentStatus=$frame.Status; RegionPixels=16384; VisibleFeedback='Unverified'}
+    }
+    $result
+}
+Export-ModuleMember -Function Read-ViewPixels

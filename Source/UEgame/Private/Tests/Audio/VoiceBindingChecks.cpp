@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Audio/ExperimentAudioConfig.h"
+#include "Audio/ExperimentAudioWorldComponent.h"
 #include "Audio/RevisitVoiceComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -53,17 +54,26 @@ bool FVoiceBindingChecks::RunTest(const FString&)
     TestTrue(TEXT("Bad asset yields an attributable fault instance"), Old.has_value());
     if (Old)
     {
+        auto* Mix = Owner->GetWorldAudio();
+        const auto ExpectOldRejected = [&](const TCHAR* What) {
+            const auto Unexpected = Mix->AcquireVoiceDuck(*Old);
+            TestFalse(What, Unexpected.has_value());
+            if (Unexpected) Mix->ReleaseVoiceDuck(*Unexpected);
+        };
         const auto Notices = Voice->CaptureVoiceStatus(*Old);
         TestTrue(TEXT("One fault bound to originating work"), Notices.Num() == 1 &&
             Notices[0].instance == *Old && Notices[0].kind == VoiceNoticeKind::Fault);
         TestTrue(TEXT("Draining twice gives no duplicate"), Voice->CaptureVoiceStatus(*Old).IsEmpty());
+        ExpectOldRejected(TEXT("A faulted instance cannot duck its current world"));
         Voice->CancelVoice(*Old);
+        ExpectOldRejected(TEXT("A cancelled instance cannot duck again within the same epoch"));
         ++Playback.playbackGeneration;
         const auto New = Voice->PrepareVoice(Playback, *Config, Binding.TextDigest, 2);
         TestTrue(TEXT("Replacement gets a fresh voice instance"), New && New->audioInstanceGeneration > Old->audioInstanceGeneration);
         Voice->CancelVoice(*Old);
         if (New)
         {
+            ExpectOldRejected(TEXT("A replaced instance cannot duck the same world"));
             TestTrue(TEXT("Old cancellation leaves the new fault intact"), Voice->CaptureVoiceStatus(*New).Num() == 1);
             TestFalse(TEXT("Fault cannot be played"), Voice->StartPreparedVoice(*New));
             constexpr uint64 Freeze = 42;

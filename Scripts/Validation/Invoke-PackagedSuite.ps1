@@ -8,6 +8,9 @@ Inspect a B14 RunFull archive, or run selected product cases on a private Win64 
 ./Scripts/Validation/Invoke-PackagedSuite.ps1 -Archive '<RunFull directory>/packaging/archive' -Suite againfail,againwin -Execute
 .NOTES
 The default prints a plan without launching processes or writing files.
+The default includes magicfallback and requires schema 4 terminal exports.
+Use -LegacySchema3 only to recheck a previous schema 3 package. This excludes
+magicfallback and cannot attest delivery modes or current acceptance.
 -Execute records technical evidence under .build/packaged. No manual results are imported.
 #>
 [CmdletBinding()]
@@ -16,6 +19,7 @@ param(
     [string[]]$Suite=@('ColdStart','EraRecovery','standby','soundmap','occluded','endmagic','endsword','endmixed',
         'againfail','againwin','defeat','teacherreturn'),
     [switch]$Execute,
+    [switch]$LegacySchema3,
     [ValidateRange(30,3600)][int]$TimeoutSeconds=420
 )
 Set-StrictMode -Version Latest
@@ -29,9 +33,12 @@ $native=Import-Module (Join-Path $modules 'ValidationUnrealEvidence.psm1') -Pass
 $delivery=Import-Module (Join-Path $modules 'ValidationDelivery.psm1') -PassThru
 $map='/Game/UEgame/Maps/B01Bootstrap'
 $binary='Windows/UEgame/Binaries/Win64/UEgame.exe'
+$resultSchema=if ($LegacySchema3) { 3 } else { 4 }
+if (!$LegacySchema3 -and !$PSBoundParameters.ContainsKey('Suite')) { $Suite+='magicfallback' }
 $selected=@($Suite -split ',' | ForEach-Object { $_.Trim() })
 $outcomes=@{occluded='ChildDied'; againfail='ChildDied'; defeat='PlayerDied'; againwin='Magic'
     teacherreturn='Magic'; endmagic='Magic'; endsword='Sword'; endmixed='Mixed'}
+if (!$LegacySchema3) { $outcomes.magicfallback='Magic' }
 $allowed=@('ColdStart','EraRecovery','standby','soundmap') + $outcomes.Keys
 if ($selected | Where-Object { $_ -notin $allowed }) { throw 'Unsupported package suite.' }
 $plans=@(& $native { New-UnrealSuitePlan $args[0] $args[1] } $root $selected)
@@ -136,7 +143,22 @@ function Read-TerminalResult([string]$User,[string]$Name,[string]$Log) {
         $row.SwordUsed -ne ($row.Outcome -ne 'Magic') -or $row.MagicUsed -ne ($row.Outcome -ne 'Sword')) {
         throw 'Unexpected revisit result or delivery.'
     }
-    [ordered]@{Path=$path; RunId=$row.RunId; ResultId=$row.ResultId; CommitId=$row.CommitId; Outcome=$row.Outcome
+    if ($row['SchemaVersion'] -ne $resultSchema) { throw "Expected committed result schema $resultSchema." }
+    if (!$LegacySchema3 -and $row.Outcome -notin 'ChildDied','PlayerDied') {
+        # Each technical run starts in a fresh directory. Both completed jobs
+        # must be traceable, including replay after the optional teacher nudge.
+        $mode=if ($Name -eq 'magicfallback') { 'TextFallback' } else { 'TextOnlyChosen' }
+        $crowd=$row.CrowdDelivery
+        $teacher=$row.TeacherDelivery
+        if (!$crowd -or !$teacher -or $row.RecoveryUsed -or
+            $teacher.DeliveryMode -cne $mode -or $crowd.DeliveryMode -cne $mode -or
+            ([uint64]$teacher.PlaybackGeneration -lt [uint64]$crowd.PlaybackGeneration) -ne ($Name -eq 'teacherreturn')) {
+            throw 'Unexpected package delivery mode, order or recovery.'
+        }
+    }
+    [ordered]@{Path=$path; SchemaVersion=$row.SchemaVersion
+        CrowdDelivery=$row['CrowdDelivery']; TeacherDelivery=$row['TeacherDelivery']
+        RunId=$row.RunId; ResultId=$row.ResultId; CommitId=$row.CommitId; Outcome=$row.Outcome
         Branch=$row.FinalBranch; NextRunId=$(if ($restart) { $runs[1] })}
 }
 
@@ -148,6 +170,7 @@ if ($dir.StartsWith($source.TrimEnd('\','/')+[IO.Path]::DirectorySeparatorChar,[
 }
 $manifest=Read-ArchiveIdentity $source
 $summary=[ordered]@{SchemaVersion=1; ValidationRunId=$id; Status='NotRun'; Reason='Plan only'; TechnicalOnly=$true; Archive=$source
+    TerminalSchema=$resultSchema; LegacySchema3=[bool]$LegacySchema3
     BuildId=$manifest.BuildId; SourceIdentity=$manifest.SourceIdentity; PackageDigest=$manifest.PackageDigest
     Output=$dir; Discovery=$null; Stages=@(); OriginalVerified=$false; CopyVerified=$false
     PackageObservation='NotRun'; InputToPresent='NotRun'; PhysicalGamepad='NotRun'; Listening='NotRun'; PlayerExperience='NotRun'}
@@ -271,6 +294,8 @@ try {
     Save-Record $summary $result
     $bound=Get-Content -Raw -LiteralPath $result | ConvertFrom-Json
     @("# Win64 packaged suites · $($bound.Status)", '', "Build $($bound.BuildId)", $bound.Reason,
+        "Expected terminal schema $($bound.TerminalSchema)."
+        if ($bound.LegacySchema3) { 'Legacy archive replay only. No delivery metadata verified.' }
         'Technical checks only. Manual observation, presentation latency, physical gamepad and listening remain untested.', ''
         foreach ($stage in $bound.Stages) {
             "- $($stage.Plan.Cases[0]) — $($stage.Status) $($stage.Reason)"
@@ -279,6 +304,7 @@ try {
     $summary.Stages | ForEach-Object {
         [pscustomobject]@{Case=$_.Plan.Cases[0]; Status=$_.Status; ProcessId=$_.ProcessId; Writer=$_.WriterProcessId; Reason=$_.Reason}
     } | Format-Table -AutoSize -Wrap
+    if ($LegacySchema3) { 'Legacy schema 3 replay only. No delivery metadata verified.' }
     "Status=$($summary.Status) $($summary.Reason)"
     "Report=$result"
 }

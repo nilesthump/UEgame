@@ -64,11 +64,70 @@ function Compare-RecordValue($Left, $Right) {
     return $Left -ceq $Right
 }
 
+# Version four stores policy and generation counters as exact unsigned strings.
+# Older playable saves may already have delivered one speaker without metadata.
+function Assert-DeliveryFields($Result) {
+    $schema=$Result['SchemaVersion']
+    if ($Result.Contains('SchemaVersion') -and
+        (($schema -isnot [long] -and $schema -isnot [int]) -or $schema -notin 1,2,3,4)) {
+        throw 'Invalid committed result schema.'
+    }
+    if ($schema -ne 4) {
+        if ($Result.Contains('CrowdDelivery') -or $Result.Contains('TeacherDelivery')) {
+            throw 'Delivery metadata requires schema four.'
+        }
+        return
+    }
+    $health=@{VoiceAndText='VoiceCompleted';TextOnlyChosen='NotRequested';TextFallback='Fault'}
+    $bindings=@{CrowdDelivery='CrowdContentDelivered';TeacherDelivery='TeacherRecallDelivered'}
+    if ($Result['RecoveryUsed'] -isnot [bool]) { throw 'Missing recovery state for delivery records.' }
+    $branch=$Result['LockedTeacherBranch']
+    $outcome=$Result['Outcome']
+    if (($outcome -cin 'Sword','Magic','Mixed' -and $branch -cne $outcome) -or
+        (($Result['CrowdContentDelivered'] -or $Result['TeacherRecallDelivered']) -and
+         ($branch -isnot [string] -or $branch -cnotin 'Sword','Magic','Mixed'))) {
+        throw 'Missing or foreign delivery branch.'
+    }
+    foreach ($name in $bindings.Keys) {
+        $delivered=$Result[$bindings[$name]]
+        if (!$Result.Contains($name) -or $delivered -isnot [bool] -or
+            ($outcome -cin 'Sword','Magic','Mixed' -and !$delivered) -or
+            ($outcome -cin 'ChildDied','PlayerDied' -and $delivered)) { throw "Invalid delivery field $name." }
+        $item=$Result[$name]
+        if ($null -eq $item) { continue }
+        if (!$delivered -or $item -isnot [Collections.IDictionary] -or
+            $item['DeliveryMode'] -isnot [string] -or $item.DeliveryMode -cnotin $health.Keys -or
+            $item['AudioHealth'] -isnot [string] -or $item.AudioHealth -cne $health[$item.DeliveryMode]) {
+            throw "Inconsistent delivery mode or audio health for $name."
+        }
+        foreach ($key in 'PlaybackGeneration','RecoveryGeneration','MediaPolicyVersion') {
+            $text=$item[$key]
+            [uint64]$value=0
+            if ($text -isnot [string] -or $text -cnotmatch '^(0|[1-9][0-9]*)\z' -or
+                ![uint64]::TryParse($text,[ref]$value) -or
+                ($key -ne 'RecoveryGeneration' -and !$value) -or
+                ($key -eq 'RecoveryGeneration' -and !$Result.RecoveryUsed -and $value)) {
+                throw "Invalid $name $key."
+            }
+        }
+    }
+    $a=$Result.CrowdDelivery
+    $b=$Result.TeacherDelivery
+    if ($null -ne $a -and $null -ne $b) {
+        if ([uint64]$a.PlaybackGeneration -gt [uint64]$b.PlaybackGeneration) { $a,$b=$b,$a }
+        if ($a.PlaybackGeneration -ceq $b.PlaybackGeneration -or
+            [uint64]$a.RecoveryGeneration -gt [uint64]$b.RecoveryGeneration) {
+            throw 'Contradictory delivery generations.'
+        }
+    }
+}
+
 function Read-CommittedResult($Path) {
     $line = [Text.UTF8Encoding]::new($false,$true).GetString([IO.File]::ReadAllBytes($Path))
     if ($line -cnotmatch '\A[^\r\n]+\r?\n\z') { throw 'Committed export requires one complete UTF-8 JSONL record.' }
     $row = $line | ConvertFrom-Json -AsHashtable
     if ($row -isnot [Collections.IDictionary]) { throw 'Committed export must be a JSON object.' }
+    Assert-DeliveryFields $row
     $row
 }
 
@@ -232,6 +291,21 @@ function Import-ManualEvidence {
                 if ([string]::IsNullOrWhiteSpace($segment.SegmentId) -or !$segmentIds.Add($segment.SegmentId) -or
                     $segment.DeliveryMode -cnotin 'VoiceAndText','TextOnlyChosen','TextFallback','Unknown' -or
                     $segment.SoundHealth -cnotin 'Healthy','Failed','Unknown') { throw 'Invalid segment observation.' }
+                # Bind by the actual ending and speaker, even if the player's
+                # interpretation is unknown or the teacher was approached first.
+                if ($terminal['SchemaVersion'] -eq 4) {
+                    $branch=$terminal['LockedTeacherBranch']
+                    $ids=$requiredSegments[$branch ?? '']
+                    if (!$ids -or $segment.SegmentId -cnotin $ids) { continue }
+                    $delivery=if ($segment.SegmentId -ceq $ids[0]) { $terminal.CrowdDelivery } else { $terminal.TeacherDelivery }
+                    if ($null -eq $delivery) { continue }
+                    # Playback completion cannot certify audibility. A listener
+                    # may report a failed or unknown sound even for a completed voice.
+                    if (($segment.DeliveryMode -cne 'Unknown' -and $segment.DeliveryMode -cne $delivery.DeliveryMode) -or
+                        ($segment.SoundHealth -ceq 'Healthy' -and $delivery.DeliveryMode -cne 'VoiceAndText')) {
+                        throw "Segment observation conflicts with the committed delivery for $($segment.SegmentId)."
+                    }
+                }
             }
         }
     }

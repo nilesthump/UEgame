@@ -1,11 +1,141 @@
 #if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
 #include "Misc/AutomationTest.h"
 #include "Algo/Count.h"
+#include "Dom/JsonObject.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Persistence/ExperimentCheckpointStore.h"
 #include "Persistence/ExperimentSnapshotCodec.h"
 #include "Persistence/ExperimentLogWriter.h"
+#include "Serialization/JsonSerializer.h"
+
+namespace
+{
+TSharedPtr<FJsonObject> ReadResultLine(const TArray<uint8>& Line)
+{
+    if (Line.IsEmpty()) return nullptr;
+    const FUTF8ToTCHAR Utf8(reinterpret_cast<const ANSICHAR*>(Line.GetData()),Line.Num());
+    const auto Reader=TJsonReaderFactory<>::Create(FString(Utf8.Length(),Utf8.Get()));
+    TSharedPtr<FJsonObject> Result;
+    return FJsonSerializer::Deserialize(Reader,Result) ? Result : nullptr;
+}
+
+bool CheckDeliveryCodec(FAutomationTestBase& Test)
+{
+    using namespace experiment;
+    using Mode=media::DeliveryMode;
+    using Codec=FExperimentSnapshotCodec;
+    constexpr RunId Run=82;
+    constexpr uint64 Large=9007199254740993ULL;
+    const DeliveryRecord Crowd{Mode::VoiceAndText,Large,Large,0};
+    const DeliveryRecord Teacher{Mode::TextFallback,7,Large+2,Large};
+    ExperimentSession Session(Run);
+    const auto Consume=[&](const ExperimentStepEffects& Effects)
+    {
+        if (!Effects.accepted) return false;
+        for (const auto& Effect:Effects.commands) if (!Session.TryConsumeEffect(Effect)) return false;
+        return true;
+    };
+    if (!Session.NotifyWorldReady({Run,{0,2}}) ||
+        !Session.NotifyThreatDiscovered({{Run,1,{1,4}}}) ||
+        !Session.NotifyActionUsed({{Run,2,{2,6}},3,ActionKind::Sword}) ||
+        !Session.NotifyAttackAtGoblin({{Run,3,{3,7}},3})) return false;
+    const auto Settled=Session.NotifyBatchSettled({{Run,4,{10,20}},1,true},{Run,1,true,true,true,true});
+    if (!Consume(Settled) || Settled.commands.size()!=2) return false;
+    const auto Token=Settled.commands[1].requestId;
+    if (!Session.NotifySkipReady({Run,5,{12,22}},Token,SkipMilestone::EnvironmentSettled).accepted ||
+        !Session.NotifySkipReady({Run,6,{14,24}},Token,SkipMilestone::TownPrepared).accepted ||
+        !Consume(Session.NotifySkipReady({Run,7,{16,26}},Token,SkipMilestone::TransitionFinished)) ||
+        !Session.NotifyControlRestored({Run,8,{20,30}},Token) ||
+        !Consume(Session.NotifyRevisitContentDelivered({Run,9,{22,32}},RevisitContentId::CrowdSword,
+            Crowd.playbackGeneration,Crowd))) return false;
+    const auto First=Session.CaptureCheckpoint({Run,0,1});
+    if (!First) return false;
+    FCheckpointEnvelope Cut, Readback;
+    Cut.Session=*First;
+    Cut.CommitId=FGuid::NewGuid();
+    Cut.Barrier={Run,0,1,1,First->lastSettledBatch,22};
+    Cut.BranchClock={22,32};
+    Cut.SpatialRevision=2;
+    Cut.Domains.Add({{checkpoint::Domain::Spherical,1,1,1},{7}});
+    TArray<uint8> Bytes, Reencoded;
+    if (!Test.TestTrue(TEXT("Schema four retains only the completed speaker in a playable checkpoint"),
+        Cut.FormatVersion==4 && Codec::EncodeBundle(Cut,Bytes) && Codec::DecodeAndValidate(Bytes,Readback) &&
+        Readback.Session.state.crowdDelivery==Crowd && !Readback.Session.state.teacherDelivery)) return false;
+    for (uint32 Version=1; Version<=3; ++Version)
+    {
+        auto Legacy=Cut;
+        Legacy.FormatVersion=Version;
+        Test.TestFalse(TEXT("A legacy playable checkpoint cannot discard delivery metadata"),Codec::EncodeBundle(Legacy,Reencoded));
+    }
+    auto Invalid=Cut;
+    Invalid.Session.state.crowdDelivery->policyRevision=0;
+    Test.TestFalse(TEXT("A missing policy revision cannot be saved"),Codec::EncodeBundle(Invalid,Reencoded));
+    const SessionRestoreKey Key{Readback.Session.source,Large,1};
+    if (!Session.CommitCheckpointRestore(Readback.Session,Key) || !Consume(Session.ActivateRecoveredCheckpoint(Key)) ||
+        !Consume(Session.NotifyRevisitContentDelivered({Run,10,{27,38},Large},RevisitContentId::TeacherSword,
+            Teacher.playbackGeneration,Teacher))) return false;
+    const auto Both=Session.CaptureCheckpoint({Run,Large,2});
+    if (!Both) return false;
+    Cut.LatestRecoverySource=Cut.CommitId;
+    if (!Cut.RecoveryTiming.Add({},2.5)) return false;
+    Cut.CommitId=FGuid::NewGuid();
+    Cut.ResultId=FGuid::NewGuid();
+    Cut.Session=*Both;
+    Cut.Barrier={Run,Large,2,2,Both->lastSettledBatch,27};
+    Cut.BranchClock={27,38};
+    const auto RoundTrip=[&](FCheckpointEnvelope& Value)
+    {
+        return Codec::BuildResultRecord(Value) && Codec::EncodeBundle(Value,Bytes) &&
+            Codec::DecodeAndValidate(Bytes,Readback) && Readback.FormatVersion==Value.FormatVersion &&
+            Readback.CommittedResultLine==Value.CommittedResultLine &&
+            Codec::EncodeBundle(Readback,Reencoded) && Reencoded==Bytes;
+    };
+    if (!Test.TestTrue(TEXT("Both sealed deliveries retain their own recovery generation"),RoundTrip(Cut) &&
+        Readback.Session.state.crowdDelivery==Crowd && Readback.Session.state.teacherDelivery==Teacher)) return false;
+    const auto Result=ReadResultLine(Readback.CommittedResultLine);
+    if (!Result || !Result->HasTypedField<EJson::Object>(TEXT("CrowdDelivery")) ||
+        !Result->HasTypedField<EJson::Object>(TEXT("TeacherDelivery"))) return false;
+    const auto A=Result->GetObjectField(TEXT("CrowdDelivery"));
+    const auto B=Result->GetObjectField(TEXT("TeacherDelivery"));
+    Test.TestTrue(TEXT("Schema four exports voice and fallback health with exact unsigned decimal strings"),
+        Result->GetNumberField(TEXT("SchemaVersion"))==4 &&
+        A->GetStringField(TEXT("DeliveryMode"))==TEXT("VoiceAndText") &&
+        A->GetStringField(TEXT("AudioHealth"))==TEXT("VoiceCompleted") &&
+        A->GetStringField(TEXT("MediaPolicyVersion"))==TEXT("9007199254740993") &&
+        A->GetStringField(TEXT("PlaybackGeneration"))==TEXT("9007199254740993") &&
+        A->GetStringField(TEXT("RecoveryGeneration"))==TEXT("0") &&
+        B->GetStringField(TEXT("DeliveryMode"))==TEXT("TextFallback") &&
+        B->GetStringField(TEXT("AudioHealth"))==TEXT("Fault") &&
+        B->GetStringField(TEXT("MediaPolicyVersion"))==TEXT("7") &&
+        B->GetStringField(TEXT("PlaybackGeneration"))==TEXT("9007199254740995") &&
+        B->GetStringField(TEXT("RecoveryGeneration"))==TEXT("9007199254740993"));
+    Invalid=Cut;
+    Invalid.Session.state.teacherDelivery->mode=static_cast<Mode>(99);
+    Test.TestFalse(TEXT("Unknown media modes cannot form a result"),Codec::BuildResultRecord(Invalid));
+    Cut.Session.state.teacherDelivery->mode=Mode::TextOnlyChosen;
+    Test.TestFalse(TEXT("Changing a mode invalidates the committed result"),Codec::EncodeBundle(Cut,Bytes));
+    Cut.Session.state.crowdDelivery.reset();
+    if (!RoundTrip(Cut)) return false;
+    const auto Mixed=ReadResultLine(Readback.CommittedResultLine);
+    if (!Mixed || !Mixed->HasTypedField<EJson::Object>(TEXT("TeacherDelivery"))) return false;
+    const auto Chosen=Mixed->GetObjectField(TEXT("TeacherDelivery"));
+    Test.TestTrue(TEXT("A legacy speaker stays unknown alongside a new text-only delivery"),
+        Mixed->GetBoolField(TEXT("CrowdContentDelivered")) && Mixed->HasTypedField<EJson::Null>(TEXT("CrowdDelivery")) &&
+        Chosen->GetStringField(TEXT("DeliveryMode"))==TEXT("TextOnlyChosen") &&
+        Chosen->GetStringField(TEXT("AudioHealth"))==TEXT("NotRequested"));
+    Cut.FormatVersion=3;
+    Test.TestFalse(TEXT("Schema three cannot discard even one teacher record"),Codec::BuildResultRecord(Cut));
+    Cut.Session.state.teacherDelivery.reset();
+    if (!RoundTrip(Cut)) return false;
+    const auto Legacy=ReadResultLine(Readback.CommittedResultLine);
+    return Test.TestTrue(TEXT("Schema three preserves its committed bytes and flags without synthesizing metadata"),
+        Legacy && Legacy->GetNumberField(TEXT("SchemaVersion"))==3 &&
+        Legacy->GetBoolField(TEXT("CrowdContentDelivered")) && Legacy->GetBoolField(TEXT("TeacherRecallDelivered")) &&
+        !Legacy->HasField(TEXT("CrowdDelivery")) && !Legacy->HasField(TEXT("TeacherDelivery")) &&
+        !Readback.Session.state.crowdDelivery && !Readback.Session.state.teacherDelivery);
+}
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCheckpointCodecChecks, "UEgame.B12.Checkpoint.BundleAndExport",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -14,6 +144,7 @@ bool FCheckpointCodecChecks::RunTest(const FString&)
 {
     using namespace experiment;
     using namespace experiment::checkpoint;
+    if (!CheckDeliveryCodec(*this)) return false;
     const FString Root = FPaths::ConvertRelativePathToFull(FPaths::AutomationTransientDir()) /
         TEXT("B12") / FGuid::NewGuid().ToString(EGuidFormats::Digits);
     uint64 Run{}, Other{};
@@ -122,6 +253,9 @@ bool FCheckpointCodecChecks::RunTest(const FString&)
     if (!FFileHelper::LoadFileToArray(Actual,*File)) return false;
     TestTrue(TEXT("Official file contains the exact committed UTF8 line and final newline"),
         Actual == V.CommittedResultLine && Actual.Last() == '\n' && Algo::Count(Actual,uint8('\n')) == 1);
+    const auto Result=ReadResultLine(Actual);
+    TestTrue(TEXT("Failure before revisit exports two explicit null deliveries"),Result &&
+        Result->HasTypedField<EJson::Null>(TEXT("CrowdDelivery")) && Result->HasTypedField<EJson::Null>(TEXT("TeacherDelivery")));
     const TArray<uint8> Different{4,7};
     if (!FFileHelper::SaveArrayToFile(Different,*File)) return false;
     TestTrue(TEXT("Conflicting official output remains untouched"), Writer->ExportCommittedResultOnce(*Verified,V.ResultId,Results)

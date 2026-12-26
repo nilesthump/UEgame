@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
 #include "World/Player/ViewSwitchTrace.h"
+#include "Tests/Player/ViewPixelCapture.h"
 #include "World/Player/PlayerAxisTrace.h"
 #include "Engine/GameInstance.h"
 #include "Framework/Application/SlateApplication.h"
@@ -156,6 +157,7 @@ class FObserveViewSwitch final : public IAutomationLatentCommand
     TWeakPtr<SWindow> Window;
     FViewport* const Surface;
     bool bActiveAtDraw{};
+    FViewPixelCapture Pixels;
     const TCHAR* Failure=nullptr;
     uint64 Sent{},Expected{},LastInput{},Frame{},Drawn{},NextFrame{};
     int32 Count{},Notifications{};
@@ -171,7 +173,7 @@ class FObserveViewSwitch final : public IAutomationLatentCommand
     }
     void OnDrawn()
     {
-        if (!Sent || Frame || Failure) return;
+        if (Failure || (Sent ? Frame!=0 : !Pixels.WantsBaseline())) return;
         const auto* PC=Player.Get();
         auto* View=Viewport.Get();
         const auto* Camera=PC ? Cast<AExperimentPlayerCameraManager>(PC->PlayerCameraManager) : nullptr;
@@ -179,6 +181,11 @@ class FObserveViewSwitch final : public IAutomationLatentCommand
             !SingleView(*View,*PC,*Camera->GetFinalAim(),Window,Surface))
         {
             Failure=TEXT("Missing or ambiguous rendered view during the switch");
+            return;
+        }
+        if (!Sent)
+        {
+            Pixels.OnDrawn(*View,false,Failure);
             return;
         }
         const auto& Aim=*Camera->GetFinalAim();
@@ -193,6 +200,7 @@ class FObserveViewSwitch final : public IAutomationLatentCommand
         Drawn=FPlatformTime::Cycles64();
         bActiveAtDraw=IsProbeWindowActive(Window);
         Markers.Watch(Frame);
+        Pixels.OnDrawn(*View,true,Failure);
     }
     void Record(const FPresentBracket& Pair)
     {
@@ -235,7 +243,7 @@ public:
         {
             if (!Frame || GFrameCounter<Frame+6) return false;
             const auto Pair=Markers.Read();
-            if (!Pair.End) return false;
+            if (!Pair.End || Pixels.Pending()) return false;
             Record(Pair);
             const auto& Key=Trace.Input;
             if (!Test.TestTrue(TEXT("One accepted input, changed local view and one ordered RHI interval"),
@@ -244,6 +252,7 @@ public:
                 Trace.ViewRevision==Previous.ViewRevision+1 && Trace.Received==Expected && Expected>=Sent &&
                 Trace.Entered>=Trace.Received && Trace.Applied>=Trace.Entered && Drawn>=Trace.Applied &&
                 Pair.Starts==1 && Pair.Ends==1 && Pair.Begin>=Drawn && Pair.End>=Pair.Begin)) return true;
+            if (!Pixels.Record(Test,Count+1,Key.inputId,Frame)) return true;
             LastInput=Key.inputId;
             Sent=0;
             NextFrame=GFrameCounter+6;
@@ -257,6 +266,7 @@ public:
         const auto* Hero=Cast<AExperimentCharacter>(PC->GetPawn());
         if (GFrameCounter<NextFrame || !CanRenderWorld(*View) || !PC->HasGameplayControl() || !Hero || !Hero->CanPlay() ||
             !Hero->PlayerMovement()->IsMotionGrounded() || !Camera || !Camera->GetFinalAim()) return false;
+        if (!Pixels.BeforeInput(Camera->GetFinalAim()->GameFrame,Failure)) return false;
         Previous=*Camera->GetFinalAim();
         Trace={};
         Frame=Drawn=0;
@@ -293,6 +303,7 @@ class FObserveFirstPersonAxis final : public IAutomationLatentCommand
     int32 Count{},Stable{},Notifications{};
     bool bHeld{},bRequestedFirst{};
     bool bActiveAtDraw{};
+    FViewPixelCapture Pixels;
     const TCHAR* Failure=nullptr;
 
     float Amount() const { return bMove ? 1.f : (Count%2 ? -40.f : 40.f); }
@@ -397,7 +408,7 @@ class FObserveFirstPersonAxis final : public IAutomationLatentCommand
             !SingleView(*View,*PC,*Camera->GetFinalAim(),Window,Surface))
         {
             Stable=0;
-            if (Sent) Failure=TEXT("Missing or ambiguous first-person viewport during the sample");
+            if (Sent || Pixels.WantsBaseline()) Failure=TEXT("Missing or ambiguous first-person viewport during the sample");
             return;
         }
         auto Aim=*Camera->GetFinalAim();
@@ -412,6 +423,7 @@ class FObserveFirstPersonAxis final : public IAutomationLatentCommand
                 Hero->GetPendingMovementInputVector().IsNearlyZero() && Hero->PlayerMovement()->IsMotionGrounded();
             Stable=bStill ? Stable+1 : 0;
             Last=Aim;
+            if (Pixels.WantsBaseline()) Pixels.OnDrawn(*View,false,Failure);
             return;
         }
         if (Aim.Binding!=Previous.Binding || Aim.ViewRevision!=Previous.ViewRevision ||
@@ -458,6 +470,7 @@ class FObserveFirstPersonAxis final : public IAutomationLatentCommand
         Drawn=FPlatformTime::Cycles64();
         bActiveAtDraw=IsProbeWindowActive(Window);
         Markers.Watch(Frame);
+        Pixels.OnDrawn(*View,true,Failure);
     }
 
     void Record(const FPresentBracket& Pair)
@@ -535,7 +548,7 @@ public:
             Release();
             if (GFrameCounter<Frame+6) return false;
             const auto Pair=Markers.Read();
-            if (!Pair.End) return false;
+            if (!Pair.End || Pixels.Pending()) return false;
             Record(Pair);
             if (!Test.TestTrue(TEXT("One associated input, applied movement or yaw, primary view and ordered Present interval"),
                 Notifications==1 && Key.inputId>LastInput && Key.run && Key.controlEpoch &&
@@ -543,6 +556,7 @@ public:
                 EnteredFrame==AppliedFrame && AppliedFrame<=Frame && Received==Expected && Received>=Sent && Entered>=Received &&
                 Applied>=Entered && Drawn>=Applied && Pair.Starts==1 && Pair.Ends==1 &&
                 Pair.Begin>=Drawn && Pair.End>=Pair.Begin)) return true;
+            if (!Pixels.Record(Test,Count+1,Key.inputId,Frame)) return true;
             LastInput=Key.inputId;
             LastControl=Key.controlEpoch;
             Sent=Frame=0;
@@ -570,6 +584,7 @@ public:
         if (Stable<3 || Last.GameFrame+1<GFrameCounter || Last.Binding!=Hero->PlayerMovement()->GetMotionKey() ||
             Last.ViewRevision!=Camera->GetViewRevision() || !Hero->GetVelocity().IsNearlyZero(.01) ||
             !Hero->GetPendingMovementInputVector().IsNearlyZero()) return false;
+        if (!Pixels.BeforeInput(Last.GameFrame,Failure)) return false;
         SendSample(*View,*Hero);
         return false;
     }

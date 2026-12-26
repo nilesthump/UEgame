@@ -59,9 +59,32 @@ function Assert-UnrealProcess($Receipt) {
         $Receipt.ExitCode -ne 0 -or $Receipt.Error) { throw 'Unsuccessful or incomplete process receipt.' }
 }
 
+function Test-PixelProbeRun($Run) {
+    # Older plans and ordinary package runs have no readback option.
+    if ($Run -is [Collections.IDictionary]) {
+        if (!$Run.Contains('ProbePixels')) { return $false }
+    } elseif (!$Run.PSObject.Properties['ProbePixels']) { return $false }
+    if ($Run.ProbePixels -isnot [bool]) { throw 'Invalid ProbePixels flag.' }
+    if (!$Run.ProbePixels) { return $false }
+    $allowed = @{
+        viewpresent='UEgame.B05.World.ViewPresentation'
+        turnpresent='UEgame.B05.World.TurnPresentation'
+        movepresent='UEgame.B05.World.MovePresentation'
+    }
+    if ($Run.Name -isnot [string] -or $Run.Name -cnotin $allowed.Keys -or
+        $Run.CaseId -cne "B14.$($Run.Name).1" -or $Run.Host -isnot [string] -or $Run.Host -cne 'Viewport' -or
+        $Run.Cases -isnot [array] -or $Run.Cases.Count -ne 1 -or $Run.Cases[0] -cne $allowed[$Run.Name]) {
+        throw 'ProbePixels requires the matching single B05 presentation case on the Viewport host.'
+    }
+    return $true
+}
+
 # Each catalog entry selects one host. Only the two verified B09 restart
 # protocols run a second process against a previous process's saved data.
-function New-UnrealSuitePlan($Root, [string[]]$Suite) {
+function New-UnrealSuitePlan($Root, [string[]]$Suite, [switch]$ProbePixels) {
+    if ($ProbePixels -and ($Suite.Count -ne 1 -or $Suite[0] -eq 'All')) {
+        throw 'ProbePixels requires one explicitly selected presentation suite.'
+    }
     $catalog = Get-Content -LiteralPath (Get-ValidationPath (Join-Path $Root 'Validation/Cases/UnrealSuites.json')) -Raw |
         ConvertFrom-Json -AsHashtable
     if ($catalog.SchemaVersion -ne 1 -or $catalog.Suites -isnot [array] -or !$catalog.Suites.Count) {
@@ -117,9 +140,15 @@ function New-UnrealSuitePlan($Root, [string[]]$Suite) {
         $pair = $protocols.ContainsKey($name)
         for ($part=0; $part -lt $(if ($pair) {2} else {1}); ++$part) {
             $cases = if ($pair) { $entry.Cases[$part] } else { $entry.Cases }
-            [ordered]@{ Name=$entry.Name; CaseId="B14.$($entry.Name).$($part+1)"; TestRunId=$id
+            $run = [ordered]@{ Name=$entry.Name; CaseId="B14.$($entry.Name).$($part+1)"; TestRunId=$id
                 Host=$entry.Host; Audio=[bool]$entry['Audio']; IsolatedPlayer=[bool]$entry['IsolatedPlayer']
                 RescueGraybox=[bool]$entry['RescueGraybox']; Cases=@($cases); Restart=$pair; Resume=($part -eq 1) }
+            if ($ProbePixels) {
+                if ($name -cne $entry.Name) { throw 'ProbePixels requires the exact suite name.' }
+                $run.ProbePixels = $true
+                [void](Test-PixelProbeRun $run)
+            }
+            $run
         }
     }
 }
@@ -144,6 +173,10 @@ function Get-SuiteArguments($Plan, [bool]$Discovery) {
     if ($Discovery) {
         '-ExecCmds=Automation List;Quit'; "-abslog=$(Join-Path $dir 'discovery.log')"
     } else {
+        if (Test-PixelProbeRun $run) {
+            if ($Plan.NativeCase -cne ('^'+$run.Cases[0]+'$')) { throw 'ProbePixels native filter mismatch.' }
+            '-ProbePixels'
+        }
         "-ExecCmds=Automation RunTests $($Plan.NativeCase);Quit"; "-abslog=$(Join-Path $dir 'execution.log')"
         "-ReportExportPath=$(Join-Path $dir 'report')"
     }
@@ -317,6 +350,7 @@ function Invoke-UnrealValidationStage {
             if (!$NativeRun -or $NativeRun.CaseId -cne $CaseId -or !$NativeRun.Cases.Count -or
                 $NativeRun.TestRunId -cnotmatch '^[0-9a-f]{32}$' -or
                 ($NativeRun.Cases | Where-Object { $_ -cnotmatch '^UEgame\.[A-Za-z0-9.]+$' })) { throw 'Invalid native run.' }
+            [void](Test-PixelProbeRun $NativeRun)
         }
         $project = Join-Path $Root 'UEgame.uproject'
         if (!(Test-Path -LiteralPath $ubt -PathType Leaf) -or !(Test-Path -LiteralPath $hostPath -PathType Leaf)) {
@@ -460,14 +494,15 @@ function Read-SuiteMarker($Directory, $Run, $WriterPid) {
 function Invoke-UnrealSuite {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$EngineRoot,
-        [Parameter(Mandatory)][string[]]$Suite)
+        [Parameter(Mandatory)][string[]]$Suite, [switch]$ProbePixels)
     $id = [guid]::NewGuid().ToString('N')
     $dir = Get-ValidationPath (Join-Path $Root ".build/validation/$id")
     [void](New-Item -ItemType Directory -Path $dir -ErrorAction Stop)
     $report = [ordered]@{SchemaVersion=1; ValidationRunId=$id; Directory=$dir; Status='Failed'; Reason=''
         Selection=$Suite; Stages=@(); Package='NotRun'; PlayerExperience='NotRun'}
     try {
-        $runs = @(New-UnrealSuitePlan $Root $Suite)
+        if ($ProbePixels) { $report.ProbePixels = $true }
+        $runs = @(New-UnrealSuitePlan $Root $Suite -ProbePixels:$ProbePixels)
         if (!$runs.Count) { throw 'No UE cases selected.' }
         $source = Get-UnrealSourceIdentity $Root
         $report.SourceContentId = $source.ContentId

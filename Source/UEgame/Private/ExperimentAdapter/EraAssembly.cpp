@@ -177,7 +177,8 @@ bool AExperimentWorldDirector::BindTownDialogue()
                 !Job.keyContent || !Host->NextSequence || Host->NextSequence==MAX_uint64) return;
             const auto Effects=Host->SubmitWorldReceipt(D,experiment::DeliveredContentReceipt{
                 {Job.key.runId,Host->NextSequence++,Moment,Job.key.recoveryGeneration},
-                *Job.keyContent,Job.key.playbackGeneration});
+                *Job.keyContent,Job.key.playbackGeneration,
+                experiment::DeliveryRecord{Job.mode,Job.policyRevision,Job.key.playbackGeneration,Job.key.recoveryGeneration}});
             if (!Effects.accepted) return;
             for (const auto& Effect:Effects.commands)
                 if (!Host->DispatchWorldEffect(D,Effect)) return;

@@ -4,7 +4,7 @@
 
 ## 工作包状态
 
-B00、B01、B02、B03、B04、B05、B07、B14 已集成。当前主线是 [PR #71](https://github.com/nilesthump/UEgame/pull/71) 的 `7b64188`，接收同帧球面、倒木扫掠与追击、开雨边界和输入呈现诊断。[PR #70](https://github.com/nilesthump/UEgame/pull/70) 的 `32ac65d`，已复核原世界重开、三路结局、玩家战死及先见教师的回访。[PR #69](https://github.com/nilesthump/UEgame/pull/69) 的 `a3b857c`，合入倒地观察遮挡、世界声音运行时、设置恢复及视角切换呈现采样工具。[PR #68](https://github.com/nilesthump/UEgame/pull/68) 的 `352142b`，已复核正式救援、三路文字回访、跨进程恢复和未救援结局。[PR #67](https://github.com/nilesthump/UEgame/pull/67) 的 `a980554`，战斗组件和会话绑定、回访组件、七条定稿文本及对白请求已合入。B06 战斗接口已完成主线复核。[PR #66](https://github.com/nilesthump/UEgame/pull/66) 的 `85910bf`，已接收并复核 B05 玩家快照、B12 续存与遮罩、B06 战斗核心、B10 回访方向及媒体规则。[PR #65](https://github.com/nilesthump/UEgame/pull/65) 的 `e53a29d`，已接入玩家输入、相机、导航、音频运行时和存档恢复。B05 接口已在主线复核，B06 与 B10 启动。上批 [PR #64](https://github.com/nilesthump/UEgame/pull/64) 的 `7b6489f`，已接收导航几何和参数、跨进程存档发布、快照编解码及领域冻结与恢复组件。[PR #63](https://github.com/nilesthump/UEgame/pull/63) 接收导航投影规则和音量分组资产。[PR #62](https://github.com/nilesthump/UEgame/pull/62) 的共用移动已通过主线实景复核，B05 已开始实施。[PR #61](https://github.com/nilesthump/UEgame/pull/61) 接收七项动作音修订和 B12 技术终止及回退规则。B03 地表与小地图已完成主线复核，导航与弹道共用空间的跨域验证随 B04 和 B06 推进。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
+B00、B01、B02、B03、B04、B05、B06、B07、B09、B14 已集成。当前主线是 [PR #72](https://github.com/nilesthump/UEgame/pull/72) 的 `56421e6`，已复核切削额度、雨后重燃、弹道、落地与继续点故障。[PR #71](https://github.com/nilesthump/UEgame/pull/71) 的 `7b64188`，接收同帧球面、倒木扫掠与追击、开雨边界和输入呈现诊断。[PR #70](https://github.com/nilesthump/UEgame/pull/70) 的 `32ac65d`，已复核原世界重开、三路结局、玩家战死及先见教师的回访。[PR #69](https://github.com/nilesthump/UEgame/pull/69) 的 `a3b857c`，合入倒地观察遮挡、世界声音运行时、设置恢复及视角切换呈现采样工具。[PR #68](https://github.com/nilesthump/UEgame/pull/68) 的 `352142b`，已复核正式救援、三路文字回访、跨进程恢复和未救援结局。[PR #67](https://github.com/nilesthump/UEgame/pull/67) 的 `a980554`，战斗组件和会话绑定、回访组件、七条定稿文本及对白请求已合入。B06 战斗接口已完成主线复核。[PR #66](https://github.com/nilesthump/UEgame/pull/66) 的 `85910bf`，已接收并复核 B05 玩家快照、B12 续存与遮罩、B06 战斗核心、B10 回访方向及媒体规则。[PR #65](https://github.com/nilesthump/UEgame/pull/65) 的 `e53a29d`，已接入玩家输入、相机、导航、音频运行时和存档恢复。B05 接口已在主线复核，B06 与 B10 启动。上批 [PR #64](https://github.com/nilesthump/UEgame/pull/64) 的 `7b6489f`，已接收导航几何和参数、跨进程存档发布、快照编解码及领域冻结与恢复组件。[PR #63](https://github.com/nilesthump/UEgame/pull/63) 接收导航投影规则和音量分组资产。[PR #62](https://github.com/nilesthump/UEgame/pull/62) 的共用移动已通过主线实景复核，B05 已开始实施。[PR #61](https://github.com/nilesthump/UEgame/pull/61) 接收七项动作音修订和 B12 技术终止及回退规则。B03 地表与小地图已完成主线复核，导航与弹道共用空间的跨域验证随 B04 和 B06 推进。依赖与验收分别见[任务表](../tasks/001-causal-prototype/TASKS.md)和 [evidence.md](../evidence/evidence.md)。
 
 当前任务共用既有分支 `pipeline/maintenance` 和完整工作树 `.worktrees/pipelines/maintenance`。集成协调者独占进度、任务表及 Git 索引，按功能分开提交。下列分工按集成基线记录。
 
@@ -175,3 +175,23 @@ B06 两条正式救援驱动在跳时曾超时。协调者串行接收两份驱�
 B08 的 `audit15gaps` 在同一 `.build/field15-input` 镜像下的 `Source/UEgame/Private/Tests/Trees/TreeWorldChecks.cpp` 复核真实 UE 角色落到木段后的支撑组件及木体停动和恢复。
 
 B14 的 `head12` 负责在同一 `.build/field15-input` 镜像的 `Scripts/Validation/ValidationUnrealEvidence.psm1` 和 `Test-UnrealEvidence.ps1` 中为既有三项视角场景记录受控读回开关，只对指定的一项执行进程生效。协调者串行维护 `Validation/Cases/UnrealSuites.json`。
+
+B11 的 `b11check` 在 `.build/field15-input` 镜像的 `Source/UEgame/Private/Audio` 及 `Source/UEgame/Private/Tests/Audio` 维护对白播放期间的背景音量，核对同一世界内失效实例的隔离。协调者依次验证旧逻辑和修正，串行接收本批草案。
+
+A13 关键对白送达记录在 `.build/field16-input` 准备。B02、B10 的 `driverreview` 在 `Source/UEgame/Private/ExperimentCore` 的 Session 和 `Tests/Shared/Session` 维护送达事实与恢复校验。B12 的 `head12` 在 `Private/Persistence` 维护 ExperimentSnapshotCodec、ExperimentResultRecord.cpp 和 `Tests/Checkpoint/CheckpointCodecChecks.cpp`。协调者串行处理 `Private/Contracts/WorldReceipt.h`、`Private/ExperimentAdapter` 的 EraAssembly 和 ExperimentSubsystem、ExperimentResultRecord.h 及 TownDeliveryChecks.cpp，并核对旧存档兼容和导出结果。
+
+B13 的 `catalog` 从 `probe13` 接手，在 `.build/field17-input` 下串行处理 `Scripts/Materials` 的清单读写保护、相关用例和 `Assets/Provenance/Audio/SFX-0.1.0-import.csv` 逐项来源引用。保留全部音效、对白及听辨状态。
+
+集成协调者从 `56421e6` 恢复，继续在 `pipeline/maintenance` 接收 B08、B10、B11、B14、B15 上述文件，复核主线和独立包。此前中止的运行单独保留。独审 `recordreview` 对照会话、适配器及持久化记录，`audioreview` 对照语音实例与背景音量。
+
+B14 的 `recordreview` 在 `.build/field18-input` 串行准备 `Scripts/Validation` 内 ValidationManualEvidence、Test-ManualEvidence、Invoke-PackagedSuite、Test-PackagedSuite 四份脚本，核对格式 4 的送达方式、旧档未知和独立包结果。
+
+从 `2e34853` 准备 B03、B05 和 B15 的下一轮地图呈现采样。`catalog` 在 `.build/field19-input` 负责 `Source/UEgame/Private` 内 World/Player、地图组件、地图 UI 及 Tests/Player 范围，协调者串行维护 `Scripts/Performance`、`Validation/Performance`、`Validation/Cases/UnrealSuites.json` 和 B14 原生套件计划与夹具。保持正式刷新条件，测量检查模式中的缩放和拖动。
+
+B06、B15 在 `.build/field20-input` 镜像准备动作画面测量。`audioreview` 负责 `Source/UEgame/Private` 中的 Combat、UI/Player/PlayerAimWidget 与 Tests/Combat 下的观测辅助文件。协调者将该镜像的 World/Player/ExperimentPlayerController.cpp、CombatInputTrace.h、Tests/Player/ViewPresentationChecks.cpp 和 CombatPresentationChecks.inl 在地图增量后移交 `recordreview`，由协调者接收、复核和串行登记脚本。
+
+B10 的 `recordreview` 在 `.build/field16trace-input` 以已接收的 TownDeliveryChecks.cpp 为基线补充超时观察，只涉及该测试文件。由协调者串行接收及复测。
+
+B10 的集成协调者在 `.build/field16fix-input` 串行维护 Tests/Revisit 下的 TeacherReturnChecks.cpp、TownDeliveryChecks.cpp 和 TownSpeakerTrace.h，用同一只读观察器复核老师重播。B15 两份镜像的 ViewTrace.psm1 和 Test-ViewTrace.ps1 交由 `recordreview` 补充地图及战斗记录反例，协调者接收。
+
+B10、B12 和 B14 在 `54a6861`、`6cd2ee3` 接入两段关键对白的回执保存、结果复读和独立包 15 个阶段。见[送达顺序与重播](../evidence/evidence.md#正式路线的送达顺序与重播)。B15 的 `recordreview` 在 `.build/field21-input` 准备 Tests/Combat/CombatPresentationProbe.cpp 及同名头文件的五敌和多弹体观察。协调者负责接收和宿主核对。

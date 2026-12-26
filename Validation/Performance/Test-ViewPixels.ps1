@@ -1,0 +1,67 @@
+#Requires -Version 7.2
+[CmdletBinding()]
+param()
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+$root=(Resolve-Path "$PSScriptRoot/../..").Path
+Import-Module "$root/Scripts/Performance/ViewPixels.psm1"
+
+# Synthetic parser fixtures only. No UE, GPU or display observation.
+$saved=Join-Path $root ".build/pixel-fixtures/$([guid]::NewGuid().ToString('N'))"
+$dir=Join-Path $saved 'ProbePixels/17'
+[void](New-Item -ItemType Directory -Path $dir)
+$chain='0x0000000000000123'
+$inputs=@(
+    @{Sample=1; PID=17; Frame=110; Input=[uint64]4611686018427387905}
+    @{Sample=2; PID=17; Frame=115; Input=[uint64]4611686018427387906}
+)
+$association=@{ProcessId=17; SwapChainAddress=$chain; Status='Matched'; Frames=@(
+    @{FrameId=110; Status='Matched'; Rows=@(@{SwapChainAddress=$chain;Dropped='0'})}
+    @{FrameId=115; Status='Matched'; Rows=@(@{SwapChainAddress=$chain;Dropped='0'})}
+)}
+$files=@($inputs | ForEach-Object {Join-Path $dir "17-$($_.Sample)-$($_.Frame).raw"})
+function Assert-PixelRejection([string[]]$Lines,[string]$Reason) {
+    try {
+        $null=Read-ViewPixels -Messages $Lines -Samples $inputs -Association $association -Saved $saved
+    } catch {return}
+    throw "Invalid pixels accepted: $Reason"
+}
+foreach ($bits in 8,10) {
+    $lines=@($inputs | ForEach-Object {
+        "ViewPixels Sample=$($_.Sample) PID=17 Input=$($_.Input) Base=$($_.Frame-1) Frame=$($_.Frame) " +
+        "Chain=291 Width=1280 Height=720 X=576 Y=416 Size=128 Format=$bits Changed=$($_.Sample-1)"
+    })
+    $raw=[byte[]]::new(131072)
+    $raw[65539]=if ($bits -eq 8) {255} else {192}
+    [IO.File]::WriteAllBytes($files[0],$raw)
+    if ($bits -eq 8) {$raw[131070]=128} else {$raw[131071]=32}
+    [IO.File]::WriteAllBytes($files[1],$raw)
+    $rows=@(Read-ViewPixels -Messages $lines -Samples $inputs -Association $association -Saved $saved)
+    if ($rows.Count -ne 2 -or $rows[0].RgbChanges -ne 0 -or $rows[1].RgbChanges -ne 1 -or
+        $rows[0].VisibleFeedback -ne 'Unverified') {throw "RGB or alpha mismatch for $bits bits."}
+    $bad=@{
+        'Sample=2'='Sample=1'; 'PID=17'='PID=18'; 'Input=4'='Input=5'; 'Frame=115'='Frame=116'
+        'Base=114'='Base=110'; 'Chain=291'='Chain=293'; 'Y=416'='Y=417'; 'Size=128'='Size=127'
+        "Format=$bits"='Format=9'; 'Changed=1'='Changed=0'; 'X=576'='X=576 X=576'
+        'Width=1280'='Width=1278'; 'Height=720'='Bad=720'; 'Changed='='Changed=-'
+    }
+    foreach ($key in $bad.Keys) {
+        Assert-PixelRejection @($lines[0],$lines[1].Replace($key,$bad[$key])) $key
+    }
+    Assert-PixelRejection @($lines[0]) 'missing record'
+    $second=$association.Frames[1]
+    $second.Rows[0].SwapChainAddress='0x0000000000000124'
+    Assert-PixelRejection $lines 'foreign present'
+    $second.Rows[0].SwapChainAddress=$chain
+    $second.Rows[0].Dropped='1'
+    Assert-PixelRejection $lines 'dropped marked matched'
+    $association.Status='Incomplete'
+    $second.Status='Dropped'
+    $rows=@(Read-ViewPixels -Messages $lines -Samples $inputs -Association $association -Saved $saved)
+    if ($rows[1].PresentStatus -ne 'Dropped') {throw 'Lost a dropped frame.'}
+    $second.Rows[0].Dropped='0'
+    $association.Status=$second.Status='Matched'
+    [IO.File]::WriteAllBytes($files[1],[byte[]]::new(131071))
+    Assert-PixelRejection $lines 'truncated raw data'
+}
+'ViewPixels synthetic fixtures passed (8 and 10 bit).'

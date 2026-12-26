@@ -95,6 +95,13 @@ bool URevisitVoiceComponent::HasDevice() const
     return Device.IsValid() && Device.GetDeviceID() == DeviceId && Audio->GetAudioDevice() == GetWorld()->GetAudioDeviceRaw();
 }
 
+bool URevisitVoiceComponent::CanDuckWorldAudio(const FInstanceKey& Key) const
+{
+    // Ownership outlives playback so presentation can still consume terminal notices.
+    return OwnsVoiceInstance(Key) && State == EVoiceState::Playing && FindCurrentHost(Key.playback) &&
+        HasDevice() && !Audio->IsVirtualized() && Audio->GetPlayState() == EAudioComponentPlayState::Playing;
+}
+
 void URevisitVoiceComponent::Notify(VoiceNoticeKind Kind, const char* Reason)
 {
     // Each instance produces at most one playing notice and one terminal notice.

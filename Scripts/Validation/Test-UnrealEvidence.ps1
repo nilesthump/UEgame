@@ -194,6 +194,64 @@ if ((Get-UnrealSourceIdentity $sample).ContentId -ceq $initial.ContentId) {
     }
     $path = Join-Path $catalog 'UnrealSuites.json'
     $registry = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
+    foreach ($name in 'viewpresent','turnpresent','movepresent') {
+        # The nonexistent host lets the public entry write a plan without launching UE.
+        $probe = Invoke-UnrealSuite -Root $sample -EngineRoot (Join-Path $sample absent) -Suite $name -ProbePixels
+        $saved = Get-Content -Raw -LiteralPath (Join-Path $probe.Directory 'plan.json') | ConvertFrom-Json -AsHashtable
+        $run = $saved.Stages[0].Plan
+        if ($probe.Status -cne 'Blocked' -or $saved.Stages.Count -ne 1 -or !$saved.ProbePixels -or
+            !$run.ProbePixels -or $run.Name -cne $name -or $run.TestRunId -cne $probe.Stages[0].Plan.TestRunId) {
+            throw "Missing planned pixel probe for $name."
+        }
+        $plan = @{NativeRun=$run; Directory=(Join-Path $sample $run.CaseId); Project=(Join-Path $sample 'UEgame.uproject')
+            NativeCase=('^'+$run.Cases[0]+'$')}
+        $list = @(Get-SuiteArguments $plan $true)
+        $exec = @(Get-SuiteArguments $plan $false)
+        if ($list -contains '-ProbePixels' -or @($exec -ceq '-ProbePixels').Count -ne 1) {
+            throw "Only execution may read pixels for $name."
+        }
+        $calls = @{Discovery=@{Arguments=$list};Execution=@{Arguments=$exec}}
+        Assert-SuiteArguments $plan $calls
+        $calls.Discovery.Arguments = $list + '-ProbePixels'
+        Reject { Assert-SuiteArguments $plan $calls } 'planned host and isolated data'
+        $calls.Discovery.Arguments = $list
+        $calls.Execution.Arguments = @($exec -cne '-ProbePixels')
+        Reject { Assert-SuiteArguments $plan $calls } 'planned host and isolated data'
+        $normal = New-UnrealSuitePlan $sample @($name)
+        $normal.TestRunId = $run.TestRunId
+        $plan.NativeRun = $normal
+        Assert-SuiteArguments $plan $calls
+        $calls.Execution.Arguments = $exec
+        Reject { Assert-SuiteArguments $plan $calls } 'planned host and isolated data'
+        $plan.NativeRun = $run
+        $plan.NativeCase = '^UEgame.B05.World.Other$'
+        Reject { Get-SuiteArguments $plan $false } 'ProbePixels native filter'
+        $run.Host = 'Offscreen'
+        Reject { Test-PixelProbeRun $run } 'ProbePixels requires'
+        $run.ProbePixels = 'true'
+        Reject { Test-PixelProbeRun $run } 'Invalid ProbePixels'
+    }
+    Reject { New-UnrealSuitePlan $sample @('All') -ProbePixels } 'ProbePixels requires'
+    Reject { New-UnrealSuitePlan $sample @('viewpresent','movepresent') -ProbePixels } 'ProbePixels requires'
+    Reject { New-UnrealSuitePlan $sample @('ViewPresent') -ProbePixels } 'ProbePixels requires'
+    Reject { New-UnrealSuitePlan $sample @('victory') -ProbePixels } 'ProbePixels requires'
+    $view = $registry.Suites | Where-Object Name -eq 'viewpresent'
+    foreach ($hostName in 'Offscreen','Editor') {
+        $view.Host = $hostName
+        $registry | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $path
+        Reject { New-UnrealSuitePlan $sample @('viewpresent') -ProbePixels } 'ProbePixels requires'
+    }
+    $view.Host = 'Viewport'
+    $turn = $registry.Suites | Where-Object Name -eq 'turnpresent'
+    $view.Cases,$turn.Cases = $turn.Cases,$view.Cases
+    $registry | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $path
+    Reject { New-UnrealSuitePlan $sample @('viewpresent') -ProbePixels } 'ProbePixels requires'
+    $view.Cases,$turn.Cases = $turn.Cases,$view.Cases
+    $view.Cases += 'UEgame.B05.World.Other'
+    $registry | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $path
+    Reject { New-UnrealSuitePlan $sample @('viewpresent') -ProbePixels } 'ProbePixels requires'
+    $registry = Get-Content -Raw -LiteralPath (Join-Path $repo 'Validation/Cases/UnrealSuites.json') | ConvertFrom-Json
+    'PixelProbePlanning=Passed'
     $write = $registry.Suites | Where-Object Name -eq 'ColdStart'
     $write.Cases=@($write.Cases[1])
     $registry | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $path

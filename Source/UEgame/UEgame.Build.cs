@@ -11,6 +11,10 @@ public class UEgame : ModuleRules
         bUseUnity = false;
         PrivateDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "Slate", "SlateCore", "Json", "UMG", "AIModule", "NavigationSystem", "PhysicsCore", "EnhancedInput" });
         PrivateDependencyModuleNames.AddRange(new[] { "GeometryCore", "GeometryFramework", "Chaos", "Niagara" });
+        if (Target.Platform == UnrealTargetPlatform.Win64 && Target.Configuration != UnrealTargetConfiguration.Shipping)
+        {
+            PrivateDependencyModuleNames.AddRange(new[] { "RenderCore", "RHI" });
+        }
         RuntimeDependencies.Add(Path.Combine(ModuleDirectory, "../../spec/contracts/narrative/TEXT.csv"), StagedFileType.UFS);
         if (Target.Type == TargetType.Game && Target.Configuration == UnrealTargetConfiguration.Development)
         {

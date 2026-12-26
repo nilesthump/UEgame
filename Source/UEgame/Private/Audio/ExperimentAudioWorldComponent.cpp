@@ -202,8 +202,12 @@ void UExperimentAudioWorldComponent::RetireSource(FWorldAudioBinding World, cons
 
 std::optional<FVoiceDuckLease> UExperimentAudioWorldComponent::AcquireVoiceDuck(const experiment::media::VoiceInstanceKey& Voice)
 {
-    if (!Config || bFrozen || !Voice.audioInstanceGeneration || Voice.playback.runId != Current.Run ||
+    if (!IsInGameThread() || !IsValid(Config) || bFrozen || !Voice.audioInstanceGeneration || Voice.playback.runId != Current.Run ||
         Voice.playback.environmentEpoch != Current.Epoch || Voice.playback.recoveryGeneration != Current.RecoveryGeneration)
+        return std::nullopt;
+    const auto* Director = Cast<AExperimentWorldDirector>(GetOwner());
+    const auto* Speaker = Director ? Director->GetVoiceComponent() : nullptr;
+    if (!IsValid(Speaker) || Director->GetWorldAudio() != this || !Speaker->CanDuckWorldAudio(Voice))
         return std::nullopt;
     if (Duck) return Duck->Voice == Voice ? Duck : std::nullopt;
     for (auto* Category : {Config->EffectsClass.Get(), Config->EnvironmentClass.Get()})

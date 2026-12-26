@@ -20,6 +20,7 @@
     {"Name": "towncut", "Host": "Viewport", "Cases": ["UEgame.B06.World.TownCut"]},
     {"Name": "melee", "Host": "Viewport", "Cases": ["UEgame.B06.World.SwordRescueVictory"]},
     {"Name": "mixwin", "Host": "Viewport", "Cases": ["UEgame.B06.World.MixedRescueVictory"]},
+    {"Name": "magicfallback", "Host": "Viewport", "Audio": true, "Cases": ["UEgame.B10.World.MagicVoiceFallback"]},
     {"Name": "endmagic", "Host": "Viewport", "Cases": ["UEgame.B10.World.EndToEndMagic"]},
     {"Name": "endsword", "Host": "Viewport", "Cases": ["UEgame.B10.World.EndToEndSword"]},
     {"Name": "endmixed", "Host": "Viewport", "Cases": ["UEgame.B10.World.EndToEndMixed"]},

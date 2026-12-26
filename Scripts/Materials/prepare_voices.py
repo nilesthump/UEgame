@@ -1,43 +1,25 @@
 """Finish Mandarin source WAVs and verify the one-to-one Unreal import table."""
 from array import array
 from argparse import ArgumentParser
-import csv
 import math
 from pathlib import Path
-import sys
-import wave
+
+from audio_manifest import RATE, check_sources, publish, read_pcm as read_source
 
 from synthesize_voices import DESIGN, RAW, ROOT, approved
 
 OUT = ROOT / "Assets/Audio/Voices"
 RECORD = ROOT / "Assets/Provenance/Audio/Voices-0.1.0.import.csv"
-RATE = 48000
 MS = RATE // 1000
 PEAK = 32768 * 10 ** (-3 / 20)
 TARGET = 32768 * 10 ** (-22 / 20)
 
 
 def read_pcm(path):
-    with wave.open(str(path), "rb") as f:
-        if (f.getnchannels(), f.getframerate(), f.getsampwidth(), f.getcomptype()) != (1, RATE, 2, "NONE"):
-            raise ValueError(f"{path.name}: expected PCM16, 48 kHz, mono")
-        data = array("h", f.readframes(f.getnframes()))
-        if sys.byteorder != "little":
-            data.byteswap()
-        if len(data) != f.getnframes() or len(data) < RATE // 2:
-            raise ValueError(f"{path.name}: incomplete or too short")
-        if min(data) <= -32767 or max(data) >= 32767:
-            raise ValueError(f"{path.name}: clipped")
-        return data
-
-
-def write_pcm(path, samples):
-    data = samples[:]
-    if sys.byteorder != "little":
-        data.byteswap()
-    with wave.open(str(path), "wb") as f:
-        f.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
-        f.writeframes(data.tobytes())
+    data = read_source(path)
+    if len(data) < RATE // 2:
+        raise ValueError(f"{path.name}: too short")
+    return data
 
 
 def rms(samples):
@@ -153,25 +135,14 @@ def records(raw=None, retakes=None):
 
 
 def build(raw, retakes):
-    sources = records(raw, retakes)
-    OUT.mkdir(parents=True, exist_ok=True)
-    for path, data, _ in sources:
-        if not path.is_file() or read_pcm(path) != data:
-            write_pcm(path, data)
-    with RECORD.open("w", encoding="utf-8", newline="") as f:
-        table = csv.DictWriter(f, fieldnames=sources[0][2].keys(), lineterminator="\n")
-        table.writeheader()
-        table.writerows(row for _, _, row in sources)
+    publish(RECORD, records(raw, retakes))
 
 
 def check():
     sources = records()
-    if {p for p, _, _ in sources} != {p for p in OUT.rglob("*") if p.suffix.lower() == ".wav"}:
-        raise ValueError("Missing or orphaned WAV")
-    expected = [{k: str(v) for k, v in row.items()} for _, _, row in sources]
-    with RECORD.open(encoding="utf-8-sig", newline="") as f:
-        if list(csv.DictReader(f)) != expected:
-            raise ValueError("Import table differs from source files or request")
+    if not (ROOT / sources[0][2]["Provenance"]).is_file():
+        raise ValueError("Missing voice provenance")
+    expected = check_sources(OUT, RECORD, sources)
     for row in expected:
         print(row["SegmentId"], row["Seconds"], row["PeakDBFS"], row["RmsDBFS"], row["HeadMs"], row["TailMs"])
     print("Verified", len(sources), "source WAVs. Listening, import and cooked playback are separate.")

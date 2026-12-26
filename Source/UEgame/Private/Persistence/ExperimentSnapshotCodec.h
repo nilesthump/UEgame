@@ -13,7 +13,7 @@ struct FCheckpointDomainSection
 
 struct FCheckpointEnvelope
 {
-    static constexpr uint32 CurrentFormat=3;
+    static constexpr uint32 CurrentFormat=4;
     uint32 FormatVersion{CurrentFormat};
     FGuid CommitId;
     experiment::ExperimentSessionCheckpoint Session;
@@ -27,6 +27,12 @@ struct FCheckpointEnvelope
     TArray<FString> Diagnostics;
     FGuid ResultId;
     TArray<uint8> CommittedResultLine;
+
+    bool CanRepresentSession() const
+    {
+        return FormatVersion && FormatVersion <= CurrentFormat &&
+            (FormatVersion >= 4 || (!Session.state.crowdDelivery && !Session.state.teacherDelivery));
+    }
 };
 
 struct FExperimentSnapshotCodec

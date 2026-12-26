@@ -24,6 +24,29 @@ void OptionalText(FWriter& Json,const TCHAR* Name,const TCHAR* Value)
     if (Value) Json.WriteValue(Name,Value);
     else Json.WriteNull(Name);
 }
+void WriteDelivery(FWriter& Json,const TCHAR* Name,const std::optional<DeliveryRecord>& Record)
+{
+    if (!Record)
+    {
+        Json.WriteNull(Name);
+        return;
+    }
+    const TCHAR* Mode=nullptr;
+    const TCHAR* Health=nullptr;
+    switch (Record->mode)
+    {
+    case media::DeliveryMode::VoiceAndText: Mode=TEXT("VoiceAndText"); Health=TEXT("VoiceCompleted"); break;
+    case media::DeliveryMode::TextOnlyChosen: Mode=TEXT("TextOnlyChosen"); Health=TEXT("NotRequested"); break;
+    case media::DeliveryMode::TextFallback: Mode=TEXT("TextFallback"); Health=TEXT("Fault"); break;
+    }
+    Json.WriteObjectStart(Name);
+    Json.WriteValue(TEXT("DeliveryMode"),Mode);
+    Json.WriteValue(TEXT("MediaPolicyVersion"),LexToString(Record->policyRevision));
+    Json.WriteValue(TEXT("PlaybackGeneration"),LexToString(Record->playbackGeneration));
+    Json.WriteValue(TEXT("RecoveryGeneration"),LexToString(Record->recoveryGeneration));
+    Json.WriteValue(TEXT("AudioHealth"),Health);
+    Json.WriteObjectEnd();
+}
 void Stage(FWriter& Json,const TCHAR* StatusField,const TCHAR* SecondsField,const TCHAR* Missing,
     const Moment& Start,const Moment& Finish,const Moment& TechnicalEnd)
 {
@@ -49,6 +72,8 @@ TArray<uint8> EncodeExperimentResultRecord(const FCheckpointEnvelope& Cut)
     const auto& S=Cut.Session.state;
     const auto& R=S.rescueResult;
     const auto& End=S.technicallyEndedAt;
+    if (Cut.FormatVersion<3 || !Cut.CanRepresentSession() ||
+        (S.crowdDelivery && !S.crowdDelivery->IsValid()) || (S.teacherDelivery && !S.teacherDelivery->IsValid())) return {};
     if (S.phase!=ExperimentPhase::Ended || !S.runId || !Cut.CommitId.IsValid() || !Cut.ResultId.IsValid() ||
         (!End && !R) || (R && R->succeeded && !R->method) ||
         (!End && R->succeeded && (!S.revisitStartedAt || !S.revisitCompletedAt))) return {};
@@ -70,7 +95,7 @@ TArray<uint8> EncodeExperimentResultRecord(const FCheckpointEnvelope& Cut)
     FString Text;
     const auto Json=TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Text);
     Json->WriteObjectStart();
-    Json->WriteValue(TEXT("SchemaVersion"),3);
+    Json->WriteValue(TEXT("SchemaVersion"),static_cast<int32>(Cut.FormatVersion));
     Json->WriteValue(TEXT("RunId"),LexToString(S.runId));
     Json->WriteValue(TEXT("ResultId"),Cut.ResultId.ToString(EGuidFormats::Digits));
     Json->WriteValue(TEXT("CommitId"),Cut.CommitId.ToString(EGuidFormats::Digits));
@@ -106,6 +131,11 @@ TArray<uint8> EncodeExperimentResultRecord(const FCheckpointEnvelope& Cut)
     Stage(*Json,TEXT("RevisitStatus"),TEXT("RevisitSeconds"),TEXT("NotOccurred"),S.revisitStartedAt,S.revisitCompletedAt,End);
     Json->WriteValue(TEXT("CrowdContentDelivered"),S.crowdContentDelivered);
     Json->WriteValue(TEXT("TeacherRecallDelivered"),S.teacherRecallDelivered);
+    if (Cut.FormatVersion>=4)
+    {
+        WriteDelivery(*Json,TEXT("CrowdDelivery"),S.crowdDelivery);
+        WriteDelivery(*Json,TEXT("TeacherDelivery"),S.teacherDelivery);
+    }
     Json->WriteObjectStart(TEXT("SecondsFromWorldStart"));
     RelativeBoundary(*Json,TEXT("ThreatDiscovered"),S.discovery ? Moment(S.discovery->occurredAt) : std::nullopt,S.worldStartedAt);
     RelativeBoundary(*Json,TEXT("FirstAttack"),FirstAttack,S.worldStartedAt);

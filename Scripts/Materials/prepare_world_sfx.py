@@ -5,15 +5,23 @@ import csv
 import math
 import subprocess
 import sys
-import wave
 from array import array
 from collections import defaultdict
 from pathlib import Path
 
+from audio_manifest import RATE, check_sources, publish, read_pcm
+
 
 ROOT = Path(__file__).resolve().parents[2]
 PROVENANCE = ROOT / "Assets/Provenance/Audio"
-RATE = 48000
+OUT = ROOT / "Assets/Audio/SFX"
+# Source takes in this batch. Five originals and eleven cues revised twice.
+REVISIONS = {
+    "SFX_FootstepForest": 1, "SFX_Jump": 3, "SFX_Land": 3, "SFX_SwordSwing": 3,
+    "SFX_Parry": 3, "SFX_Hit": 3, "SFX_Defeat": 3, "SFX_Cast": 3,
+    "SFX_ProjectileFlight": 3, "SFX_WoodCut": 3, "SFX_TreeBreak": 3, "SFX_FallenImpact": 3,
+    "SFX_Fire": 1, "SFX_Rain": 1, "SFX_ForestBed": 1, "SFX_TownBed": 1,
+}
 LOOP_OVERLAP = {
     "SFX_ProjectileFlight": 0.11,
     "SFX_Fire": 0.10,
@@ -98,45 +106,69 @@ def prepare(cue, layers, ffmpeg, incoming):
     return array("h", (round(sample * factor) for sample in mixed))
 
 
-def write_cue(destination, cue, pcm):
+def describe(cue, layers, pcm):
     rms = math.sqrt(sum(sample * sample for sample in pcm) / len(pcm)) / 32768
     peak = max(map(abs, pcm)) / 32768
     seam = abs(pcm[0] - pcm[-1]) if cue in LOOP_OVERLAP else ""
     clips = sum(abs(sample) >= 32767 for sample in pcm)
-    source = f"Assets/Audio/SFX/{cue}.wav"
-    object_path = f"/Game/UEgame/Audio/SFX/{cue}"
-    result = [cue, source, object_path, f"Content/UEgame/Audio/SFX/{cue}.uasset",
-              "PCM_S16LE", RATE, 1, len(pcm), f"{len(pcm)/RATE:.6f}", str(cue in LOOP_OVERLAP).lower(),
-              f"{20*math.log10(peak):.2f}", f"{20*math.log10(rms):.2f}", clips, seam]
-    if sys.byteorder != "little":
-        pcm.byteswap()
-    with wave.open(str(destination / f"{cue}.wav"), "wb") as output:
-        output.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
-        output.writeframes(pcm.tobytes())
-    return result
+    if not peak or clips:
+        raise ValueError(f"{cue}: empty or clipped mix")
+    sources = list(dict.fromkeys(layer["Source"] for layer in layers))
+    if not sources or not all(sources):
+        raise ValueError(f"{cue}: missing layer attribution")
+    return dict(CueId=cue, SourceFile=f"Assets/Audio/SFX/{cue}.wav",
+                ObjectPath=f"/Game/UEgame/Audio/SFX/{cue}", ContentFile=f"Content/UEgame/Audio/SFX/{cue}.uasset",
+                Format="PCM_S16LE", Hz=RATE, Channels=1, Frames=len(pcm), Seconds=f"{len(pcm)/RATE:.6f}",
+                Loop=str(cue in LOOP_OVERLAP).lower(), PeakDBFS=f"{20*math.log10(peak):.2f}",
+                RmsDBFS=f"{20*math.log10(rms):.2f}", ClippedSamples=clips, LoopJoinDeltaPCM=seam,
+                AudioRevision=REVISIONS[cue], SourceIds="|".join(sources),
+                Provenance="Assets/Provenance/Audio/SFX-0.1.0.md", Attribution="CC0-1.0-NoCreditRequired",
+                SourceListening="NotRun", ValidatedSoundRevision="")
+
+
+def manifest_for(output, manifest):
+    # An alternate render directory owns its own manifest. Do not allow
+    # an alternate manifest to bypass existing reviews of the canonical WAVs.
+    canonical = PROVENANCE / "SFX-0.1.0-import.csv"
+    official = output.resolve() == OUT.resolve()
+    if manifest is None:
+        manifest = canonical if official else output / canonical.name
+    if official != (manifest.resolve() == canonical.resolve()):
+        raise ValueError("The canonical SFX directory and import table must be used together")
+    return manifest
+
+
+def layer_groups():
+    if not (PROVENANCE / "SFX-0.1.0.md").is_file():
+        raise ValueError("Missing SFX provenance")
+    groups = defaultdict(list)
+    with (PROVENANCE / "SFX-0.1.0-layers.csv").open(encoding="utf-8-sig", newline="") as source_file:
+        for layer in csv.DictReader(source_file):
+            groups[layer["CueId"]].append(layer)
+    if groups.keys() != REVISIONS.keys():
+        raise ValueError("Missing or unexpected SFX cue")
+    return groups
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ffmpeg", default="ffmpeg")
     parser.add_argument("--incoming", type=Path, default=ROOT / "Assets/Incoming/B13")
-    parser.add_argument("--output", type=Path, default=ROOT / "Assets/Audio/SFX")
-    parser.add_argument("--manifest", type=Path, default=PROVENANCE / "SFX-0.1.0-import.csv")
+    parser.add_argument("--output", type=Path, default=OUT, help="alternate renders default to a local import table")
+    parser.add_argument("--manifest", type=Path)
+    parser.add_argument("--check", action="store_true", help="read existing WAVs and table without rendering")
     args = parser.parse_args()
-    with (PROVENANCE / "SFX-0.1.0-layers.csv").open(encoding="utf-8", newline="") as source_file:
-        groups = defaultdict(list)
-        for layer in csv.DictReader(source_file):
-            groups[layer["CueId"]].append(layer)
-    args.output.mkdir(exist_ok=True, parents=True)
-    rows = []
-    for cue, layers in groups.items():
-        samples = prepare(cue, layers, args.ffmpeg, args.incoming)
-        rows.append(write_cue(args.output, cue, samples))
-    with args.manifest.open("w", encoding="utf-8", newline="") as output:
-        writer = csv.writer(output, lineterminator="\n")
-        writer.writerow(["CueId", "SourceFile", "ObjectPath", "ContentFile", "Format", "Hz", "Channels",
-                         "Frames", "Seconds", "Loop", "PeakDBFS", "RmsDBFS", "ClippedSamples", "LoopJoinDeltaPCM"])
-        writer.writerows(rows)
+    manifest = manifest_for(args.output, args.manifest)
+    sources = []
+    for cue, layers in layer_groups().items():
+        path = args.output / f"{cue}.wav"
+        pcm = read_pcm(path) if args.check else prepare(cue, layers, args.ffmpeg, args.incoming)
+        sources.append((path, pcm, describe(cue, layers, pcm)))
+    if args.check:
+        check_sources(args.output, manifest, sources)
+        print("Verified", len(sources), "SFX WAVs. Listening, import and cooked playback are separate.")
+    else:
+        publish(manifest, sources)
 
 
 if __name__ == "__main__":
