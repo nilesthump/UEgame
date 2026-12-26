@@ -65,6 +65,19 @@ if ($s.Status -ne 'Matched' -or $s.Matched -ne 6 -or $s.Unmatched -ne 0 -or
     $s.VisibleFeedback -ne 'Unverified' -or $s.PixelStatus -ne 'NotRequested') {
     throw 'Lost slow estimate, display metadata, inactive sample or final unknown gap.'
 }
+# A non-probe present arrives after the slow input but is estimated to
+# display first. Keep the suspect raw timing separate from valid estimates.
+@($lines[0..4]) + @('17,410005,0x1234,0,1.0,0,1,Flip') + @($lines[5..6]) | Set-Content $csv
+$s=Read-Fixture
+if ($s.Status -ne 'Incomplete' -or $s.Matched -ne 5 -or $s.Unmatched -ne 1 -or
+    $s.Estimates[3].Status -ne 'DisplayOrderConflict' -or $s.Estimates[3].OrderConflictLine -ne 6 -or
+    $null -ne $s.Estimates[3].PresentToDisplayMs -or
+    $null -ne $s.Estimates[3].EstimatedDisplayedMs -or $s.Estimates[3].ConflictingEstimateMs -ne 60.004D -or
+    $s.MaximumEstimateMs -ne 2.004D -or $s.AtOrAbove50Ms.Count -or
+    $s.ConflictAtOrAbove50Ms.Count -ne 1 -or $s.ConflictAtOrAbove50Ms[0] -ne 4 -or
+    $s.VisibleFeedback -ne 'Unverified') {
+    throw 'A conflicting display was accepted, discarded, or mixed with ordered estimates.'
+}
 $lines[3]=$lines[3].Replace(',0,2.0,',',1,0.0,')
 $lines[0,1,3,4,5,6]|Set-Content $csv
 $s=Read-Fixture

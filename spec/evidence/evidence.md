@@ -522,3 +522,22 @@ B03、B05、B14、B15 在原 30 Hz 刷新下，从模拟事件时间戳跟踪同
 首轮脚本留在 `.build/proof-pack77a`，垂直同步为 `.build/proof-pack77f`，其余两轮为 `.build/proof-pack77g`。首轮新增指标由后续解析器回放原始帧与像素取得。[编辑器记录回放](G:/UEgame/.worktrees/pipelines/maintenance/.build/replay77-editor/fa0990b5fcee4bc8af7884e7c4a51f17/rollup.json)用临时计划补全宿主元数据，监视器收据只重定向至字节一致的 CSV 副本。25 组覆盖 11 类动作，118 次有像素、18 次无像素，131 匹配、5 丢帧，旧有字段无差异。另 4 组历史报告因缺字段被拒绝，只复核既有时间区间，3 份失败和 1 个空目录未计入。未将离线回放计为新实跑。
 
 `31542fe` 的六组脚本检查通过，包括 45 个 PresentMon 夹具、19 个 UE 证据夹具、8/10 位像素、输入轨迹、包计划和进程身份及失败记录。首版包计划曾挤占位置超时参数，独审发现后已恢复旧调用并补用例。合成用例里反序列化的 60.004 ms 曾因浮点精确比较报错，现用小于一个 QPC 刻度的比较容差，正式 50 ms 判断不变。另跑七项仓库及验证工具检查通过，包含 35 个人工记录夹具和 40 个合成性能用例。独审 `review73` 核对正式代码与实测脚本、四轮归档及副本、原始计时和像素以及历史回放，支持提交诊断工具。归档及各副本均为 47 项、940394494 字节。
+
+#### 同一交换链内的显示时序复核
+
+[限制排队补测](G:/UEgame/.worktrees/pipelines/maintenance/.build/field77c/.build/packaged/4bd7008e442a4c699d9cf10fb0585cb6/summary.json)沿用同一构建，6 个独立进程均确认 `r.OneFrameThreadLag=0`。地图旋转复测、缩放、挥剑、保存后切换各 6 次，伐木与倒木 2 次，雨中切换 1 次。27 次中挥剑第 1 次、保存后第 2 次明确掉帧，原始整轮 Failed。其余 25 条中，另有 2 条无法确定显示顺序。
+
+| 事件 | 采样行 / 冲突行 | 原始估值 | 异常 |
+| --- | --- | ---: | --- |
+| 旋转第 3 次，帧 962 | [964 / 963](G:/UEgame/.worktrees/pipelines/maintenance/.build/field77c/.build/packaged/4bd7008e442a4c699d9cf10fb0585cb6/B14.rotatepresent.1/capture/frames.csv) | 16.4021 ms | 本帧估计显示时间比前一帧早 0.7792 ms |
+| 倒木切视角，帧 3752 | [3754 / 3755](G:/UEgame/.worktrees/pipelines/maintenance/.build/field77c/.build/packaged/4bd7008e442a4c699d9cf10fb0585cb6/B14.treepresent.1/capture/frames.csv) | 18.9621 ms | 后一帧估计显示时间比本帧早 0.7324 ms |
+
+`e3bbc97` 只在所选输入之间判定冲突，以上两处均涉及普通帧，原结果只留空间隔。修正后按同进程、同交换链全部有效帧的提交时刻核对显示时刻。逆序或重合时标为 DisplayOrderConflict，保留两行号、原始时间和冲突估值，单列超线项，不计入匹配数和分位数。仅文件行乱序、缺后继或其他帧之间存在冲突，均不单独判本帧失败。两处的提交和渲染完成时间仍按序，不能据此推断屏幕发生倒放或定位驱动故障。
+
+[五轮复核页](G:/UEgame/.worktrees/pipelines/maintenance/.build/UEgame-0.1.0-6fe62fc/输入延迟-时序复核.html)和[逐输入数据](G:/UEgame/.worktrees/pipelines/maintenance/.build/order-full/c427f24d672747b4acb32a1887be09e4/results.csv)覆盖 40 个场景进程、213 次输入。197 次匹配，其中 13 次估值 ≥50 ms，另有 14 次掉帧和 2 次冲突。前四轮 186 次结果不变。补测修正后 23/27 匹配，P50 为 13.5066、P95 为 20.8335、最大 24.7220 ms，雨中切换 12.2919 ms。修正后的旋转、倒木、挥剑和保存四组均不完整。全链路延迟仍未验证，保留游戏设置。
+
+本次离线处理使用原始报告、进程回执和像素。临时监视器回执仅将 CSV 输出路径改向字节一致的副本，计划里旧版缺失的开关按实际无此参数补为关闭。未覆盖原记录。原脚本在两项回归检查中复现误判，修正后 51 个呈现用例及其余五组脚本检查通过。`recordreview` [独立复算](G:/UEgame/.worktrees/pipelines/maintenance/.build/replay77-order/6b8047a37abe4abe819b7e0af4aabb12/rollup.json)逐条检查原生时间区间和同链记录，`review73` 核对差异、原始数据及回放结果。
+
+[原 15 阶段独立包复测](G:/UEgame/.worktrees/pipelines/maintenance/.build/field77c/.build/packaged/e3efddb04ecf4042a78c3f04f49bae7f/summary.json)使用 `e3bbc97` 对应的功能入口，15/15 通过。独审核对 39 份存档的父链和 9 份终态导出，5 局主动选择纯文字、1 局缺音回退、3 局无回访送达。原包及副本未变。此结果不涵盖真人操作、实物手柄、正常有声或本人体验。
+
+另用修正后的脚本启动[两个独立游戏进程](G:/UEgame/.worktrees/pipelines/maintenance/.build/order77/.build/packaged/76002dfaf5a04f26b256f36dc8e164e9/summary.json)，保持取样并限制排队。地图旋转 6 次为 12.0537–14.8589 ms，伐木首刀和倒木切视角分别为 12.6725、12.2902 ms。8/8 匹配，有 6 个下一显示间距短于 165 Hz 标称周期。原包与副本清单相符。这 8 次新输入独立记录，不覆盖五轮复核的冲突或失败。

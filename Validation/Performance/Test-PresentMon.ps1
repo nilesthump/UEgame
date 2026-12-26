@@ -93,7 +93,39 @@ $read=Check 'Nonadjacent duplicate display tick' @($first,$second,$second.Replac
 Assert-UnknownGap $read.Frames[0]
 $read=Check 'Reversed present order outside interval' @($first,$second,$second.Replace(',210',',200').Replace('61.00000000000000','62')) Matched
 Assert-UnknownGap $read.Frames[0]
-$read=Check 'Prior display passes the response' @($second.Replace(',210',',90'),$first,$second) Matched
+function Assert-Conflict($Read,$Line) {
+    $frame=$Read.Frames[0]
+    if ($frame.Status -cne 'DisplayOrderConflict' -or $frame.OrderConflictLine -ne $Line -or
+        $frame.PresentQpc -ne 100 -or $frame.DisplayedQpc -ne 22600 -or $frame.Rows.Count -ne 1) {
+        throw 'Lost the raw response or the conflicting source line.'
+    }
+    Assert-UnknownGap $frame
+}
+$prior=$second.Replace(',210',',90')
+$read=Check 'Prior display passes the response' @($prior,$first,$second) Incomplete
+Assert-Conflict $read 2
+$read=Check 'Unselected earlier row behind an intervening display' @($prior,$first.Replace(',100',',99'),$first) Incomplete
+Assert-Conflict $read 2
+$read=Check 'Unselected later row beyond the next display' @($first,$second,$first.Replace(',100',',250').Replace('2.25000000000000','0.11')) Incomplete
+Assert-Conflict $read 4
+$read=Check 'Out-of-order present involving selected response' @($second.Replace(',210',',125').Replace('61.00000000000000','0.1'),$first) Incomplete
+Assert-Conflict $read 2
+$read=Check 'CSV order alone is not a conflicting display' @($second,$first) Matched @($one,$two)
+foreach ($frame in $read.Frames) {
+    if ($null -ne $frame.OrderConflictLine) { throw 'File order was substituted for present time.' }
+    Assert-UnknownGap $frame
+}
+$read=Check 'Independent surrounding displays survive a local conflict' @(
+    $first.Replace(',100',',50').Replace('2.25000000000000','0.01'),
+    $prior,$first,$second
+) Incomplete @($one,$two,@{FrameId='early';BeginQpc=49;EndQpc=51})
+Assert-Conflict $read 3
+if ($read.Frames[1].Status -cne 'Matched' -or $read.Frames[2].Status -cne 'Matched') {
+    throw 'A local timing conflict invalidated unrelated inputs.'
+}
+Assert-UnknownGap $read.Frames[2]
+$read=Check 'Other PID and chain cannot invalidate a display' @($prior.Replace(',42,',',43,'),$prior.Replace('000A,','000B,'),$first) Matched
+if ($null -ne $read.Frames[0].OrderConflictLine) { throw 'Conflict from an unrelated row.' }
 Assert-UnknownGap $read.Frames[0]
 $read=Check 'Dropped does not erase other matches' @($dropped,$second) Incomplete @($one,$two)
 if ($read.Frames[0].Status -cne 'Dropped' -or $read.Frames[0].DisplayedQpc -or
@@ -105,8 +137,8 @@ $null=Check 'Header only' @() Incomplete
 $null=Check 'Between endpoints' $first.Replace(',100',',105') Matched
 foreach ($delay in '2.23900000000000','1.00000000000000') {
     $later=$second.Replace('61.00000000000000',$delay)
-    $read=Check 'Repeated or reversed unselected display tick' @($first,$later) Matched
-    Assert-UnknownGap $read.Frames[0]
+    $read=Check 'Repeated or reversed unselected display tick' @($first,$later) Incomplete
+    Assert-Conflict $read 3
     $read=Check 'Repeated or reversed display tick' @($first,$later) Incomplete @($two,$one)
     if ($read.Frames.Status -cne 'DisplayOrderConflict') { throw 'Ambiguous display order accepted.' }
 }

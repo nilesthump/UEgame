@@ -18,7 +18,7 @@ function Get-DisplayQpc([long]$Qpc,[decimal]$Delay,[long]$Frequency) {
 
 # Keep the gap diagnostic independent of the interval match. Each endpoint
 # must be strictly ordered against every earlier and later event on its chain.
-function Set-NextDisplayGaps($Timeline,$Matched,[long]$Frequency) {
+function Set-DisplayOrder($Timeline,$Matched,[long]$Frequency,$Diagnostics) {
     $maxPresent=$maxDisplay=0L
     foreach ($event in $Timeline) {
         $event.Ordered=$event.Qpc -gt $maxPresent -and $event.Display -gt $maxDisplay
@@ -31,7 +31,22 @@ function Set-NextDisplayGaps($Timeline,$Matched,[long]$Frequency) {
         $event=$Timeline[$i]
         $unique=$event.Ordered -and $event.Qpc -lt $minPresent -and $event.Display -lt $minDisplay
         $frame=$Matched[$event.Line]
-        if ($unique -and $next -and $frame) {
+        if ($frame -and !$unique) {
+            # A bad gap alone proves nothing. Only reject a selected row if
+            # another known display contradicts its actual present QPC order.
+            # Scan for a witness only on the exceptional path (out-of-order
+            # CSV rows, ties or inversions), never for ordinary valid samples.
+            foreach ($other in $Timeline) {
+                if (!$other.Display) { continue }
+                if (($other.Qpc -lt $event.Qpc -and $other.Display -ge $event.Display) -or
+                    ($other.Qpc -gt $event.Qpc -and $other.Display -le $event.Display)) {
+                    $frame.Status='DisplayOrderConflict'
+                    $frame.OrderConflictLine=$other.Line
+                    $Diagnostics.Add("Frame $($frame.FrameId) — conflicting display order on lines $($event.Line) and $($other.Line).")
+                    break
+                }
+            }
+        } elseif ($frame -and $next) {
             $frame.NextDisplayLine=$next.Line
             $frame.NextDisplayedQpc=$next.Display
             $frame.NextDisplayGapMs=($next.Display-$event.Display)*1000D/$Frequency
@@ -52,7 +67,10 @@ Select a process, never a nearest frame. Read Frames only with overall Status Ma
 DisplayedQpc uses QPCTime plus msUntilDisplayed converted to the nearest tick.
 NextDisplayGapMs measures the interval to the next unambiguous, non-dropped
 display estimate for this PID and swap chain, even outside selected intervals.
-Missing or uncertain successors stay null. A gap cannot establish pixel visibility.
+Missing or uncertain successors stay null. An observed display
+order conflict involving a selected row (even with an unselected row) makes
+that frame DisplayOrderConflict and the association Incomplete.
+OrderConflictLine identifies a conflicting CSV row. A gap cannot establish pixel visibility.
 QuantizationMs includes half the last printed decimal place and half a QPC tick.
 It excludes ETW timing, clock capture, lost events, composition and display error.
 Even a unique association proves neither visible content nor input latency.
@@ -93,7 +111,7 @@ function Read-PresentMonFrames {
             $end=Read-Counter $item.EndQpc EndQpc $begin
             $frames.Add([pscustomobject]@{FrameId=$id; BeginQpc=$begin; EndQpc=$end; Status='Invalid'
                 Rows=[Collections.Generic.List[object]]::new(); PresentQpc=$null; MsUntilDisplayed=$null
-                DisplayedQpc=$null; QuantizationMs=$null
+                DisplayedQpc=$null; QuantizationMs=$null; OrderConflictLine=$null
                 NextDisplayLine=$null; NextDisplayedQpc=$null; NextDisplayGapMs=$null})
         }
         $ordered=@($frames | Sort-Object BeginQpc)
@@ -183,22 +201,11 @@ function Read-PresentMonFrames {
             }
             if ($frame.Status -ne 'Matched') { $diagnostics.Add("Frame $($frame.FrameId) — $($frame.Status), $($rows.Count) candidates.") }
         }
-        # A single chain cannot establish a first displayed frame if the
-        # timestamp order is reversed or two frames share one display tick.
-        $previous=$null
-        foreach ($frame in $ordered) {
-            if ($null -eq $frame.DisplayedQpc) { continue }
-            if ($previous -and $frame.DisplayedQpc -le $previous.DisplayedQpc) {
-                $previous.Status=$frame.Status='DisplayOrderConflict'
-                $diagnostics.Add("Conflicting display order for frames $($previous.FrameId) and $($frame.FrameId).")
-            }
-            $previous=$frame
-        }
         $matched=@{}
         foreach ($frame in $frames) {
             if ($frame.Status -eq 'Matched') { $matched[$frame.Rows[0].Line]=$frame }
         }
-        if ($matched.Count) { Set-NextDisplayGaps $timelines[$result.SwapChainAddress] $matched $frequency }
+        if ($matched.Count) { Set-DisplayOrder $timelines[$result.SwapChainAddress] $matched $frequency $diagnostics }
         $result.Status=if ($frames.Status -cne 'Matched') {'Incomplete'} else {'Matched'}
     } catch {
         $diagnostics.Add($_.Exception.Message)

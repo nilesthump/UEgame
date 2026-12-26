@@ -159,11 +159,15 @@ function Complete-ViewCapture($Plan,[string]$ValidationRunId,[string]$RunFolder,
             SyncInterval=if ($sample.Rows.Count -eq 1) { $sample.Rows[0]['SyncInterval'] } else { $null }
             AllowsTearing=if ($sample.Rows.Count -eq 1) { $sample.Rows[0]['AllowsTearing'] } else { $null }
             NextDisplayGapMs=$sample.NextDisplayGapMs
+            OrderConflictLine=$sample.OrderConflictLine
+            ConflictingEstimateMs=if ($sample.Status -ceq 'DisplayOrderConflict') {
+                ([decimal]$sample.DisplayedQpc-$frame.Received)*1000/$plan.QpcFrequency
+            } else {$null}
             ReceivedToDrawMs=([decimal]$frame.Drawn-$frame.Received)*1000/$plan.QpcFrequency
             DrawToPresentMs=if ($sample.Rows.Count -eq 1) {
                 ([decimal]$sample.Rows[0].QPCTime-$frame.Drawn)*1000/$plan.QpcFrequency
             } else {$null}
-            PresentToDisplayMs=$sample.MsUntilDisplayed
+            PresentToDisplayMs=if ($sample.Status -ceq 'Matched') { $sample.MsUntilDisplayed } else { $null }
             EstimatedDisplayedMs=if ($sample.Status -ceq 'Matched') {
                 ([decimal]$sample.DisplayedQpc-$frame.Received)*1000/$plan.QpcFrequency
             } else {$null}
@@ -174,6 +178,7 @@ function Complete-ViewCapture($Plan,[string]$ValidationRunId,[string]$RunFolder,
     $summary=[ordered]@{Action=$plan.Action; Status=$match.Status; Limitation=$plan.Limitations; ValidationRunId=$ValidationRunId
         Matched=$matched.Count; Unmatched=$rows.Count-$matched.Count; MaximumEstimateMs=$maximum
         AtOrAbove50Ms=@($matched | Where-Object EstimatedDisplayedMs -ge 50 | ForEach-Object Input)
+        ConflictAtOrAbove50Ms=@($rows | Where-Object ConflictingEstimateMs -ge 50 | ForEach-Object Input)
         Samples=$frames; Estimates=$rows; VisibleFeedback='Unverified'; PixelStatus='NotRequested'}
     if ($ProbePixels) { $summary.ProbePixels=$true; $summary.PixelStatus='Pending' }
     if ($plan.Contains('BuildId')) {
